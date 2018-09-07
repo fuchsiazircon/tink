@@ -2,5 +2,31 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-add_library(status
+add_library(tink_util_errors
+            errors.cc)
+target_link_libraries(tink_util_errors
+                      tink_util_status)
+
+add_library(tink_util_enums
+            enums.cc)
+target_link_libraries(tink_util_enums
+                      tink_subtle_common_enums
+                      tink_proto_common_lib
+                      tink_proto_ecdsa_lib
+                      tink_proto_tink_lib)
+
+add_library(tink_util_status
             status.cc)
+
+# tests
+add_executable(tink_util_enums_test
+               enums_test.cc)
+target_link_libraries(tink_util_enums_test
+                      tink_util_enums
+                      gtest gtest_main)
+
+add_executable(tink_util_errors_test
+               errors_test.cc)
+target_link_libraries(tink_util_errors_test
+                      tink_util_errors
+                      gtest gtest_main)

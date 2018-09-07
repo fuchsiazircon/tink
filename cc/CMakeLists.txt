@@ -4,13 +4,14 @@
 
 # Copy the .h files from subdirectories to the include folder in the install directory.
 file(COPY aead config core hybrid mac signature subtle util
-     DESTINATION ${CMAKE_INSTALL_PREFIX}/include/tink
+     DESTINATION ${TINK_INCLUDE_DIR}/tink
      FILES_MATCHING PATTERN "*.h")
 
 # Similarly, copy the top-level header files.
 file(GLOB top_level_headers RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "*.h")
 file(COPY ${top_level_headers}
-     DESTINATION ${CMAKE_INSTALL_PREFIX}/include/tink)
+     DESTINATION ${TINK_INCLUDE_DIR}/tink)
 
-include_directories(${CMAKE_INSTALL_PREFIX}/include)
+include_directories(${TINK_INCLUDE_DIR})
+add_subdirectory(subtle)
 add_subdirectory(util)
