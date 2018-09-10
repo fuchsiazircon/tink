@@ -65,6 +65,7 @@ macro(tink_make_protobuf_cpp_lib LIB_NAME HDRS_OUT)
   add_library(${LIB_NAME}
     ${_generated_srcs}
   )
+  add_dependencies(${LIB_NAME} build_external_projects)
   target_link_libraries(${LIB_NAME}
                         # TODO(pesk, rudominer) This is a problem. We cannot use protobuf_full.
                         # We have to use protobuf_lite.
