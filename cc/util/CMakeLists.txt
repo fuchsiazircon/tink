@@ -24,9 +24,11 @@ add_executable(tink_util_enums_test
 target_link_libraries(tink_util_enums_test
                       tink_util_enums
                       gtest gtest_main)
+add_dependencies(tink_util_enums_test build_external_projects)
 
 add_executable(tink_util_errors_test
                errors_test.cc)
 target_link_libraries(tink_util_errors_test
                       tink_util_errors
                       gtest gtest_main)
+add_dependencies(tink_util_errors_test build_external_projects)
