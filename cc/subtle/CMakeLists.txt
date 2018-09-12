@@ -11,3 +11,4 @@ add_executable(tink_subtle_enums_test
 target_link_libraries(tink_subtle_enums_test
                       tink_subtle_common_enums
                       gtest gtest_main)
+add_dependencies(tink_subtle_enums_test build_external_projects)
