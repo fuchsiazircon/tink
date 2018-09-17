@@ -13,5 +13,13 @@ file(COPY ${top_level_headers}
      DESTINATION ${TINK_INCLUDE_DIR}/tink)
 
 include_directories(${TINK_INCLUDE_DIR})
+add_subdirectory(hybrid)
 add_subdirectory(subtle)
 add_subdirectory(util)
+
+add_library(tink_foo
+            core/cleartext_keyset_handle.cc
+            core/json_keyset_reader.cc
+            core/keyset_handle.cc)
+target_link_libraries(tink_foo
+                      tink_hybrid_foo)

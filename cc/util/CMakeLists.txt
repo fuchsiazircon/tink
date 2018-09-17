@@ -18,6 +18,19 @@ target_link_libraries(tink_util_enums
 add_library(tink_util_status
             status.cc)
 
+add_library(tink_util_validation
+            validation.cc)
+target_link_libraries(tink_util_validation
+                      tink_util_errors
+                      tink_util_status
+                      tink_proto_tink_lib)
+
+add_library(tink_util_keyset_util
+            keyset_util.cc)
+target_link_libraries(tink_util_keyset_util
+                      tink_keyset_handle
+                      tink_proto_tink_lib)
+
 # tests
 add_executable(tink_util_enums_test
                enums_test.cc)
