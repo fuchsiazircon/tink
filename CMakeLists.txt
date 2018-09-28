@@ -14,6 +14,7 @@ cmake_minimum_required (VERSION 3.0.0)
 
 PROJECT (tink)
 
+set(TINK_ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 set(TINK_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/include)
 set(TINK_PROTO_DIR ${TINK_INCLUDE_DIR}/proto)
 
@@ -48,18 +49,21 @@ macro(tink_make_protobuf_cpp_lib LIB_NAME HDRS_OUT)
   set(_protofiles)
   set(_generated_srcs)
   set(_generated_hdrs)
+  file(RELATIVE_PATH
+       _file_path
+       "${PROJECT_SOURCE_DIR}"
+       "${CMAKE_CURRENT_SOURCE_DIR}")
   foreach(name ${ARGN})
       list(APPEND _protofiles "${CMAKE_CURRENT_SOURCE_DIR}/${name}.proto")
-      list(APPEND _generated_srcs "${TINK_INCLUDE_DIR}/${name}.pb.cc")
-      list(APPEND _generated_hdrs "${TINK_INCLUDE_DIR}/${name}.pb.h")
-      set_source_files_properties("${TINK_INCLUDE_DIR}/${name}.pb.cc" PROPERTIES GENERATED TRUE)
-      set_source_files_properties("${TINK_INCLUDE_DIR}/${name}.pb.h" PROPERTIES GENERATED TRUE)
+      list(APPEND _generated_srcs "${TINK_INCLUDE_DIR}/${_file_path}/${name}.pb.cc")
+      list(APPEND _generated_hdrs "${TINK_INCLUDE_DIR}/${_file_path}/${name}.pb.h")
+      set_source_files_properties("${TINK_INCLUDE_DIR}/${_file_path}/${name}.pb.cc" PROPERTIES GENERATED TRUE)
+      set_source_files_properties("${TINK_INCLUDE_DIR}/${_file_path}/${name}.pb.h" PROPERTIES GENERATED TRUE)
   endforeach()
   add_custom_command(OUTPUT ${_generated_srcs} ${_generated_hdrs}
     COMMAND ${PROTOC} ${_protofiles}
-            -I ${CMAKE_CURRENT_SOURCE_DIR}
-            -I ${CMAKE_CURRENT_SOURCE_DIR}
-            --cpp_out=${TINK_INCLUDE_DIR}
+            -I ${PROJECT_SOURCE_DIR}
+            --cpp_out=lite:${TINK_INCLUDE_DIR}
     DEPENDS ${_protofiles}
   )
   add_library(${LIB_NAME}
@@ -67,24 +71,19 @@ macro(tink_make_protobuf_cpp_lib LIB_NAME HDRS_OUT)
   )
   add_dependencies(${LIB_NAME} build_external_projects)
   target_link_libraries(${LIB_NAME}
-                        # TODO(pesk, rudominer) This is a problem. We cannot use protobuf_full.
-                        # We have to use protobuf_lite.
-                        protobuf_full_cobalt)
+                        protobuf_lite)
   set(${HDRS_OUT} ${_generated_hdrs})
 endmacro()
 
-tink_make_protobuf_cpp_lib(tink_proto_common_lib TINK_COMMMON_PROTO_HDRS
-                           proto/common)
+macro(tink_export_hdrs)
+  file(RELATIVE_PATH _file_path "${PROJECT_SOURCE_DIR}/cc"
+       "${CMAKE_CURRENT_SOURCE_DIR}")
+  foreach(name ${ARGN})
+    file(COPY "${name}" DESTINATION ${TINK_INCLUDE_DIR}/tink/${_file_path})
+   endforeach()
+endmacro()
 
-tink_make_protobuf_cpp_lib(tink_proto_tink_lib TINK_TINK_PROTO_HDRS
-                           proto/tink)
-target_link_libraries(tink_proto_tink_lib
-                      tink_proto_common_lib)
+include_directories(${CMAKE_BINARY_DIR}/third_party/rapidjson)
 
-tink_make_protobuf_cpp_lib(tink_proto_ecdsa_lib TINK_ECDSA_PROTO_HDRS
-                           proto/ecdsa)
-target_link_libraries(tink_proto_ecdsa_lib
-                      tink_proto_common_lib)
-
-
+add_subdirectory(proto)
 add_subdirectory(cc)
