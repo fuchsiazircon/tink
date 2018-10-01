@@ -310,6 +310,7 @@ add_dependencies(
   tink_util_test_util
   tink_proto_tink_lib
 )
+add_dependencies(tink_signature_public_key_verify_set_wrapper_test build_external_projects)
 target_link_libraries(
   tink_signature_public_key_verify_set_wrapper_test
   tink_signature_public_key_verify_set_wrapper
@@ -339,6 +340,7 @@ add_dependencies(
   tink_proto_ecdsa_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_signature_public_key_verify_factory_test build_external_projects)
 target_link_libraries(
   tink_signature_public_key_verify_factory_test
   tink_signature_ecdsa_verify_key_manager
@@ -368,6 +370,7 @@ add_dependencies(
   tink_util_test_util
   tink_proto_tink_lib
 )
+add_dependencies(tink_signature_public_key_sign_set_wrapper_test build_external_projects)
 target_link_libraries(
   tink_signature_public_key_sign_set_wrapper_test
   tink_signature_public_key_sign_set_wrapper
@@ -397,6 +400,7 @@ add_dependencies(
   tink_proto_ecdsa_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_signature_public_key_sign_factory_test build_external_projects)
 target_link_libraries(
   tink_signature_public_key_sign_factory_test
   tink_signature_ecdsa_sign_key_manager
@@ -431,6 +435,7 @@ add_dependencies(
   tink_proto_ecdsa_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_signature_ecdsa_verify_key_manager_test build_external_projects)
 target_link_libraries(
   tink_signature_ecdsa_verify_key_manager_test
   tink_signature_ecdsa_sign_key_manager
@@ -464,6 +469,7 @@ add_dependencies(
   tink_proto_rsa_ssa_pss_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_signature_rsa_ssa_pss_verify_key_manager_test build_external_projects)
 target_link_libraries(
   tink_signature_rsa_ssa_pss_verify_key_manager_test
   tink_signature_rsa_ssa_pss_verify_key_manager
@@ -500,6 +506,7 @@ add_dependencies(
   tink_proto_ecdsa_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_signature_ecdsa_sign_key_manager_test build_external_projects)
 target_link_libraries(
   tink_signature_ecdsa_sign_key_manager_test
   tink_signature_ecdsa_sign_key_manager
@@ -528,6 +535,7 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
 )
+add_dependencies(tink_signature_public_key_sign_catalogue_test build_external_projects)
 target_link_libraries(
   tink_signature_public_key_sign_catalogue_test
   tink_signature_public_key_sign_catalogue
@@ -546,6 +554,7 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
 )
+add_dependencies(tink_signature_public_key_verify_catalogue_test build_external_projects)
 target_link_libraries(
   tink_signature_public_key_verify_catalogue_test
   tink_signature_public_key_verify_catalogue
@@ -567,6 +576,7 @@ add_dependencies(
   tink_registry
   tink_util_status
 )
+add_dependencies(tink_signature_signature_config_test build_external_projects)
 target_link_libraries(
   tink_signature_signature_config_test
   tink_signature_signature_config
@@ -589,6 +599,7 @@ add_dependencies(
   tink_proto_ecdsa_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_signature_signature_key_templates_test build_external_projects)
 target_link_libraries(
   tink_signature_signature_key_templates_test
   tink_signature_ecdsa_sign_key_manager

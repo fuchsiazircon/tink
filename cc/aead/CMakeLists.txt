@@ -240,6 +240,7 @@ add_dependencies(
   tink_util_test_util
   tink_proto_tink_lib
 )
+add_dependencies(tink_aead_aead_set_wrapper_test build_external_projects)
 target_link_libraries(
   tink_aead_aead_set_wrapper_test
   tink_aead_aead_set_wrapper
@@ -262,6 +263,7 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
 )
+add_dependencies(tink_aead_aead_catalogue_test build_external_projects)
 target_link_libraries(
   tink_aead_aead_catalogue_test
   tink_aead_aead_catalogue
@@ -284,6 +286,7 @@ add_dependencies(
   tink_registry
   tink_util_status
 )
+add_dependencies(tink_aead_aead_config_test build_external_projects)
 target_link_libraries(
   tink_aead_aead_config_test
   tink_aead_aead_config
@@ -311,6 +314,7 @@ add_dependencies(
   tink_proto_aes_gcm_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_aead_aead_factory_test build_external_projects)
 target_link_libraries(
   tink_aead_aead_factory_test
   tink_aead_aead_config
@@ -341,6 +345,7 @@ add_dependencies(
   tink_proto_common_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_aead_aead_key_templates_test build_external_projects)
 target_link_libraries(
   tink_aead_aead_key_templates_test
   tink_aead_aead_key_templates
@@ -368,6 +373,7 @@ add_dependencies(
   tink_proto_common_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_aead_aes_eax_key_manager_test build_external_projects)
 target_link_libraries(
   tink_aead_aes_eax_key_manager_test
   tink_aead_aes_eax_key_manager
@@ -394,6 +400,7 @@ add_dependencies(
   tink_proto_common_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_aead_aes_gcm_key_manager_test build_external_projects)
 target_link_libraries(
   tink_aead_aes_gcm_key_manager_test
   tink_aead_aes_gcm_key_manager
@@ -421,6 +428,7 @@ add_dependencies(
   tink_proto_common_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_aead_aes_ctr_hmac_aead_key_manager_test build_external_projects)
 target_link_libraries(
   tink_aead_aes_ctr_hmac_aead_key_manager_test
   tink_aead_aes_ctr_hmac_aead_key_manager

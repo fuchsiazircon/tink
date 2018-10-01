@@ -149,6 +149,7 @@ add_dependencies(
   tink_util_test_util
   tink_proto_tink_lib
 )
+add_dependencies(tink_mac_mac_set_wrapper_test build_external_projects)
 target_link_libraries(
   tink_mac_mac_set_wrapper_test
   tink_mac_mac_set_wrapper
@@ -171,6 +172,7 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
 )
+add_dependencies(tink_mac_mac_catalogue_test build_external_projects)
 target_link_libraries(
   tink_mac_mac_catalogue_test
   tink_mac_mac_catalogue
@@ -193,6 +195,7 @@ add_dependencies(
   tink_registry
   tink_util_status
 )
+add_dependencies(tink_mac_mac_config_test build_external_projects)
 target_link_libraries(
   tink_mac_mac_config_test
   tink_mac_mac_config
@@ -223,6 +226,7 @@ add_dependencies(
   tink_proto_hmac_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_mac_mac_factory_test build_external_projects)
 target_link_libraries(
   tink_mac_mac_factory_test
   tink_mac_mac_config
@@ -252,6 +256,7 @@ add_dependencies(
   tink_proto_hmac_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_mac_mac_key_templates_test build_external_projects)
 target_link_libraries(
   tink_mac_mac_key_templates_test
   tink_mac_hmac_key_manager
@@ -276,6 +281,7 @@ add_dependencies(
   tink_proto_hmac_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_mac_hmac_key_manager_test build_external_projects)
 target_link_libraries(
   tink_mac_hmac_key_manager_test
   tink_mac_hmac_key_manager

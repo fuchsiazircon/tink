@@ -135,6 +135,7 @@ add_dependencies(
   tink_subtle_common_enums
   tink_proto_common_lib
 )
+add_dependencies(tink_util_enums_test build_external_projects)
 target_link_libraries(
   tink_util_enums_test
   tink_util_enums
@@ -146,6 +147,7 @@ target_link_libraries(
 # Test Binary: 'tink_util_errors_test'
 add_executable(tink_util_errors_test errors_test.cc)
 add_dependencies(tink_util_errors_test tink_util_errors tink_util_status)
+add_dependencies(tink_util_errors_test build_external_projects)
 target_link_libraries(
   tink_util_errors_test
   tink_util_errors

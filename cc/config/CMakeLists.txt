@@ -38,6 +38,7 @@ add_dependencies(
   tink_registry
   tink_util_status
 )
+add_dependencies(tink_config_tink_config_test build_external_projects)
 target_link_libraries(
   tink_config_tink_config_test
   tink_config_tink_config

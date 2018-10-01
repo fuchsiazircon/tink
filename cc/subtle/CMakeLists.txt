@@ -410,6 +410,7 @@ add_dependencies(
   tink_util_statusor
   tink_util_test_util
 )
+add_dependencies(tink_subtle_ecies_hkdf_recipient_kem_boringssl_test build_external_projects)
 target_link_libraries(
   tink_subtle_ecies_hkdf_recipient_kem_boringssl_test
   tink_subtle_common_enums
@@ -432,6 +433,7 @@ add_dependencies(
   tink_util_statusor
   tink_util_test_util
 )
+add_dependencies(tink_subtle_ecies_hkdf_sender_kem_boringssl_test build_external_projects)
 target_link_libraries(
   tink_subtle_ecies_hkdf_sender_kem_boringssl_test
   tink_subtle_common_enums
@@ -453,6 +455,7 @@ add_dependencies(
   tink_util_statusor
   tink_util_test_util
 )
+add_dependencies(tink_subtle_ec_util_test build_external_projects)
 target_link_libraries(
   tink_subtle_ec_util_test
   tink_subtle_ec_util
@@ -472,6 +475,7 @@ add_dependencies(
   tink_util_statusor
   tink_util_test_util
 )
+add_dependencies(tink_subtle_hkdf_test build_external_projects)
 target_link_libraries(
   tink_subtle_hkdf_test
   tink_subtle_common_enums
@@ -493,6 +497,7 @@ add_dependencies(
   tink_util_statusor
   tink_util_test_util
 )
+add_dependencies(tink_subtle_hmac_boringssl_test build_external_projects)
 target_link_libraries(
   tink_subtle_hmac_boringssl_test
   tink_subtle_common_enums
@@ -515,6 +520,7 @@ add_dependencies(
   tink_util_statusor
   tink_util_test_util
 )
+add_dependencies(tink_subtle_aes_gcm_boringssl_test build_external_projects)
 target_link_libraries(
   tink_subtle_aes_gcm_boringssl_test
   tink_subtle_aes_gcm_boringssl
@@ -539,6 +545,7 @@ add_dependencies(
   tink_util_statusor
   tink_util_test_util
 )
+add_dependencies(tink_subtle_aes_eax_boringssl_test build_external_projects)
 target_link_libraries(
   tink_subtle_aes_eax_boringssl_test
   tink_subtle_aes_eax_boringssl
@@ -567,6 +574,7 @@ add_dependencies(
   tink_util_statusor
   tink_util_test_util
 )
+add_dependencies(tink_subtle_encrypt_then_authenticate_test build_external_projects)
 target_link_libraries(
   tink_subtle_encrypt_then_authenticate_test
   tink_subtle_aes_ctr_boringssl
@@ -592,6 +600,7 @@ add_dependencies(
   tink_util_statusor
   tink_util_test_util
 )
+add_dependencies(tink_subtle_aes_ctr_boringssl_test build_external_projects)
 target_link_libraries(
   tink_subtle_aes_ctr_boringssl_test
   tink_subtle_aes_ctr_boringssl
@@ -616,6 +625,7 @@ add_dependencies(
   tink_util_statusor
   tink_util_test_util
 )
+add_dependencies(tink_subtle_ecdsa_sign_boringssl_test build_external_projects)
 target_link_libraries(
   tink_subtle_ecdsa_sign_boringssl_test
   tink_subtle_common_enums
@@ -644,6 +654,7 @@ add_dependencies(
   tink_util_statusor
   tink_util_test_util
 )
+add_dependencies(tink_subtle_ecdsa_verify_boringssl_test build_external_projects)
 target_link_libraries(
   tink_subtle_ecdsa_verify_boringssl_test
   tink_subtle_common_enums
@@ -672,6 +683,7 @@ add_dependencies(
   tink_util_statusor
   tink_util_test_util
 )
+add_dependencies(tink_subtle_rsa_ssa_pss_verify_boringssl_test build_external_projects)
 target_link_libraries(
   tink_subtle_rsa_ssa_pss_verify_boringssl_test
   tink_subtle_common_enums
@@ -689,9 +701,11 @@ target_link_libraries(
 # Test Binary: 'tink_subtle_random_test'
 add_executable(tink_subtle_random_test random_test.cc)
 add_dependencies(tink_subtle_random_test tink_subtle_random)
+add_dependencies(tink_subtle_random_test build_external_projects)
 target_link_libraries(tink_subtle_random_test tink_subtle_random gtest gtest_main)
 
 # Test Binary: 'tink_subtle_common_enums_test'
 add_executable(tink_subtle_common_enums_test common_enums_test.cc)
 add_dependencies(tink_subtle_common_enums_test tink_subtle_common_enums)
+add_dependencies(tink_subtle_common_enums_test build_external_projects)
 target_link_libraries(tink_subtle_common_enums_test tink_subtle_common_enums gtest gtest_main)

@@ -584,6 +584,7 @@ add_dependencies(
   tink_proto_common_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_registry_test build_external_projects)
 target_link_libraries(
   tink_registry_test
   tink_aead
@@ -615,6 +616,7 @@ add_dependencies(
   tink_util_test_util
   tink_proto_tink_lib
 )
+add_dependencies(tink_binary_keyset_reader_test build_external_projects)
 target_link_libraries(
   tink_binary_keyset_reader_test
   tink_binary_keyset_reader
@@ -631,6 +633,7 @@ add_dependencies(
   tink_util_test_util
   tink_proto_tink_lib
 )
+add_dependencies(tink_binary_keyset_writer_test build_external_projects)
 target_link_libraries(
   tink_binary_keyset_writer_test
   tink_binary_keyset_writer
@@ -650,6 +653,7 @@ add_dependencies(
   tink_proto_aes_gcm_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_json_keyset_reader_test build_external_projects)
 target_link_libraries(
   tink_json_keyset_reader_test
   tink_json_keyset_reader
@@ -674,6 +678,7 @@ add_dependencies(
   tink_proto_aes_gcm_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_json_keyset_writer_test build_external_projects)
 target_link_libraries(
   tink_json_keyset_writer_test
   tink_json_keyset_reader
@@ -695,6 +700,7 @@ add_dependencies(
   tink_mac
   tink_proto_config_lib
 )
+add_dependencies(tink_config_test build_external_projects)
 target_link_libraries(
   tink_config_test
   tink_config
@@ -706,6 +712,7 @@ target_link_libraries(
 # Test Binary: 'tink_crypto_format_test'
 add_executable(tink_crypto_format_test core/crypto_format_test.cc)
 add_dependencies(tink_crypto_format_test tink_crypto_format tink_proto_tink_lib)
+add_dependencies(tink_crypto_format_test build_external_projects)
 target_link_libraries(
   tink_crypto_format_test
   tink_crypto_format
@@ -734,6 +741,7 @@ add_dependencies(
   tink_util_test_util
   tink_proto_tink_lib
 )
+add_dependencies(tink_keyset_handle_test build_external_projects)
 target_link_libraries(
   tink_keyset_handle_test
   tink_binary_keyset_reader
@@ -769,6 +777,7 @@ add_dependencies(
   tink_proto_aes_gcm_lib
   tink_proto_tink_lib
 )
+add_dependencies(tink_keyset_manager_test build_external_projects)
 target_link_libraries(
   tink_keyset_manager_test
   tink_config
@@ -795,6 +804,7 @@ add_dependencies(
   tink_util_test_util
   tink_proto_tink_lib
 )
+add_dependencies(tink_cleartext_keyset_handle_test build_external_projects)
 target_link_libraries(
   tink_cleartext_keyset_handle_test
   tink_binary_keyset_reader
@@ -818,6 +828,7 @@ add_dependencies(
   tink_util_test_util
   tink_proto_tink_lib
 )
+add_dependencies(tink_primitive_set_test build_external_projects)
 target_link_libraries(
   tink_primitive_set_test
   tink_crypto_format
