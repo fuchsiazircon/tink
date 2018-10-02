@@ -1,0 +1,312 @@
+# Copyright 2018 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+copy("tink_mac_copyfiles") {
+  outputs = [
+    "$target_gen_dir/../include/tink/mac/{{source_file_part}}",
+  ]
+  sources = [
+    "mac_catalogue.h",
+    "mac_config.h",
+    "mac_key_templates.h",
+    "mac_factory.h",
+    "hmac_key_manager.h",
+    "mac_set_wrapper.h",
+  ]
+}
+
+source_set("mac_set_wrapper") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_mac_mac_set_wrapper_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:crypto_format",
+    "//third_party/tink/cc:mac",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/proto:tink_proto",
+    ":tink_mac_copyfiles",
+  ]
+  sources = [
+    "mac_set_wrapper.cc",
+    "mac_set_wrapper.h",
+  ]
+  testonly = false
+}
+
+source_set("mac_config") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_mac_mac_config_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":mac_catalogue",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/proto:config_proto",
+    ":tink_mac_copyfiles",
+  ]
+  sources = [
+    "mac_config.cc",
+    "mac_config.h",
+  ]
+  testonly = false
+}
+
+source_set("mac_catalogue") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_mac_mac_catalogue_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":hmac_key_manager",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc/util:status",
+    ":tink_mac_copyfiles",
+  ]
+  sources = [
+    "mac_catalogue.cc",
+    "mac_catalogue.h",
+  ]
+  testonly = false
+}
+
+source_set("mac_factory") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_mac_mac_factory_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":mac_set_wrapper",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:keyset_handle",
+    "//third_party/tink/cc:mac",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    ":tink_mac_copyfiles",
+  ]
+  sources = [
+    "mac_factory.cc",
+    "mac_factory.h",
+  ]
+  testonly = false
+}
+
+source_set("mac_key_templates") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_mac_mac_key_templates_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:hmac_proto",
+    "//third_party/tink/proto:tink_proto",
+    ":tink_mac_copyfiles",
+  ]
+  sources = [
+    "mac_key_templates.cc",
+    "mac_key_templates.h",
+  ]
+  testonly = false
+}
+
+source_set("hmac_key_manager") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_mac_hmac_key_manager_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:mac",
+    "//third_party/tink/cc/subtle:hmac_boringssl",
+    "//third_party/tink/cc/subtle:random",
+    "//third_party/tink/cc/util:enums",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:validation",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:hmac_proto",
+    "//third_party/tink/proto:tink_proto",
+    ":tink_mac_copyfiles",
+  ]
+  sources = [
+    "hmac_key_manager.cc",
+    "hmac_key_manager.h",
+  ]
+  testonly = false
+}
+
+executable("mac_set_wrapper_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_mac_mac_set_wrapper_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":mac_set_wrapper",
+    "//third_party/tink/cc:mac",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "mac_set_wrapper_test.cc",
+  ]
+  testonly = true
+}
+
+executable("mac_catalogue_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_mac_mac_catalogue_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":mac_catalogue",
+    ":mac_config",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "mac_catalogue_test.cc",
+  ]
+  testonly = true
+}
+
+executable("mac_config_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_mac_mac_config_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":mac_config",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc:mac",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/util:status",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "mac_config_test.cc",
+  ]
+  testonly = true
+}
+
+executable("mac_factory_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_mac_mac_factory_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":mac_config",
+    ":mac_factory",
+    ":mac_set_wrapper",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc:crypto_format",
+    "//third_party/tink/cc:keyset_handle",
+    "//third_party/tink/cc:mac",
+    "//third_party/tink/cc/mac:hmac_key_manager",
+    "//third_party/tink/cc/util:keyset_util",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:hmac_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "mac_factory_test.cc",
+  ]
+  testonly = true
+}
+
+executable("mac_key_templates_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_mac_mac_key_templates_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":hmac_key_manager",
+    ":mac_key_templates",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:hmac_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "mac_key_templates_test.cc",
+  ]
+  testonly = true
+}
+
+executable("hmac_key_manager_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_mac_hmac_key_manager_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":hmac_key_manager",
+    "//third_party/tink/cc:mac",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:aes_ctr_proto",
+    "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:hmac_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "hmac_key_manager_test.cc",
+  ]
+  testonly = true
+}
+
