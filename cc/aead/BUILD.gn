@@ -1,0 +1,437 @@
+# Copyright 2018 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+copy("tink_aead_copyfiles") {
+  outputs = [
+    "$target_gen_dir/../include/tink/aead/{{source_file_part}}",
+  ]
+  sources = [
+    "aead_factory.h",
+    "aead_config.h",
+    "aes_eax_key_manager.h",
+    "aes_ctr_hmac_aead_key_manager.h",
+    "aes_gcm_key_manager.h",
+    "aead_catalogue.h",
+    "aead_key_templates.h",
+    "aead_set_wrapper.h",
+  ]
+}
+
+source_set("aead_set_wrapper") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aead_set_wrapper_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:crypto_format",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_aead_copyfiles",
+  ]
+  sources = [
+    "aead_set_wrapper.cc",
+    "aead_set_wrapper.h",
+  ]
+  testonly = false
+}
+
+source_set("aead_catalogue") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aead_catalogue_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aes_ctr_hmac_aead_key_manager",
+    ":aes_eax_key_manager",
+    ":aes_gcm_key_manager",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc/util:status",
+    ":tink_aead_copyfiles",
+  ]
+  sources = [
+    "aead_catalogue.cc",
+    "aead_catalogue.h",
+  ]
+  testonly = false
+}
+
+source_set("aead_config") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aead_config_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aead_catalogue",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc/mac:mac_config",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/proto:config_proto",
+    ":tink_aead_copyfiles",
+  ]
+  sources = [
+    "aead_config.cc",
+    "aead_config.h",
+  ]
+  testonly = false
+}
+
+source_set("aead_factory") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aead_factory_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aead_set_wrapper",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:keyset_handle",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    ":tink_aead_copyfiles",
+  ]
+  sources = [
+    "aead_factory.cc",
+    "aead_factory.h",
+  ]
+  testonly = false
+}
+
+source_set("aead_key_templates") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aead_key_templates_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
+    "//third_party/tink/proto:aes_eax_proto",
+    "//third_party/tink/proto:aes_gcm_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    ":tink_aead_copyfiles",
+  ]
+  sources = [
+    "aead_key_templates.cc",
+    "aead_key_templates.h",
+  ]
+  testonly = false
+}
+
+source_set("aes_eax_key_manager") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aes_eax_key_manager_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc/subtle:aes_eax_boringssl",
+    "//third_party/tink/cc/subtle:random",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:validation",
+    "//third_party/tink/proto:aes_eax_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    ":tink_aead_copyfiles",
+  ]
+  sources = [
+    "aes_eax_key_manager.cc",
+    "aes_eax_key_manager.h",
+  ]
+  testonly = false
+}
+
+source_set("aes_gcm_key_manager") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aes_gcm_key_manager_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc/subtle:aes_gcm_boringssl",
+    "//third_party/tink/cc/subtle:random",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:validation",
+    "//third_party/tink/proto:aes_gcm_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    ":tink_aead_copyfiles",
+  ]
+  sources = [
+    "aes_gcm_key_manager.cc",
+    "aes_gcm_key_manager.h",
+  ]
+  testonly = false
+}
+
+source_set("aes_ctr_hmac_aead_key_manager") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aes_ctr_hmac_aead_key_manager_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:mac",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/subtle:aes_ctr_boringssl",
+    "//third_party/tink/cc/subtle:encrypt_then_authenticate",
+    "//third_party/tink/cc/subtle:hmac_boringssl",
+    "//third_party/tink/cc/subtle:random",
+    "//third_party/tink/cc/util:enums",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:validation",
+    "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    ":tink_aead_copyfiles",
+  ]
+  sources = [
+    "aes_ctr_hmac_aead_key_manager.cc",
+    "aes_ctr_hmac_aead_key_manager.h",
+  ]
+  testonly = false
+}
+
+executable("aead_set_wrapper_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aead_set_wrapper_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aead_set_wrapper",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "aead_set_wrapper_test.cc",
+  ]
+  testonly = true
+}
+
+executable("aead_catalogue_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aead_catalogue_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aead_catalogue",
+    ":aead_config",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "aead_catalogue_test.cc",
+  ]
+  testonly = true
+}
+
+executable("aead_config_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aead_config_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aead_config",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/util:status",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "aead_config_test.cc",
+  ]
+  testonly = true
+}
+
+executable("aead_factory_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aead_factory_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aead_config",
+    ":aead_factory",
+    ":aes_gcm_key_manager",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:crypto_format",
+    "//third_party/tink/cc:keyset_handle",
+    "//third_party/tink/cc/util:keyset_util",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:aes_gcm_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "aead_factory_test.cc",
+  ]
+  testonly = true
+}
+
+executable("aead_key_templates_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aead_key_templates_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aead_key_templates",
+    ":aes_ctr_hmac_aead_key_manager",
+    ":aes_eax_key_manager",
+    ":aes_gcm_key_manager",
+    "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
+    "//third_party/tink/proto:aes_eax_proto",
+    "//third_party/tink/proto:aes_gcm_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "aead_key_templates_test.cc",
+  ]
+  testonly = true
+}
+
+executable("aes_eax_key_manager_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aes_eax_key_manager_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aes_eax_key_manager",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:aes_eax_proto",
+    "//third_party/tink/proto:aes_gcm_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "aes_eax_key_manager_test.cc",
+  ]
+  testonly = true
+}
+
+executable("aes_gcm_key_manager_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aes_gcm_key_manager_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aes_gcm_key_manager",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:aes_eax_proto",
+    "//third_party/tink/proto:aes_gcm_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "aes_gcm_key_manager_test.cc",
+  ]
+  testonly = true
+}
+
+executable("aes_ctr_hmac_aead_key_manager_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aes_ctr_hmac_aead_key_manager_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aes_ctr_hmac_aead_key_manager",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc/mac:mac_config",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
+    "//third_party/tink/proto:aes_gcm_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "aes_ctr_hmac_aead_key_manager_test.cc",
+  ]
+  testonly = true
+}
+
