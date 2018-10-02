@@ -1,0 +1,608 @@
+# Copyright 2018 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+copy("tink_hybrid_copyfiles") {
+  outputs = [
+    "$target_gen_dir/../include/tink/hybrid/{{source_file_part}}",
+  ]
+  sources = [
+    "hybrid_key_templates.h",
+    "hybrid_decrypt_set_wrapper.h",
+    "ecies_aead_hkdf_hybrid_decrypt.h",
+    "ecies_aead_hkdf_private_key_manager.h",
+    "hybrid_config.h",
+    "hybrid_encrypt_catalogue.h",
+    "hybrid_encrypt_factory.h",
+    "ecies_aead_hkdf_dem_helper.h",
+    "hybrid_decrypt_catalogue.h",
+    "ecies_aead_hkdf_hybrid_encrypt.h",
+    "hybrid_decrypt_factory.h",
+    "ecies_aead_hkdf_public_key_manager.h",
+    "hybrid_encrypt_set_wrapper.h",
+  ]
+}
+
+source_set("hybrid_config") {
+  output_name = "tink_hybrid_hybrid_config_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":hybrid_decrypt_catalogue",
+    ":hybrid_encrypt_catalogue",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc/aead:aead_config",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/proto:config_proto",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "hybrid_config.cc",
+    "hybrid_config.h",
+  ]
+  testonly = false
+}
+
+source_set("hybrid_decrypt_set_wrapper") {
+  output_name = "tink_hybrid_hybrid_decrypt_set_wrapper_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:crypto_format",
+    "//third_party/tink/cc:hybrid_decrypt",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "hybrid_decrypt_set_wrapper.cc",
+    "hybrid_decrypt_set_wrapper.h",
+  ]
+  testonly = false
+}
+
+source_set("hybrid_encrypt_set_wrapper") {
+  output_name = "tink_hybrid_hybrid_encrypt_set_wrapper_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:crypto_format",
+    "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "hybrid_encrypt_set_wrapper.cc",
+    "hybrid_encrypt_set_wrapper.h",
+  ]
+  testonly = false
+}
+
+source_set("hybrid_decrypt_catalogue") {
+  output_name = "tink_hybrid_hybrid_decrypt_catalogue_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ecies_aead_hkdf_private_key_manager",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:hybrid_decrypt",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "hybrid_decrypt_catalogue.cc",
+    "hybrid_decrypt_catalogue.h",
+  ]
+  testonly = false
+}
+
+source_set("hybrid_decrypt_factory") {
+  output_name = "tink_hybrid_hybrid_decrypt_factory_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":hybrid_decrypt_set_wrapper",
+    "//third_party/tink/cc:hybrid_decrypt",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:keyset_handle",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "hybrid_decrypt_factory.cc",
+    "hybrid_decrypt_factory.h",
+  ]
+  testonly = false
+}
+
+source_set("hybrid_encrypt_catalogue") {
+  output_name = "tink_hybrid_hybrid_encrypt_catalogue_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ecies_aead_hkdf_public_key_manager",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "hybrid_encrypt_catalogue.cc",
+    "hybrid_encrypt_catalogue.h",
+  ]
+  testonly = false
+}
+
+source_set("hybrid_encrypt_factory") {
+  output_name = "tink_hybrid_hybrid_encrypt_factory_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":hybrid_encrypt_set_wrapper",
+    "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:keyset_handle",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "hybrid_encrypt_factory.cc",
+    "hybrid_encrypt_factory.h",
+  ]
+  testonly = false
+}
+
+source_set("hybrid_key_templates") {
+  output_name = "tink_hybrid_hybrid_key_templates_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc/aead:aead_key_templates",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "hybrid_key_templates.cc",
+    "hybrid_key_templates.h",
+  ]
+  testonly = false
+}
+
+source_set("ecies_aead_hkdf_dem_helper") {
+  output_name = "tink_hybrid_ecies_aead_hkdf_dem_helper_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
+    "//third_party/tink/proto:aes_gcm_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "ecies_aead_hkdf_dem_helper.cc",
+    "ecies_aead_hkdf_dem_helper.h",
+  ]
+  testonly = false
+}
+
+source_set("ecies_aead_hkdf_hybrid_decrypt") {
+  output_name = "tink_hybrid_ecies_aead_hkdf_hybrid_decrypt_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ecies_aead_hkdf_dem_helper",
+    "//third_party/tink/cc:hybrid_decrypt",
+    "//third_party/tink/cc/subtle:ec_util",
+    "//third_party/tink/cc/subtle:ecies_hkdf_recipient_kem_boringssl",
+    "//third_party/tink/cc/util:enums",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:tink_proto",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "ecies_aead_hkdf_hybrid_decrypt.cc",
+    "ecies_aead_hkdf_hybrid_decrypt.h",
+  ]
+  testonly = false
+}
+
+source_set("ecies_aead_hkdf_hybrid_encrypt") {
+  output_name = "tink_hybrid_ecies_aead_hkdf_hybrid_encrypt_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ecies_aead_hkdf_dem_helper",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/subtle:ecies_hkdf_sender_kem_boringssl",
+    "//third_party/tink/cc/util:enums",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:tink_proto",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "ecies_aead_hkdf_hybrid_encrypt.cc",
+    "ecies_aead_hkdf_hybrid_encrypt.h",
+  ]
+  testonly = false
+}
+
+source_set("ecies_aead_hkdf_private_key_manager") {
+  output_name = "tink_hybrid_ecies_aead_hkdf_private_key_manager_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ecies_aead_hkdf_hybrid_decrypt",
+    ":ecies_aead_hkdf_public_key_manager",
+    "//third_party/tink/cc:hybrid_decrypt",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/cc/util:enums",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "ecies_aead_hkdf_private_key_manager.cc",
+    "ecies_aead_hkdf_private_key_manager.h",
+  ]
+  testonly = false
+}
+
+source_set("ecies_aead_hkdf_public_key_manager") {
+  output_name = "tink_hybrid_ecies_aead_hkdf_public_key_manager_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ecies_aead_hkdf_hybrid_encrypt",
+    "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:tink_proto",
+    ":tink_hybrid_copyfiles",
+  ]
+  sources = [
+    "ecies_aead_hkdf_public_key_manager.cc",
+    "ecies_aead_hkdf_public_key_manager.h",
+  ]
+  testonly = false
+}
+
+executable("hybrid_config_test") {
+  output_name = "tink_hybrid_hybrid_config_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":hybrid_config",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/util:status",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "hybrid_config_test.cc",
+  ]
+  testonly = true
+}
+
+executable("hybrid_decrypt_set_wrapper_test") {
+  output_name = "tink_hybrid_hybrid_decrypt_set_wrapper_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":hybrid_decrypt_set_wrapper",
+    "//third_party/tink/cc:hybrid_decrypt",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "hybrid_decrypt_set_wrapper_test.cc",
+  ]
+  testonly = true
+}
+
+executable("hybrid_encrypt_set_wrapper_test") {
+  output_name = "tink_hybrid_hybrid_encrypt_set_wrapper_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":hybrid_encrypt_set_wrapper",
+    "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "hybrid_encrypt_set_wrapper_test.cc",
+  ]
+  testonly = true
+}
+
+executable("hybrid_decrypt_catalogue_test") {
+  output_name = "tink_hybrid_hybrid_decrypt_catalogue_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":hybrid_decrypt_catalogue",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:hybrid_decrypt",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "hybrid_decrypt_catalogue_test.cc",
+  ]
+  testonly = true
+}
+
+executable("hybrid_decrypt_factory_test") {
+  output_name = "tink_hybrid_hybrid_decrypt_factory_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ecies_aead_hkdf_public_key_manager",
+    ":hybrid_config",
+    ":hybrid_decrypt_factory",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc:hybrid_decrypt",
+    "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/cc:keyset_handle",
+    "//third_party/tink/cc/util:keyset_util",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "hybrid_decrypt_factory_test.cc",
+  ]
+  testonly = true
+}
+
+executable("hybrid_encrypt_catalogue_test") {
+  output_name = "tink_hybrid_hybrid_encrypt_catalogue_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":hybrid_encrypt_catalogue",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "hybrid_encrypt_catalogue_test.cc",
+  ]
+  testonly = true
+}
+
+executable("hybrid_encrypt_factory_test") {
+  output_name = "tink_hybrid_hybrid_encrypt_factory_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":hybrid_config",
+    ":hybrid_encrypt_factory",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/cc:keyset_handle",
+    "//third_party/tink/cc/util:keyset_util",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "hybrid_encrypt_factory_test.cc",
+  ]
+  testonly = true
+}
+
+executable("hybrid_key_templates_test") {
+  output_name = "tink_hybrid_hybrid_key_templates_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ecies_aead_hkdf_private_key_manager",
+    ":hybrid_config",
+    ":hybrid_key_templates",
+    "//third_party/tink/cc/aead:aead_key_templates",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "hybrid_key_templates_test.cc",
+  ]
+  testonly = true
+}
+
+executable("ecies_aead_hkdf_hybrid_decrypt_test") {
+  output_name = "tink_hybrid_ecies_aead_hkdf_hybrid_decrypt_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ecies_aead_hkdf_hybrid_decrypt",
+    ":ecies_aead_hkdf_hybrid_encrypt",
+    "//third_party/tink/cc:hybrid_decrypt",
+    "//third_party/tink/cc/aead:aes_gcm_key_manager",
+    "//third_party/tink/cc/subtle:random",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/cc/util:enums",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "ecies_aead_hkdf_hybrid_decrypt_test.cc",
+  ]
+  testonly = true
+}
+
+executable("ecies_aead_hkdf_hybrid_encrypt_test") {
+  output_name = "tink_hybrid_ecies_aead_hkdf_hybrid_encrypt_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ecies_aead_hkdf_hybrid_encrypt",
+    "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/aead:aes_gcm_key_manager",
+    "//third_party/tink/cc/subtle:random",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/cc/util:enums",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "ecies_aead_hkdf_hybrid_encrypt_test.cc",
+  ]
+  testonly = true
+}
+
+executable("ecies_aead_hkdf_private_key_manager_test") {
+  output_name = "tink_hybrid_ecies_aead_hkdf_private_key_manager_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ecies_aead_hkdf_private_key_manager",
+    ":ecies_aead_hkdf_public_key_manager",
+    ":hybrid_key_templates",
+    "//third_party/tink/cc:hybrid_decrypt",
+    "//third_party/tink/cc/aead:aead_key_templates",
+    "//third_party/tink/cc/aead:aes_ctr_hmac_aead_key_manager",
+    "//third_party/tink/cc/aead:aes_gcm_key_manager",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:aes_eax_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "ecies_aead_hkdf_private_key_manager_test.cc",
+  ]
+  testonly = true
+}
+
+executable("ecies_aead_hkdf_public_key_manager_test") {
+  output_name = "tink_hybrid_ecies_aead_hkdf_public_key_manager_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ecies_aead_hkdf_public_key_manager",
+    "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/aead:aes_gcm_key_manager",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:aes_eax_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "ecies_aead_hkdf_public_key_manager_test.cc",
+  ]
+  testonly = true
+}
+
