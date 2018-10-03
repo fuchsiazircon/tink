@@ -398,6 +398,7 @@ target_link_libraries(
   tink_util_status
   tink_util_statusor
   absl::strings
+  rapidjson
 )
 
 # Test Binary: 'tink_subtle_ecies_hkdf_recipient_kem_boringssl_test'
@@ -531,6 +532,7 @@ target_link_libraries(
   tink_util_test_util
   absl::strings
   gtest gtest_main
+  rapidjson
 )
 
 # Test Binary: 'tink_subtle_aes_eax_boringssl_test'
@@ -557,6 +559,7 @@ target_link_libraries(
   tink_util_test_util
   absl::strings
   gtest gtest_main
+  rapidjson
 )
 
 # Test Binary: 'tink_subtle_encrypt_then_authenticate_test'
@@ -668,6 +671,7 @@ target_link_libraries(
   tink_util_test_util
   absl::strings
   gtest gtest_main
+  rapidjson
 )
 
 # Test Binary: 'tink_subtle_rsa_ssa_pss_verify_boringssl_test'
@@ -696,6 +700,7 @@ target_link_libraries(
   tink_util_test_util
   absl::strings
   gtest gtest_main
+  rapidjson
 )
 
 # Test Binary: 'tink_subtle_random_test'
