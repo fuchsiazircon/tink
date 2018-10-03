@@ -83,7 +83,5 @@ macro(tink_export_hdrs)
    endforeach()
 endmacro()
 
-include_directories(${CMAKE_BINARY_DIR}/third_party/rapidjson)
-
 add_subdirectory(proto)
 add_subdirectory(cc)

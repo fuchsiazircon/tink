@@ -11,13 +11,7 @@ target_link_libraries(tink_util_errors tink_util_status)
 # Library: 'tink_util_enums'
 add_library(tink_util_enums enums.cc enums.h)
 tink_export_hdrs(enums.h)
-add_dependencies(
-  tink_util_enums
-  tink_subtle_common_enums
-  tink_proto_common_lib
-  tink_proto_ecdsa_lib
-  tink_proto_tink_lib
-)
+add_dependencies(tink_util_enums tink_subtle_common_enums)
 target_link_libraries(
   tink_util_enums
   tink_subtle_common_enums
@@ -40,12 +34,7 @@ target_link_libraries(tink_util_statusor tink_util_status)
 # Library: 'tink_util_validation'
 add_library(tink_util_validation validation.cc validation.h)
 tink_export_hdrs(validation.h)
-add_dependencies(
-  tink_util_validation
-  tink_util_errors
-  tink_util_status
-  tink_proto_tink_lib
-)
+add_dependencies(tink_util_validation tink_util_errors tink_util_status)
 target_link_libraries(
   tink_util_validation
   tink_util_errors
@@ -72,11 +61,6 @@ add_dependencies(
   tink_public_key_verify
   tink_aead_aes_gcm_key_manager
   tink_subtle_subtle_util_boringssl
-  tink_proto_aes_gcm_lib
-  tink_proto_common_lib
-  tink_proto_ecdsa_lib
-  tink_proto_ecies_aead_hkdf_lib
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_util_test_util
@@ -108,12 +92,13 @@ add_library(tink_util_test_matchers test_matchers.h)
 set_target_properties(tink_util_test_matchers PROPERTIES LINKER_LANGUAGE CXX)
 tink_export_hdrs(test_matchers.h)
 add_dependencies(tink_util_test_matchers tink_util_status)
-target_link_libraries(tink_util_test_matchers tink_util_status @com_google_googletest//:gtest)
+add_dependencies(tink_util_test_matchers build_external_projects)
+target_link_libraries(tink_util_test_matchers tink_util_status gtest gtest_main)
 
 # Library: 'tink_util_keyset_util'
 add_library(tink_util_keyset_util keyset_util.cc keyset_util.h)
 tink_export_hdrs(keyset_util.h)
-add_dependencies(tink_util_keyset_util tink_keyset_handle tink_proto_tink_lib)
+add_dependencies(tink_util_keyset_util tink_keyset_handle)
 target_link_libraries(
   tink_util_keyset_util
   tink_keyset_handle
@@ -129,12 +114,7 @@ target_link_libraries(tink_util_protobuf_helper protobuf_lite)
 
 # Test Binary: 'tink_util_enums_test'
 add_executable(tink_util_enums_test enums_test.cc)
-add_dependencies(
-  tink_util_enums_test
-  tink_util_enums
-  tink_subtle_common_enums
-  tink_proto_common_lib
-)
+add_dependencies(tink_util_enums_test tink_util_enums tink_subtle_common_enums)
 add_dependencies(tink_util_enums_test build_external_projects)
 target_link_libraries(
   tink_util_enums_test

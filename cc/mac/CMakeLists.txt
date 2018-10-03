@@ -13,7 +13,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_subtle_subtle_util_boringssl
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_mac_mac_set_wrapper
@@ -34,7 +33,6 @@ add_dependencies(
   tink_mac_mac_catalogue
   tink_config
   tink_util_status
-  tink_proto_config_lib
 )
 target_link_libraries(
   tink_mac_mac_config
@@ -89,12 +87,6 @@ target_link_libraries(
 # Library: 'tink_mac_mac_key_templates'
 add_library(tink_mac_mac_key_templates mac_key_templates.cc mac_key_templates.h)
 tink_export_hdrs(mac_key_templates.h)
-add_dependencies(
-  tink_mac_mac_key_templates
-  tink_proto_common_lib
-  tink_proto_hmac_lib
-  tink_proto_tink_lib
-)
 target_link_libraries(
   tink_mac_mac_key_templates
   tink_proto_common_lib
@@ -117,9 +109,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_util_validation
-  tink_proto_common_lib
-  tink_proto_hmac_lib
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_mac_hmac_key_manager
@@ -147,7 +136,6 @@ add_dependencies(
   tink_primitive_set
   tink_util_status
   tink_util_test_util
-  tink_proto_tink_lib
 )
 add_dependencies(tink_mac_mac_set_wrapper_test build_external_projects)
 target_link_libraries(
@@ -222,9 +210,6 @@ add_dependencies(
   tink_util_keyset_util
   tink_util_status
   tink_util_test_util
-  tink_proto_common_lib
-  tink_proto_hmac_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_mac_mac_factory_test build_external_projects)
 target_link_libraries(
@@ -248,14 +233,7 @@ target_link_libraries(
 
 # Test Binary: 'tink_mac_mac_key_templates_test'
 add_executable(tink_mac_mac_key_templates_test mac_key_templates_test.cc)
-add_dependencies(
-  tink_mac_mac_key_templates_test
-  tink_mac_hmac_key_manager
-  tink_mac_mac_key_templates
-  tink_proto_common_lib
-  tink_proto_hmac_lib
-  tink_proto_tink_lib
-)
+add_dependencies(tink_mac_mac_key_templates_test tink_mac_hmac_key_manager tink_mac_mac_key_templates)
 add_dependencies(tink_mac_mac_key_templates_test build_external_projects)
 target_link_libraries(
   tink_mac_mac_key_templates_test
@@ -275,11 +253,6 @@ add_dependencies(
   tink_mac
   tink_util_status
   tink_util_statusor
-  tink_proto_aes_ctr_lib
-  tink_proto_aes_ctr_hmac_aead_lib
-  tink_proto_common_lib
-  tink_proto_hmac_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_mac_hmac_key_manager_test build_external_projects)
 target_link_libraries(

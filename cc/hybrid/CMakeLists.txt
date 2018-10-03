@@ -12,7 +12,6 @@ add_dependencies(
   tink_config
   tink_aead_aead_config
   tink_util_status
-  tink_proto_config_lib
 )
 target_link_libraries(
   tink_hybrid_hybrid_config
@@ -35,7 +34,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_subtle_subtle_util_boringssl
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_hybrid_hybrid_decrypt_set_wrapper
@@ -60,7 +58,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_subtle_subtle_util_boringssl
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_hybrid_hybrid_encrypt_set_wrapper
@@ -173,13 +170,7 @@ target_link_libraries(
 # Library: 'tink_hybrid_hybrid_key_templates'
 add_library(tink_hybrid_hybrid_key_templates hybrid_key_templates.cc hybrid_key_templates.h)
 tink_export_hdrs(hybrid_key_templates.h)
-add_dependencies(
-  tink_hybrid_hybrid_key_templates
-  tink_aead_aead_key_templates
-  tink_proto_common_lib
-  tink_proto_ecies_aead_hkdf_lib
-  tink_proto_tink_lib
-)
+add_dependencies(tink_hybrid_hybrid_key_templates tink_aead_aead_key_templates)
 target_link_libraries(
   tink_hybrid_hybrid_key_templates
   tink_aead_aead_key_templates
@@ -200,10 +191,6 @@ add_dependencies(
   tink_util_protobuf_helper
   tink_util_status
   tink_util_statusor
-  tink_proto_aes_ctr_hmac_aead_lib
-  tink_proto_aes_gcm_lib
-  tink_proto_common_lib
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_hybrid_ecies_aead_hkdf_dem_helper
@@ -232,9 +219,6 @@ add_dependencies(
   tink_util_enums
   tink_util_status
   tink_util_statusor
-  tink_proto_common_lib
-  tink_proto_ecies_aead_hkdf_lib
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_hybrid_ecies_aead_hkdf_hybrid_decrypt
@@ -264,9 +248,6 @@ add_dependencies(
   tink_util_enums
   tink_util_status
   tink_util_statusor
-  tink_proto_common_lib
-  tink_proto_ecies_aead_hkdf_lib
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_hybrid_ecies_aead_hkdf_hybrid_encrypt
@@ -299,8 +280,6 @@ add_dependencies(
   tink_util_protobuf_helper
   tink_util_status
   tink_util_statusor
-  tink_proto_ecies_aead_hkdf_lib
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_hybrid_ecies_aead_hkdf_private_key_manager
@@ -332,9 +311,6 @@ add_dependencies(
   tink_util_protobuf_helper
   tink_util_status
   tink_util_statusor
-  tink_proto_common_lib
-  tink_proto_ecies_aead_hkdf_lib
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_hybrid_ecies_aead_hkdf_public_key_manager
@@ -380,7 +356,6 @@ add_dependencies(
   tink_primitive_set
   tink_util_status
   tink_util_test_util
-  tink_proto_tink_lib
 )
 add_dependencies(tink_hybrid_hybrid_decrypt_set_wrapper_test build_external_projects)
 target_link_libraries(
@@ -403,7 +378,6 @@ add_dependencies(
   tink_primitive_set
   tink_util_status
   tink_util_test_util
-  tink_proto_tink_lib
 )
 add_dependencies(tink_hybrid_hybrid_encrypt_set_wrapper_test build_external_projects)
 target_link_libraries(
@@ -452,8 +426,6 @@ add_dependencies(
   tink_util_keyset_util
   tink_util_status
   tink_util_test_util
-  tink_proto_ecies_aead_hkdf_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_hybrid_hybrid_decrypt_factory_test build_external_projects)
 target_link_libraries(
@@ -507,8 +479,6 @@ add_dependencies(
   tink_util_keyset_util
   tink_util_status
   tink_util_test_util
-  tink_proto_ecies_aead_hkdf_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_hybrid_hybrid_encrypt_factory_test build_external_projects)
 target_link_libraries(
@@ -534,9 +504,6 @@ add_dependencies(
   tink_hybrid_hybrid_config
   tink_hybrid_hybrid_key_templates
   tink_aead_aead_key_templates
-  tink_proto_common_lib
-  tink_proto_ecies_aead_hkdf_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_hybrid_hybrid_key_templates_test build_external_projects)
 target_link_libraries(
@@ -565,8 +532,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_util_test_util
-  tink_proto_common_lib
-  tink_proto_ecies_aead_hkdf_lib
 )
 add_dependencies(tink_hybrid_ecies_aead_hkdf_hybrid_decrypt_test build_external_projects)
 target_link_libraries(
@@ -601,8 +566,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_util_test_util
-  tink_proto_common_lib
-  tink_proto_ecies_aead_hkdf_lib
 )
 add_dependencies(tink_hybrid_ecies_aead_hkdf_hybrid_encrypt_test build_external_projects)
 target_link_libraries(
@@ -637,10 +600,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_util_test_util
-  tink_proto_aes_eax_lib
-  tink_proto_common_lib
-  tink_proto_ecies_aead_hkdf_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_hybrid_ecies_aead_hkdf_private_key_manager_test build_external_projects)
 target_link_libraries(
@@ -673,10 +632,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_util_test_util
-  tink_proto_aes_eax_lib
-  tink_proto_common_lib
-  tink_proto_ecies_aead_hkdf_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_hybrid_ecies_aead_hkdf_public_key_manager_test build_external_projects)
 target_link_libraries(

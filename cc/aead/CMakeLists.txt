@@ -13,7 +13,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_subtle_subtle_util_boringssl
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_aead_aead_set_wrapper
@@ -60,7 +59,6 @@ add_dependencies(
   tink_config
   tink_mac_mac_config
   tink_util_status
-  tink_proto_config_lib
 )
 target_link_libraries(
   tink_aead_aead_config
@@ -100,14 +98,6 @@ target_link_libraries(
 # Library: 'tink_aead_aead_key_templates'
 add_library(tink_aead_aead_key_templates aead_key_templates.cc aead_key_templates.h)
 tink_export_hdrs(aead_key_templates.h)
-add_dependencies(
-  tink_aead_aead_key_templates
-  tink_proto_aes_ctr_hmac_aead_lib
-  tink_proto_aes_eax_lib
-  tink_proto_aes_gcm_lib
-  tink_proto_common_lib
-  tink_proto_tink_lib
-)
 target_link_libraries(
   tink_aead_aead_key_templates
   tink_proto_aes_ctr_hmac_aead_lib
@@ -131,9 +121,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_util_validation
-  tink_proto_aes_eax_lib
-  tink_proto_common_lib
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_aead_aes_eax_key_manager
@@ -165,9 +152,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_util_validation
-  tink_proto_aes_gcm_lib
-  tink_proto_common_lib
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_aead_aes_gcm_key_manager
@@ -204,9 +188,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_util_validation
-  tink_proto_aes_ctr_hmac_aead_lib
-  tink_proto_common_lib
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_aead_aes_ctr_hmac_aead_key_manager
@@ -238,7 +219,6 @@ add_dependencies(
   tink_primitive_set
   tink_util_status
   tink_util_test_util
-  tink_proto_tink_lib
 )
 add_dependencies(tink_aead_aead_set_wrapper_test build_external_projects)
 target_link_libraries(
@@ -311,8 +291,6 @@ add_dependencies(
   tink_util_keyset_util
   tink_util_status
   tink_util_test_util
-  tink_proto_aes_gcm_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_aead_aead_factory_test build_external_projects)
 target_link_libraries(
@@ -339,11 +317,6 @@ add_dependencies(
   tink_aead_aes_ctr_hmac_aead_key_manager
   tink_aead_aes_eax_key_manager
   tink_aead_aes_gcm_key_manager
-  tink_proto_aes_ctr_hmac_aead_lib
-  tink_proto_aes_eax_lib
-  tink_proto_aes_gcm_lib
-  tink_proto_common_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_aead_aead_key_templates_test build_external_projects)
 target_link_libraries(
@@ -368,10 +341,6 @@ add_dependencies(
   tink_aead
   tink_util_status
   tink_util_statusor
-  tink_proto_aes_eax_lib
-  tink_proto_aes_gcm_lib
-  tink_proto_common_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_aead_aes_eax_key_manager_test build_external_projects)
 target_link_libraries(
@@ -395,10 +364,6 @@ add_dependencies(
   tink_aead
   tink_util_status
   tink_util_statusor
-  tink_proto_aes_eax_lib
-  tink_proto_aes_gcm_lib
-  tink_proto_common_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_aead_aes_gcm_key_manager_test build_external_projects)
 target_link_libraries(
@@ -423,10 +388,6 @@ add_dependencies(
   tink_mac_mac_config
   tink_util_status
   tink_util_statusor
-  tink_proto_aes_ctr_hmac_aead_lib
-  tink_proto_aes_gcm_lib
-  tink_proto_common_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_aead_aes_ctr_hmac_aead_key_manager_test build_external_projects)
 target_link_libraries(

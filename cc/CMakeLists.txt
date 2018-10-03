@@ -221,14 +221,14 @@ target_link_libraries(tink_public_key_verify tink_util_status absl::strings)
 add_library(tink_keyset_reader keyset_reader.h)
 set_target_properties(tink_keyset_reader PROPERTIES LINKER_LANGUAGE CXX)
 tink_export_hdrs(keyset_reader.h)
-add_dependencies(tink_keyset_reader tink_util_statusor tink_proto_tink_lib)
+add_dependencies(tink_keyset_reader tink_util_statusor)
 target_link_libraries(tink_keyset_reader tink_util_statusor tink_proto_tink_lib)
 
 # Library: 'tink_keyset_writer'
 add_library(tink_keyset_writer keyset_writer.h)
 set_target_properties(tink_keyset_writer PROPERTIES LINKER_LANGUAGE CXX)
 tink_export_hdrs(keyset_writer.h)
-add_dependencies(tink_keyset_writer tink_util_status tink_proto_tink_lib)
+add_dependencies(tink_keyset_writer tink_util_status)
 target_link_libraries(tink_keyset_writer tink_util_status tink_proto_tink_lib)
 
 # Library: 'tink_binary_keyset_reader'
@@ -239,7 +239,6 @@ add_dependencies(
   tink_keyset_reader
   tink_util_errors
   tink_util_statusor
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_binary_keyset_reader
@@ -262,7 +261,6 @@ add_dependencies(
   tink_util_protobuf_helper
   tink_util_status
   tink_util_statusor
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_binary_keyset_writer
@@ -285,7 +283,6 @@ add_dependencies(
   tink_util_errors
   tink_util_protobuf_helper
   tink_util_statusor
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_json_keyset_reader
@@ -297,6 +294,7 @@ target_link_libraries(
   tink_proto_tink_lib
   absl::memory
   absl::strings
+  rapidjson
 )
 
 # Library: 'tink_json_keyset_writer'
@@ -310,7 +308,6 @@ add_dependencies(
   tink_util_protobuf_helper
   tink_util_status
   tink_util_statusor
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_json_keyset_writer
@@ -322,6 +319,7 @@ target_link_libraries(
   tink_util_statusor
   tink_proto_tink_lib
   absl::strings
+  rapidjson
 )
 
 # Library: 'tink_catalogue'
@@ -348,7 +346,6 @@ add_dependencies(
   tink_util_errors
   tink_util_status
   tink_util_statusor
-  tink_proto_config_lib
 )
 target_link_libraries(
   tink_config
@@ -371,12 +368,7 @@ target_link_libraries(
 # Library: 'tink_crypto_format'
 add_library(tink_crypto_format core/crypto_format.cc crypto_format.h)
 tink_export_hdrs(crypto_format.h)
-add_dependencies(
-  tink_crypto_format
-  tink_util_errors
-  tink_util_statusor
-  tink_proto_tink_lib
-)
+add_dependencies(tink_crypto_format tink_util_errors tink_util_statusor)
 target_link_libraries(
   tink_crypto_format
   tink_util_errors
@@ -392,7 +384,6 @@ add_dependencies(
   tink_crypto_format
   tink_util_errors
   tink_util_statusor
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_primitive_set
@@ -417,7 +408,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_util_validation
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_registry
@@ -443,7 +433,6 @@ add_dependencies(
   tink_keyset_reader
   tink_keyset_writer
   tink_util_errors
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_keyset_handle_hdr
@@ -466,7 +455,6 @@ add_dependencies(
   tink_keyset_writer
   tink_registry
   tink_util_errors
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_keyset_handle
@@ -489,7 +477,6 @@ add_dependencies(
   tink_util_errors
   tink_util_status
   tink_util_statusor
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_cleartext_keyset_handle
@@ -509,7 +496,6 @@ add_dependencies(
   tink_util_protobuf_helper
   tink_util_status
   tink_util_statusor
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_key_manager
@@ -534,7 +520,6 @@ add_dependencies(
   tink_util_protobuf_helper
   tink_util_status
   tink_util_statusor
-  tink_proto_tink_lib
 )
 target_link_libraries(
   tink_keyset_manager
@@ -579,10 +564,6 @@ add_dependencies(
   tink_util_status
   tink_util_statusor
   tink_util_test_util
-  tink_proto_aes_ctr_hmac_aead_lib
-  tink_proto_aes_gcm_lib
-  tink_proto_common_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_registry_test build_external_projects)
 target_link_libraries(
@@ -610,12 +591,7 @@ target_link_libraries(
 
 # Test Binary: 'tink_binary_keyset_reader_test'
 add_executable(tink_binary_keyset_reader_test core/binary_keyset_reader_test.cc)
-add_dependencies(
-  tink_binary_keyset_reader_test
-  tink_binary_keyset_reader
-  tink_util_test_util
-  tink_proto_tink_lib
-)
+add_dependencies(tink_binary_keyset_reader_test tink_binary_keyset_reader tink_util_test_util)
 add_dependencies(tink_binary_keyset_reader_test build_external_projects)
 target_link_libraries(
   tink_binary_keyset_reader_test
@@ -627,12 +603,7 @@ target_link_libraries(
 
 # Test Binary: 'tink_binary_keyset_writer_test'
 add_executable(tink_binary_keyset_writer_test core/binary_keyset_writer_test.cc)
-add_dependencies(
-  tink_binary_keyset_writer_test
-  tink_binary_keyset_writer
-  tink_util_test_util
-  tink_proto_tink_lib
-)
+add_dependencies(tink_binary_keyset_writer_test tink_binary_keyset_writer tink_util_test_util)
 add_dependencies(tink_binary_keyset_writer_test build_external_projects)
 target_link_libraries(
   tink_binary_keyset_writer_test
@@ -649,9 +620,6 @@ add_dependencies(
   tink_json_keyset_reader
   tink_util_protobuf_helper
   tink_util_test_util
-  tink_proto_aes_eax_lib
-  tink_proto_aes_gcm_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_json_keyset_reader_test build_external_projects)
 target_link_libraries(
@@ -674,9 +642,6 @@ add_dependencies(
   tink_json_keyset_writer
   tink_util_protobuf_helper
   tink_util_test_util
-  tink_proto_aes_eax_lib
-  tink_proto_aes_gcm_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_json_keyset_writer_test build_external_projects)
 target_link_libraries(
@@ -690,16 +655,12 @@ target_link_libraries(
   tink_proto_tink_lib
   absl::strings
   gtest gtest_main
+  rapidjson
 )
 
 # Test Binary: 'tink_config_test'
 add_executable(tink_config_test core/config_test.cc)
-add_dependencies(
-  tink_config_test
-  tink_config
-  tink_mac
-  tink_proto_config_lib
-)
+add_dependencies(tink_config_test tink_config tink_mac)
 add_dependencies(tink_config_test build_external_projects)
 target_link_libraries(
   tink_config_test
@@ -711,7 +672,7 @@ target_link_libraries(
 
 # Test Binary: 'tink_crypto_format_test'
 add_executable(tink_crypto_format_test core/crypto_format_test.cc)
-add_dependencies(tink_crypto_format_test tink_crypto_format tink_proto_tink_lib)
+add_dependencies(tink_crypto_format_test tink_crypto_format)
 add_dependencies(tink_crypto_format_test build_external_projects)
 target_link_libraries(
   tink_crypto_format_test
@@ -730,7 +691,6 @@ add_dependencies(
   tink_json_keyset_reader
   tink_json_keyset_writer
   tink_keyset_handle
-  tink_cc
   tink_aead_aead_key_templates
   tink_aead_aes_gcm_key_manager
   tink_config_tink_config
@@ -739,7 +699,6 @@ add_dependencies(
   tink_util_keyset_util
   tink_util_protobuf_helper
   tink_util_test_util
-  tink_proto_tink_lib
 )
 add_dependencies(tink_keyset_handle_test build_external_projects)
 target_link_libraries(
@@ -774,8 +733,6 @@ add_dependencies(
   tink_aead_aes_gcm_key_manager
   tink_util_keyset_util
   tink_util_test_util
-  tink_proto_aes_gcm_lib
-  tink_proto_tink_lib
 )
 add_dependencies(tink_keyset_manager_test build_external_projects)
 target_link_libraries(
@@ -802,7 +759,6 @@ add_dependencies(
   tink_keyset_reader
   tink_util_keyset_util
   tink_util_test_util
-  tink_proto_tink_lib
 )
 add_dependencies(tink_cleartext_keyset_handle_test build_external_projects)
 target_link_libraries(
@@ -826,7 +782,6 @@ add_dependencies(
   tink_primitive_set
   tink_util_protobuf_helper
   tink_util_test_util
-  tink_proto_tink_lib
 )
 add_dependencies(tink_primitive_set_test build_external_projects)
 target_link_libraries(

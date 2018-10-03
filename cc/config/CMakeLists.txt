@@ -12,7 +12,6 @@ add_dependencies(
   tink_hybrid_hybrid_config
   tink_signature_signature_config
   tink_util_status
-  tink_proto_config_lib
 )
 target_link_libraries(
   tink_config_tink_config
