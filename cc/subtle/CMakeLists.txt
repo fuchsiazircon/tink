@@ -398,6 +398,7 @@ target_link_libraries(
   tink_util_status
   tink_util_statusor
   absl::strings
+  rapidjson
 )
 
 # Test Binary: 'tink_subtle_ecies_hkdf_recipient_kem_boringssl_test'
@@ -531,6 +532,7 @@ target_link_libraries(
   tink_util_test_util
   absl::strings
   gtest gtest_main
+  rapidjson
 )
 
 # Test Binary: 'tink_subtle_aes_eax_boringssl_test'
@@ -557,6 +559,7 @@ target_link_libraries(
   tink_util_test_util
   absl::strings
   gtest gtest_main
+  rapidjson
 )
 
 # Test Binary: 'tink_subtle_encrypt_then_authenticate_test'
@@ -668,6 +671,7 @@ target_link_libraries(
   tink_util_test_util
   absl::strings
   gtest gtest_main
+  rapidjson
 )
 
 # Test Binary: 'tink_subtle_rsa_ssa_pss_verify_boringssl_test'
@@ -696,6 +700,7 @@ target_link_libraries(
   tink_util_test_util
   absl::strings
   gtest gtest_main
+  rapidjson
 )
 
 # Test Binary: 'tink_subtle_random_test'
@@ -709,3 +714,32 @@ add_executable(tink_subtle_common_enums_test common_enums_test.cc)
 add_dependencies(tink_subtle_common_enums_test tink_subtle_common_enums)
 add_dependencies(tink_subtle_common_enums_test build_external_projects)
 target_link_libraries(tink_subtle_common_enums_test tink_subtle_common_enums gtest gtest_main)
+
+# Test Binary: 'tink_subtle_subtle_util_boringssl_test'
+add_executable(tink_subtle_subtle_util_boringssl_test subtle_util_boringssl_test.cc)
+add_dependencies(
+  tink_subtle_subtle_util_boringssl_test
+  tink_subtle_ec_util
+  tink_subtle_subtle_util_boringssl
+  tink_subtle_wycheproof_util
+  tink_util_status
+  tink_util_statusor
+  tink_util_test_matchers
+  tink_util_test_util
+)
+add_dependencies(tink_subtle_subtle_util_boringssl_test build_external_projects)
+target_link_libraries(
+  tink_subtle_subtle_util_boringssl_test
+  tink_subtle_ec_util
+  tink_subtle_subtle_util_boringssl
+  tink_subtle_wycheproof_util
+  tink_util_status
+  tink_util_statusor
+  tink_util_test_matchers
+  tink_util_test_util
+  crypto
+  absl::strings
+  gtest gtest_main
+  rapidjson
+)
+

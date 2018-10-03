@@ -297,6 +297,7 @@ target_link_libraries(
   tink_proto_tink_lib
   absl::memory
   absl::strings
+  rapidjson
 )
 
 # Library: 'tink_json_keyset_writer'
@@ -322,6 +323,7 @@ target_link_libraries(
   tink_util_statusor
   tink_proto_tink_lib
   absl::strings
+  rapidjson
 )
 
 # Library: 'tink_catalogue'
@@ -690,6 +692,7 @@ target_link_libraries(
   tink_proto_tink_lib
   absl::strings
   gtest gtest_main
+  rapidjson
 )
 
 # Test Binary: 'tink_config_test'
