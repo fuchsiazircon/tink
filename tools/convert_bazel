@@ -1,0 +1,487 @@
+#! /usr/bin/env python3
+
+# Copyright 2018 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+"""
+convert_bazel is a tool for converting tink's BUILD.bazel files to
+CMakeLists.txt and BUILD.gn files. The system is very naive and likely brittle,
+but it works with the current BUILD.bazel files in /cc as of this writing.
+
+In order to re-generate all of the build files, you can simply run:
+
+tools/convert_bazel -r cc
+
+from the root directory of the repository.
+
+In order to only build specific build files, you can use --nogn or --nocmake to
+disable one or the other.
+
+To build only a single directory's files, omit the -r flag and pass the
+directory you want to use.
+"""
+
+import argparse
+import os
+import re
+import sys
+
+TEST = re.compile("^\s*cc_test\(?")
+LIB = re.compile("^\s*cc_library\(?")
+SIMPLE_ASSIGN = re.compile(r"""^ *(?P<key>[^ =\s]+) *= *"?(?P<value>[^[ ,"]+|\["?(?P<braced>[^]"]*)"?\])"?,?$""")
+MULTILINE_ASSIGN = re.compile(r"""^ *(?P<key>[^ =\s]+) *= *\[ *$""")
+MULTILINE_END = re.compile(" *\],?")
+END = re.compile("\)")
+
+def emit(name, *values, file=None, **flags):
+  parts = []
+  for value in values:
+    if isinstance(value, str):
+      parts.append(value)
+    else:
+      for v in value:
+        if isinstance(v, DepSpec):
+          val = v.get_cmake()
+          if val and val != "":
+            parts.append(val)
+        else:
+          parts.append(v)
+
+  simple = flags.get('simple', False) or len(parts) <= 3
+  print("{}(".format(name),end='' if simple else None, file=file)
+
+  contents = ""
+  for part in parts:
+    if contents:
+      if simple:
+        contents += " "
+      else:
+        contents += "\n  "
+    contents += part
+
+  if not simple:
+    print("  ",end='', file=file)
+    print(contents, file=file)
+    print(")", file=file)
+  if simple:
+    print("{})".format(contents), file=file)
+
+def emit_gn(target_type, name, file=None, **attributes):
+  print('{}("{}") {{'.format(target_type, name), file=file)
+  for key,value in sorted(attributes.items()):
+    if key.startswith("REMOVE_"):
+      print('  {} -= '.format(key[len("REMOVE_"):]), end='', file=file)
+    else:
+      print('  {} = '.format(key), end='', file=file)
+    if isinstance(value, str):
+      print('"{}"'.format(value), file=file)
+    elif isinstance(value, list) or isinstance(value, set):
+      print('[', file=file)
+      for entry in value:
+        print('    "{}",'.format(entry), file=file)
+      print('  ]', file=file)
+    elif isinstance(value, bool):
+      if value:
+        print('true', file=file)
+      else:
+        print('false', file=file)
+    else:
+      print(value, file=file)
+  print("}", file=file)
+  print(file=file)
+
+class Target:
+  def __init__(self, base_name, current_path):
+    self._data = {}
+    self._base_name = base_name or ""
+    self._current_path = current_path or ""
+    if self._current_path != "":
+      self._current_path += "/"
+
+  def srcs(self):
+    return self._data.get('srcs', [])
+
+  def hdrs(self):
+    return self._data.get('hdrs', [])
+
+  def deps(self):
+    return self._data.get('deps', [])
+
+  def local_deps(self):
+    return [dep for dep in self.deps() if isinstance(dep, LocalDep) or
+        isinstance(dep, RelativeLocalDep) or isinstance(dep, RootDep) or
+        isinstance(dep, ProtoDep)]
+
+  def cmake_name(self):
+    return self._base_name + self.name()
+
+  def name(self):
+    return self._data.get('name', "UNKNOWN_TARGET")
+
+  def add_value(self, key, value):
+    self._data[key] = value
+
+  def write_cmake(self, file, target_type, add_function):
+    print("# {}: '{}'".format(target_type, self.cmake_name()), file=file)
+    emit(add_function, self.cmake_name(), self.srcs(), self.hdrs(), file=file)
+    if not self.srcs():
+      emit('set_target_properties', self.cmake_name(),
+           'PROPERTIES LINKER_LANGUAGE CXX', file=file)
+    if self.hdrs():
+      emit('tink_export_hdrs', self.hdrs(), file=file)
+    if self.local_deps():
+      emit('add_dependencies', self.cmake_name(), self.local_deps(), file=file)
+    if any(isinstance(x, GtestDep) for x in self.deps()):
+      emit('add_dependencies', self.cmake_name(), 'build_external_projects',
+          file=file)
+    if self.deps():
+      emit('target_link_libraries', self.cmake_name(), self.deps(), file=file)
+    print(file=file)
+
+  def write_gn(self, file, target_type):
+    deps = self.deps().copy()
+    if self.hdrs():
+        deps.append(DepSpec(":{}copyfiles".format(self._base_name)))
+    emit_gn(
+        target_type,
+        self.name(),
+        output_name=self.cmake_name() + "_unittest",
+        testonly=any(isinstance(x, GtestDep) for x in deps),
+        sources=self.srcs() + self.hdrs(),
+        public_deps=[dep.get_gn() for dep in deps],
+        REMOVE_configs=["//build/config:no_rtti"],
+        public_configs=["//third_party/tink/cc:tink_config"],
+        file=file,
+    )
+
+class GlobalState(Target):
+  def __init__(self):
+    super(GlobalState, self).__init__(None, None)
+
+  def resolve(self, value):
+    if value in self._data:
+      return self._data[value]
+    return value
+
+class BazelTest(Target):
+  def write_cmake(self, file):
+    super(BazelTest, self).write_cmake(file, "Test Binary", "add_executable")
+
+  def write_gn(self, file):
+    super(BazelTest, self).write_gn(file, 'executable')
+
+class BazelLibrary(Target):
+  def write_cmake(self, file):
+    super(BazelLibrary, self).write_cmake(file, "Library", "add_library")
+
+  def write_gn(self, file):
+    super(BazelLibrary, self).write_gn(file, 'source_set')
+
+class DepSpec:
+  def __init__(self, value):
+    self._value = value
+
+  def get_cmake(self):
+    print("Unable to do depspec for " + self._value)
+    raise NotImplementedError
+
+  def get_gn(self):
+    return self._value
+
+  @staticmethod
+  def create(lib_prefix, current_path, value):
+    if isinstance(value, DepSpec):
+      return value
+    if value[0] == ':':
+      return LocalDep(lib_prefix, current_path, value[1:])
+    if value == "//cc":
+      return RootDep()
+    if value.startswith("//cc"):
+      return RelativeLocalDep("tink_", current_path, value[len("//cc:"):])
+    if value.startswith("@com_google_absl"):
+      return AbseilDep(value[len("@com_google_absl//absl/"):])
+    if value.startswith("//proto"):
+      return ProtoDep(value[len("//proto:"):-len("_cc_proto")])
+    if value == "@rapidjson":
+      return RapidjsonDep()
+    if value.startswith("@com_google_protobuf"):
+      return ProtobufDep()
+    if value.startswith("@com_google_googletest//:gtest"):
+      return GtestDep()
+    if value.startswith("@boringssl"):
+      return BoringsslDep(value[len("@boringssl//:"):])
+    return UnknownDep(value)
+
+class UnknownDep(DepSpec):
+  def get_cmake(self):
+    return "UNKNOWN DEPENDENCY!!!! ==== " + self._value
+
+class BoringsslDep(DepSpec):
+  def get_cmake(self):
+    return self._value
+
+  def get_gn(self):
+    return "//third_party/boringssl:{}".format(self._value)
+
+class AbseilDep(DepSpec):
+  def get_cmake(self):
+    return "absl::" + self._value
+
+  def get_gn(self):
+    return "//third_party/abseil-cpp/absl/{0}".format(self._value)
+
+class ProtoDep(DepSpec):
+  def get_cmake(self):
+    return "tink_proto_" + self._value + "_lib"
+
+  def get_gn(self):
+    return "//third_party/tink/proto:{}_proto".format(self._value)
+
+class GtestDep(DepSpec):
+  def __init__(self):
+    super(GtestDep, self).__init__("gtest gtest_main")
+
+  def get_cmake(self):
+    return "gtest gtest_main"
+
+  def get_gn(self):
+    return "//third_party/googletest:gtest_main"
+
+class ProtobufDep(DepSpec):
+  def __init__(self):
+    super(ProtobufDep, self).__init__("protobuf_lite")
+
+  def get_cmake(self):
+    return "protobuf_lite"
+
+  def get_gn(self):
+    return "//third_party/protobuf:protobuf_lite"
+
+class RapidjsonDep(DepSpec):
+  def __init__(self):
+    super(RapidjsonDep, self).__init__("rapidjson")
+
+  def get_cmake(self):
+    return "rapidjson"
+
+  def get_gn(self):
+    return "//third_party/rapidjson"
+
+class LocalDep(DepSpec):
+  def __init__(self, lib_prefix, current_path, value):
+    super(LocalDep, self).__init__(value)
+
+    self._lib_prefix = lib_prefix
+    self._current_path = current_path
+    if self._current_path != "":
+      self._current_path = "/{}".format(self._current_path)
+
+  def get_cmake(self):
+    return self._lib_prefix + self._value.replace("/", "_").replace(":", "_")
+
+  def get_gn(self):
+    return ":{}".format(self._value)
+
+class RelativeLocalDep(LocalDep):
+  def get_gn(self):
+    if ':' in self._value:
+      return '//third_party/tink/cc/{}'.format(self._value)
+    else:
+      return '//third_party/tink/cc:{}'.format(self._value)
+
+
+class RootDep(DepSpec):
+  def __init__(self):
+    super(RootDep, self).__init__("root")
+
+  def get_cmake(self):
+    return "tink_cc"
+
+  def get_gn(self):
+    return "//third_party/tink/cc:cc"
+
+
+class BuildFile:
+  def __init__(self, module_name, current_path):
+    self._global_state = GlobalState()
+    self._targets = []
+    self._module_name = module_name
+    self._current_path = current_path
+    self._current_target = None
+    self._current_multiline = None
+    self._multiline_values = None
+
+  def start_lib(self):
+    lib = BazelLibrary(self._module_name, self._current_path)
+    self._current_target = lib
+
+  def start_test(self):
+    test = BazelTest(self._module_name, self._current_path)
+    self._current_target = test
+
+  def end(self):
+    if self._current_target:
+      self._targets.append(self._current_target)
+      self._current_target = None
+
+  def add_value(self, key, value):
+    if key == "deps":
+      value = [DepSpec.create(self._module_name, self._current_path, v)
+          for v in value]
+
+    if self._current_target:
+      self._current_target.add_value(key, value)
+    else:
+      self._global_state.add_value(key, value)
+
+  def start_multiline(self, name):
+    self._current_multiline = name
+    self._multiline_values = []
+
+  def end_multiline(self):
+    self.add_value(self._current_multiline, self._multiline_values)
+    self._current_multiline = None
+    self._multiline_values = None
+
+  def multiline_in_progress(self):
+    return self._current_multiline
+
+  def add_multiline(self, value):
+    self._multiline_values.append(value)
+
+  def resolve(self, value):
+    return self._global_state.resolve(value)
+
+  def read_file(self, filename):
+    current_multiline = None
+    multiline_values = None
+    with open(filename) as f:
+      for line in f:
+        if END.match(line):
+          self.end()
+        elif TEST.match(line):
+          self.start_test()
+        elif LIB.match(line):
+          self.start_lib()
+        elif SIMPLE_ASSIGN.match(line):
+          result = SIMPLE_ASSIGN.search(line)
+          key = result.group("key")
+          value = result.group("value")
+          if result.group("braced"):
+            value = [result.group("braced")]
+          if isinstance(value, str):
+            value = self.resolve(value)
+            if value == "[]":
+              value = []
+          self.add_value(key, value)
+        elif MULTILINE_ASSIGN.match(line):
+          result = MULTILINE_ASSIGN.search(line)
+          self.start_multiline(result.group("key"))
+        elif MULTILINE_END.match(line):
+          self.end_multiline()
+        elif self.multiline_in_progress():
+          value = line.strip(' ",\n')
+          self.add_multiline(value)
+
+  @staticmethod
+  def write_license(file):
+    print("""# Copyright 2018 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+""", file=file)
+
+  def write_cmake(self, filename):
+    with open(filename, 'w') as f:
+      BuildFile.write_license(f)
+      if self._module_name == "tink_":
+        emit("add_subdirectory", "util", file=f)
+        emit("add_subdirectory", "aead", file=f)
+        emit("add_subdirectory", "mac", file=f)
+        emit("add_subdirectory", "hybrid", file=f)
+        emit("add_subdirectory", "config", file=f)
+        emit("add_subdirectory", "subtle", file=f)
+        emit("add_subdirectory", "signature", file=f)
+        print(file=f)
+
+      for target in self._targets:
+        target.write_cmake(f)
+
+  def write_gn(self, filename):
+    with open(filename, 'w') as f:
+      BuildFile.write_license(f)
+
+      if self._module_name == "tink_":
+        emit_gn(
+            'config',
+            'tink_config',
+            include_dirs=[
+              "$target_gen_dir/include",
+              "$target_gen_dir/.."
+            ],
+            cflags=[
+              "-Wno-ignored-qualifiers",
+              "-frtti",
+            ],
+            file=f,
+        )
+
+      hdrs_to_export = set()
+      for target in self._targets:
+        hdrs_to_export = hdrs_to_export.union(target.hdrs())
+      emit_gn(
+          'copy',
+          '{}copyfiles'.format(self._module_name),
+          sources=hdrs_to_export,
+          outputs=[
+            '$target_gen_dir/{}include/tink/{}'.format(
+              "" if self._current_path == "" else "../",
+              "" if self._current_path == "" else self._current_path + "/") + "{{source_file_part}}"
+          ],
+          file=f,
+      )
+
+      for target in self._targets:
+        target.write_gn(f)
+
+
+if __name__ == "__main__":
+  parser = argparse.ArgumentParser(description='Convert BUILD.bazel to CMakeLists.txt and BUILD.gn')
+  parser.add_argument('directories', metavar='DIR', type=str, nargs='*',
+                      help='The directories for which build files should be created')
+  parser.add_argument('--cmake', action='store_true', default=True,
+                      help='enable CMakeLists.txt output (default)')
+  parser.add_argument('--nocmake', action='store_const', const=False,
+                      dest='cmake',
+                      help='disable CMakeLists.txt output')
+  parser.add_argument('--gn', action='store_true', default=True,
+                      help='enable BUILD.gn output (default)')
+  parser.add_argument('--nogn', action='store_const', const=False, dest='gn',
+                      help='disable BUILD.gn output')
+  parser.add_argument('-r', '--recursive', action='store_true', dest='recursive')
+  args = parser.parse_args()
+
+  if not args.directories:
+    args.directories = ['.']
+
+  resolved_directories = args.directories
+  if args.recursive:
+    resolved_directories = []
+    for d in args.directories:
+      for root, dirs, files in os.walk(d):
+        if 'BUILD.bazel' in files:
+          resolved_directories.append(root)
+
+  for directory in resolved_directories:
+    directory = os.path.abspath(directory)
+    module_path = directory.split("cc")[1]
+    lib_prefix = "tink{}_".format(module_path.replace('/', '_'))
+    build_file = BuildFile(lib_prefix, module_path.lstrip('/'))
+    print("Parsing BUILD.bazel for `{}`".format(module_path))
+    build_file.read_file(os.path.join(directory, "BUILD.bazel"))
+    if args.gn:
+      print("  - Writing BUILD.gn")
+      build_file.write_gn(os.path.join(directory, "BUILD.gn"))
+    if args.cmake:
+      print("  - Writing CMakeLists.txt")
+      build_file.write_cmake(os.path.join(directory, "CMakeLists.txt"))
