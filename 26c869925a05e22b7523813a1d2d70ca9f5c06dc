@@ -46,6 +46,30 @@
       "revId": "26c869925a05e22b7523813a1d2d70ca9f5c06dc",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
       "unresolved": false
+    },
+    {
+      "key": {
+        "uuid": "2a1dc590_1cc86392",
+        "filename": "tools/convert-bazel",
+        "patchSetId": 2
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 5240
+      },
+      "writtenOn": "2018-10-04T18:20:13Z",
+      "side": 1,
+      "message": "\u003e Well, all of the print lines, and the os library are different. As far as I\u0027m aware, python3 is totally fine to use, and python2 is eol in 2020, so I see no reason to use it.\n\u003e \n\u003e I\u0027ve renamed it to convert_bazel. It seems unnecessary to add the .py extension, since the script runs like an executable.\n\nApparently Google style says name the file .py\nhttps://engdoc.corp.google.com/eng/doc/devguide/py/style/index.md#316-naming\n\nThat said, I don\u0027t care so do whatever you would like.\n\n\u003e \n\u003e Copyright header has been added.\n\nThank you.",
+      "parentUuid": "e22a103d_f339d004",
+      "range": {
+        "startLine": 1,
+        "startChar": 16,
+        "endLine": 1,
+        "endChar": 23
+      },
+      "revId": "26c869925a05e22b7523813a1d2d70ca9f5c06dc",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": false
     }
   ]
 }
