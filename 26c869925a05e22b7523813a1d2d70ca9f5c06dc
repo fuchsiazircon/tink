@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "key": {
+        "uuid": "dd37ce91_8444b609",
+        "filename": "tools/convert-bazel",
+        "patchSetId": 2
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 5240
+      },
+      "writtenOn": "2018-10-04T18:00:21Z",
+      "side": 1,
+      "message": "Are you doing anything Python 3 specific? Python 3 is pretty non-standard.\n\nCan you add a copyright header and a short description of what the script does and how to invoke it?\n\nShould we call this convert-bazel.py (or convert_bazel.py)",
+      "range": {
+        "startLine": 1,
+        "startChar": 16,
+        "endLine": 1,
+        "endChar": 23
+      },
+      "revId": "26c869925a05e22b7523813a1d2d70ca9f5c06dc",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    }
+  ]
+}
