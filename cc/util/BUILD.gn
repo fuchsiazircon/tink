@@ -7,15 +7,15 @@ copy("tink_util_copyfiles") {
     "$target_gen_dir/../include/tink/util/{{source_file_part}}",
   ]
   sources = [
-    "test_util.h",
-    "protobuf_helper.h",
-    "keyset_util.h",
     "enums.h",
-    "validation.h",
-    "test_matchers.h",
     "errors.h",
+    "keyset_util.h",
+    "protobuf_helper.h",
     "status.h",
     "statusor.h",
+    "test_matchers.h",
+    "test_util.h",
+    "validation.h",
   ]
 }
 

@@ -7,17 +7,17 @@ copy("tink_signature_copyfiles") {
     "$target_gen_dir/../include/tink/signature/{{source_file_part}}",
   ]
   sources = [
-    "public_key_sign_factory.h",
-    "public_key_verify_catalogue.h",
-    "signature_key_templates.h",
-    "public_key_sign_catalogue.h",
-    "rsa_ssa_pss_verify_key_manager.h",
-    "public_key_verify_set_wrapper.h",
-    "public_key_sign_set_wrapper.h",
-    "signature_config.h",
-    "ecdsa_verify_key_manager.h",
     "ecdsa_sign_key_manager.h",
+    "ecdsa_verify_key_manager.h",
+    "public_key_sign_catalogue.h",
+    "public_key_sign_factory.h",
+    "public_key_sign_set_wrapper.h",
+    "public_key_verify_catalogue.h",
     "public_key_verify_factory.h",
+    "public_key_verify_set_wrapper.h",
+    "rsa_ssa_pss_verify_key_manager.h",
+    "signature_config.h",
+    "signature_key_templates.h",
   ]
 }
 

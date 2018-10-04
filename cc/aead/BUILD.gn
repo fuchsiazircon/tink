@@ -7,14 +7,14 @@ copy("tink_aead_copyfiles") {
     "$target_gen_dir/../include/tink/aead/{{source_file_part}}",
   ]
   sources = [
-    "aead_factory.h",
-    "aead_config.h",
-    "aes_eax_key_manager.h",
-    "aes_ctr_hmac_aead_key_manager.h",
-    "aes_gcm_key_manager.h",
     "aead_catalogue.h",
+    "aead_config.h",
+    "aead_factory.h",
     "aead_key_templates.h",
     "aead_set_wrapper.h",
+    "aes_ctr_hmac_aead_key_manager.h",
+    "aes_eax_key_manager.h",
+    "aes_gcm_key_manager.h",
   ]
 }
 

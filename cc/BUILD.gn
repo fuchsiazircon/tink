@@ -18,43 +18,43 @@ copy("tink_copyfiles") {
     "$target_gen_dir/include/tink/{{source_file_part}}",
   ]
   sources = [
-    "public_key_verify_factory.h",
-    "mac.h",
-    "primitive_set.h",
-    "config.h",
-    "aead_factory.h",
-    "public_key_sign_factory.h",
-    "public_key_sign.h",
-    "keyset_handle.h",
-    "keyset_manager.h",
-    "signature_config.h",
-    "json_keyset_writer.h",
-    "hybrid_config.h",
-    "public_key_verify.h",
-    "key_manager.h",
-    "mac_config.h",
-    "hybrid_decrypt_factory.h",
-    "crypto_format.h",
-    "mac_factory.h",
-    "mac_key_templates.h",
-    "binary_keyset_writer.h",
-    "catalogue.h",
-    "registry.h",
-    "signature_key_templates.h",
-    "json_keyset_reader.h",
-    "keyset_writer.h",
-    "binary_keyset_reader.h",
-    "hybrid_decrypt.h",
     "aead.h",
     "aead_config.h",
-    "hybrid_key_templates.h",
-    "hybrid_encrypt_factory.h",
-    "kms_client.h",
-    "keyset_reader.h",
-    "hybrid_encrypt.h",
-    "cleartext_keyset_handle.h",
-    "tink_config.h",
+    "aead_factory.h",
     "aead_key_templates.h",
+    "binary_keyset_reader.h",
+    "binary_keyset_writer.h",
+    "catalogue.h",
+    "cleartext_keyset_handle.h",
+    "config.h",
+    "crypto_format.h",
+    "hybrid_config.h",
+    "hybrid_decrypt.h",
+    "hybrid_decrypt_factory.h",
+    "hybrid_encrypt.h",
+    "hybrid_encrypt_factory.h",
+    "hybrid_key_templates.h",
+    "json_keyset_reader.h",
+    "json_keyset_writer.h",
+    "key_manager.h",
+    "keyset_handle.h",
+    "keyset_manager.h",
+    "keyset_reader.h",
+    "keyset_writer.h",
+    "kms_client.h",
+    "mac.h",
+    "mac_config.h",
+    "mac_factory.h",
+    "mac_key_templates.h",
+    "primitive_set.h",
+    "public_key_sign.h",
+    "public_key_sign_factory.h",
+    "public_key_verify.h",
+    "public_key_verify_factory.h",
+    "registry.h",
+    "signature_config.h",
+    "signature_key_templates.h",
+    "tink_config.h",
   ]
 }
 
@@ -320,8 +320,8 @@ source_set("binary_keyset_reader") {
     ":tink_copyfiles",
   ]
   sources = [
-    "core/binary_keyset_reader.cc",
     "binary_keyset_reader.h",
+    "core/binary_keyset_reader.cc",
   ]
   testonly = false
 }
@@ -345,8 +345,8 @@ source_set("binary_keyset_writer") {
     ":tink_copyfiles",
   ]
   sources = [
-    "core/binary_keyset_writer.cc",
     "binary_keyset_writer.h",
+    "core/binary_keyset_writer.cc",
   ]
   testonly = false
 }
@@ -450,8 +450,8 @@ source_set("config") {
     ":tink_copyfiles",
   ]
   sources = [
-    "core/config.cc",
     "config.h",
+    "core/config.cc",
   ]
   testonly = false
 }
@@ -596,8 +596,8 @@ source_set("cleartext_keyset_handle") {
     ":tink_copyfiles",
   ]
   sources = [
-    "core/cleartext_keyset_handle.cc",
     "cleartext_keyset_handle.h",
+    "core/cleartext_keyset_handle.cc",
   ]
   testonly = false
 }

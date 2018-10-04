@@ -148,7 +148,7 @@ class Target:
         self.name(),
         output_name=self.cmake_name() + "_unittest",
         testonly=any(isinstance(x, GtestDep) for x in deps),
-        sources=self.srcs() + self.hdrs(),
+        sources=sorted(self.srcs() + self.hdrs()),
         public_deps=[dep.get_gn() for dep in deps],
         REMOVE_configs=["//build/config:no_rtti"],
         public_configs=["//third_party/tink/cc:tink_config"],
@@ -432,7 +432,7 @@ class BuildFile:
       emit_gn(
           'copy',
           '{}copyfiles'.format(self._module_name),
-          sources=hdrs_to_export,
+          sources=sorted(hdrs_to_export),
           outputs=[
             '$target_gen_dir/{}include/tink/{}'.format(
               "" if self._current_path == "" else "../",

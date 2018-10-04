@@ -7,19 +7,19 @@ copy("tink_hybrid_copyfiles") {
     "$target_gen_dir/../include/tink/hybrid/{{source_file_part}}",
   ]
   sources = [
-    "hybrid_encrypt_set_wrapper.h",
-    "hybrid_encrypt_catalogue.h",
-    "hybrid_key_templates.h",
-    "hybrid_encrypt_factory.h",
-    "ecies_aead_hkdf_private_key_manager.h",
-    "hybrid_config.h",
-    "hybrid_decrypt_factory.h",
-    "ecies_aead_hkdf_hybrid_decrypt.h",
-    "hybrid_decrypt_catalogue.h",
-    "ecies_aead_hkdf_public_key_manager.h",
-    "hybrid_decrypt_set_wrapper.h",
-    "ecies_aead_hkdf_hybrid_encrypt.h",
     "ecies_aead_hkdf_dem_helper.h",
+    "ecies_aead_hkdf_hybrid_decrypt.h",
+    "ecies_aead_hkdf_hybrid_encrypt.h",
+    "ecies_aead_hkdf_private_key_manager.h",
+    "ecies_aead_hkdf_public_key_manager.h",
+    "hybrid_config.h",
+    "hybrid_decrypt_catalogue.h",
+    "hybrid_decrypt_factory.h",
+    "hybrid_decrypt_set_wrapper.h",
+    "hybrid_encrypt_catalogue.h",
+    "hybrid_encrypt_factory.h",
+    "hybrid_encrypt_set_wrapper.h",
+    "hybrid_key_templates.h",
   ]
 }
 

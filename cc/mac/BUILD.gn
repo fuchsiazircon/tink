@@ -7,11 +7,11 @@ copy("tink_mac_copyfiles") {
     "$target_gen_dir/../include/tink/mac/{{source_file_part}}",
   ]
   sources = [
+    "hmac_key_manager.h",
     "mac_catalogue.h",
     "mac_config.h",
-    "mac_key_templates.h",
     "mac_factory.h",
-    "hmac_key_manager.h",
+    "mac_key_templates.h",
     "mac_set_wrapper.h",
   ]
 }

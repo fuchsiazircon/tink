@@ -7,23 +7,23 @@ copy("tink_subtle_copyfiles") {
     "$target_gen_dir/../include/tink/subtle/{{source_file_part}}",
   ]
   sources = [
+    "aes_ctr_boringssl.h",
+    "aes_eax_boringssl.h",
+    "aes_gcm_boringssl.h",
+    "common_enums.h",
+    "ec_util.h",
+    "ecdsa_sign_boringssl.h",
+    "ecdsa_verify_boringssl.h",
+    "ecies_hkdf_recipient_kem_boringssl.h",
+    "ecies_hkdf_sender_kem_boringssl.h",
     "encrypt_then_authenticate.h",
     "hkdf.h",
-    "ecdsa_sign_boringssl.h",
-    "rsa_ssa_pss_verify_boringssl.h",
-    "aes_gcm_boringssl.h",
-    "ind_cpa_cipher.h",
     "hmac_boringssl.h",
+    "ind_cpa_cipher.h",
     "random.h",
-    "ecies_hkdf_sender_kem_boringssl.h",
+    "rsa_ssa_pss_verify_boringssl.h",
     "subtle_util_boringssl.h",
-    "aes_ctr_boringssl.h",
-    "ec_util.h",
-    "common_enums.h",
-    "aes_eax_boringssl.h",
-    "ecies_hkdf_recipient_kem_boringssl.h",
     "wycheproof_util.h",
-    "ecdsa_verify_boringssl.h",
   ]
 }
 
@@ -55,11 +55,11 @@ source_set("subtle") {
     ":tink_subtle_copyfiles",
   ]
   sources = [
-    "common_enums.h",
     "aes_gcm_boringssl.h",
+    "common_enums.h",
     "encrypt_then_authenticate.h",
-    "hmac_boringssl.h",
     "hkdf.h",
+    "hmac_boringssl.h",
     "ind_cpa_cipher.h",
     "random.h",
   ]
