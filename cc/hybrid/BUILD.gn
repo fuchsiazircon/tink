@@ -15,10 +15,10 @@ copy("tink_hybrid_copyfiles") {
     "hybrid_config.h",
     "hybrid_decrypt_catalogue.h",
     "hybrid_decrypt_factory.h",
-    "hybrid_decrypt_set_wrapper.h",
+    "hybrid_decrypt_wrapper.h",
     "hybrid_encrypt_catalogue.h",
     "hybrid_encrypt_factory.h",
-    "hybrid_encrypt_set_wrapper.h",
+    "hybrid_encrypt_wrapper.h",
     "hybrid_key_templates.h",
   ]
 }
@@ -38,6 +38,7 @@ source_set("hybrid_config") {
     "//third_party/tink/cc/aead:aead_config",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/proto:config_proto",
+    "//third_party/abseil-cpp/absl/memory",
     ":tink_hybrid_copyfiles",
   ]
   sources = [
@@ -47,11 +48,11 @@ source_set("hybrid_config") {
   testonly = false
 }
 
-source_set("hybrid_decrypt_set_wrapper") {
+source_set("hybrid_decrypt_wrapper") {
   configs -= [
     "//build/config:no_rtti",
   ]
-  output_name = "tink_hybrid_hybrid_decrypt_set_wrapper_unittest"
+  output_name = "tink_hybrid_hybrid_decrypt_wrapper_unittest"
   public_configs = [
     "//third_party/tink/cc:tink_config",
   ]
@@ -59,25 +60,26 @@ source_set("hybrid_decrypt_set_wrapper") {
     "//third_party/tink/cc:crypto_format",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc:primitive_wrapper",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/proto:tink_proto",
     "//third_party/abseil-cpp/absl/strings",
     ":tink_hybrid_copyfiles",
   ]
   sources = [
-    "hybrid_decrypt_set_wrapper.cc",
-    "hybrid_decrypt_set_wrapper.h",
+    "hybrid_decrypt_wrapper.cc",
+    "hybrid_decrypt_wrapper.h",
   ]
   testonly = false
 }
 
-source_set("hybrid_encrypt_set_wrapper") {
+source_set("hybrid_encrypt_wrapper") {
   configs -= [
     "//build/config:no_rtti",
   ]
-  output_name = "tink_hybrid_hybrid_encrypt_set_wrapper_unittest"
+  output_name = "tink_hybrid_hybrid_encrypt_wrapper_unittest"
   public_configs = [
     "//third_party/tink/cc:tink_config",
   ]
@@ -85,16 +87,17 @@ source_set("hybrid_encrypt_set_wrapper") {
     "//third_party/tink/cc:crypto_format",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc:primitive_wrapper",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/proto:tink_proto",
     "//third_party/abseil-cpp/absl/strings",
     ":tink_hybrid_copyfiles",
   ]
   sources = [
-    "hybrid_encrypt_set_wrapper.cc",
-    "hybrid_encrypt_set_wrapper.h",
+    "hybrid_encrypt_wrapper.cc",
+    "hybrid_encrypt_wrapper.h",
   ]
   testonly = false
 }
@@ -132,7 +135,7 @@ source_set("hybrid_decrypt_factory") {
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
-    ":hybrid_decrypt_set_wrapper",
+    ":hybrid_decrypt_wrapper",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:keyset_handle",
@@ -140,6 +143,7 @@ source_set("hybrid_decrypt_factory") {
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/base:core_headers",
     ":tink_hybrid_copyfiles",
   ]
   sources = [
@@ -182,7 +186,7 @@ source_set("hybrid_encrypt_factory") {
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
-    ":hybrid_encrypt_set_wrapper",
+    ":hybrid_encrypt_wrapper",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:keyset_handle",
@@ -190,6 +194,7 @@ source_set("hybrid_encrypt_factory") {
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/base:core_headers",
     ":tink_hybrid_copyfiles",
   ]
   sources = [
@@ -322,12 +327,14 @@ source_set("ecies_aead_hkdf_private_key_manager") {
     ":ecies_aead_hkdf_public_key_manager",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
     "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/cc/util:enums",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:validation",
     "//third_party/tink/proto:ecies_aead_hkdf_proto",
     "//third_party/tink/proto:tink_proto",
     "//third_party/abseil-cpp/absl/memory",
@@ -353,6 +360,7 @@ source_set("ecies_aead_hkdf_public_key_manager") {
     ":ecies_aead_hkdf_hybrid_encrypt",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:status",
@@ -379,10 +387,16 @@ executable("hybrid_config_test") {
   ]
   public_deps = [
     ":hybrid_config",
+    ":hybrid_key_templates",
     "//third_party/tink/cc:catalogue",
     "//third_party/tink/cc:config",
+    "//third_party/tink/cc:hybrid_decrypt",
+    "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/cc:keyset_handle",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_matchers",
+    "//third_party/tink/cc/util:test_util",
     "//third_party/googletest:gtest_main",
   ]
   sources = [
@@ -391,16 +405,16 @@ executable("hybrid_config_test") {
   testonly = true
 }
 
-executable("hybrid_decrypt_set_wrapper_test") {
+executable("hybrid_decrypt_wrapper_test") {
   configs -= [
     "//build/config:no_rtti",
   ]
-  output_name = "tink_hybrid_hybrid_decrypt_set_wrapper_test_unittest"
+  output_name = "tink_hybrid_hybrid_decrypt_wrapper_test_unittest"
   public_configs = [
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
-    ":hybrid_decrypt_set_wrapper",
+    ":hybrid_decrypt_wrapper",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:primitive_set",
     "//third_party/tink/cc/util:status",
@@ -409,21 +423,21 @@ executable("hybrid_decrypt_set_wrapper_test") {
     "//third_party/googletest:gtest_main",
   ]
   sources = [
-    "hybrid_decrypt_set_wrapper_test.cc",
+    "hybrid_decrypt_wrapper_test.cc",
   ]
   testonly = true
 }
 
-executable("hybrid_encrypt_set_wrapper_test") {
+executable("hybrid_encrypt_wrapper_test") {
   configs -= [
     "//build/config:no_rtti",
   ]
-  output_name = "tink_hybrid_hybrid_encrypt_set_wrapper_test_unittest"
+  output_name = "tink_hybrid_hybrid_encrypt_wrapper_test_unittest"
   public_configs = [
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
-    ":hybrid_encrypt_set_wrapper",
+    ":hybrid_encrypt_wrapper",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:primitive_set",
     "//third_party/tink/cc/util:status",
@@ -432,7 +446,7 @@ executable("hybrid_encrypt_set_wrapper_test") {
     "//third_party/googletest:gtest_main",
   ]
   sources = [
-    "hybrid_encrypt_set_wrapper_test.cc",
+    "hybrid_encrypt_wrapper_test.cc",
   ]
   testonly = true
 }

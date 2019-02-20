@@ -1,17 +1,17 @@
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
-
+//
 //      http://www.apache.org/licenses/LICENSE-2.0
-
+//
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-// Package aead provides subtle implementations of the Aead primitive.
 package aead
 
 import (
@@ -24,48 +24,38 @@ import (
 )
 
 const (
-	// AesGcmIvSize is the only IV size that this implementation supports.
-	AesGcmIvSize = 12
-	// AesGcmTagSize is the only tag size that this implementation supports.
-	AesGcmTagSize = 16
+	// AESGCMIVSize is the only IV size that this implementation supports.
+	AESGCMIVSize = 12
+	// AESGCMTagSize is the only tag size that this implementation supports.
+	AESGCMTagSize = 16
 )
 
-// AesGcm is an implementation of Aead interface.
-type AesGcm struct {
+// AESGCM is an implementation of AEAD interface.
+type AESGCM struct {
 	Key []byte
 }
 
-// Assert that AesGcm implements the Aead interface.
-var _ tink.Aead = (*AesGcm)(nil)
+// Assert that AESGCM implements the AEAD interface.
+var _ tink.AEAD = (*AESGCM)(nil)
 
-// NewAesGcm returns an AesGcm instance.
-// The key argument should be the AES key, either 16, 24, or 32 bytes to select
-// AES-128, AES-192, or AES-256.
-func NewAesGcm(key []byte) (*AesGcm, error) {
+// NewAESGCM returns an AESGCM instance.
+// The key argument should be the AES key, either 16 or 32 bytes to select
+// AES-128 or AES-256.
+func NewAESGCM(key []byte) (*AESGCM, error) {
 	keySize := uint32(len(key))
-	if err := ValidateAesKeySize(keySize); err != nil {
+	if err := ValidateAESKeySize(keySize); err != nil {
 		return nil, fmt.Errorf("aes_gcm: %s", err)
 	}
-	return &AesGcm{Key: key}, nil
+	return &AESGCM{Key: key}, nil
 }
 
-// ValidateAesKeySize checks if the given key size is a valid AES key size.
-func ValidateAesKeySize(sizeInBytes uint32) error {
-	switch sizeInBytes {
-	case 16, 24, 32:
-		return nil
-	default:
-		return fmt.Errorf("invalid AES key size %d", sizeInBytes)
-	}
-}
-
-// Encrypt encrypts {@code pt} with {@code aad} as additional
-// authenticated data. The resulting ciphertext consists of two parts:
+// Encrypt encrypts pt with aad as additional authenticated data.
+// The resulting ciphertext consists of two parts:
 // (1) the IV used for encryption and (2) the actual ciphertext.
 //
 // Note: AES-GCM implementation of crypto library always returns ciphertext with
 // 128-bit tag.
-func (a *AesGcm) Encrypt(pt []byte, aad []byte) ([]byte, error) {
+func (a *AESGCM) Encrypt(pt, aad []byte) ([]byte, error) {
 	// Although Seal() function already checks for plaintext length,
 	// this check is repeated here to avoid panic.
 	if uint64(len(pt)) > (1<<36)-32 {
@@ -83,17 +73,17 @@ func (a *AesGcm) Encrypt(pt []byte, aad []byte) ([]byte, error) {
 	return ret, nil
 }
 
-// Decrypt decrypts {@code ct} with {@code aad} as the additionalauthenticated data.
-func (a *AesGcm) Decrypt(ct []byte, aad []byte) ([]byte, error) {
-	if len(ct) < AesGcmIvSize+AesGcmTagSize {
+// Decrypt decrypts ct with aad as the additionalauthenticated data.
+func (a *AESGCM) Decrypt(ct, aad []byte) ([]byte, error) {
+	if len(ct) < AESGCMIVSize+AESGCMTagSize {
 		return nil, fmt.Errorf("aes_gcm: ciphertext too short")
 	}
 	cipher, err := a.newCipher(a.Key)
 	if err != nil {
 		return nil, err
 	}
-	iv := ct[:AesGcmIvSize]
-	pt, err := cipher.Open(nil, iv, ct[AesGcmIvSize:], aad)
+	iv := ct[:AESGCMIVSize]
+	pt, err := cipher.Open(nil, iv, ct[AESGCMIVSize:], aad)
 	if err != nil {
 		return nil, fmt.Errorf("aes_gcm: %s", err)
 	}
@@ -101,14 +91,14 @@ func (a *AesGcm) Decrypt(ct []byte, aad []byte) ([]byte, error) {
 }
 
 // newIV creates a new IV for encryption.
-func (a *AesGcm) newIV() []byte {
-	return random.GetRandomBytes(AesGcmIvSize)
+func (a *AESGCM) newIV() []byte {
+	return random.GetRandomBytes(AESGCMIVSize)
 }
 
 var errCipher = fmt.Errorf("aes_gcm: initializing cipher failed")
 
 // newCipher creates a new AES-GCM cipher using the given key and the crypto library.
-func (a *AesGcm) newCipher(key []byte) (cipher.AEAD, error) {
+func (a *AESGCM) newCipher(key []byte) (cipher.AEAD, error) {
 	aesCipher, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, errCipher
