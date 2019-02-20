@@ -16,15 +16,17 @@
 
 #include "tink/aead/aead_key_templates.h"
 
+#include "gtest/gtest.h"
 #include "tink/aead/aes_ctr_hmac_aead_key_manager.h"
 #include "tink/aead/aes_eax_key_manager.h"
 #include "tink/aead/aes_gcm_key_manager.h"
+#include "tink/aead/xchacha20_poly1305_key_manager.h"
 #include "proto/aes_ctr_hmac_aead.pb.h"
 #include "proto/aes_eax.pb.h"
 #include "proto/aes_gcm.pb.h"
 #include "proto/common.pb.h"
 #include "proto/tink.pb.h"
-#include "gtest/gtest.h"
+#include "proto/xchacha20_poly1305.pb.h"
 
 using google::crypto::tink::AesCtrHmacAeadKeyFormat;
 using google::crypto::tink::AesEaxKeyFormat;
@@ -57,7 +59,8 @@ TEST(AeadKeyTemplatesTest, testAesEaxKeyTemplates) {
     // Check that the template works with the key manager.
     AesEaxKeyManager key_manager;
     EXPECT_EQ(key_manager.get_key_type(), key_template.type_url());
-    auto new_key_result = key_manager.get_key_factory().NewKey(key_format);
+    auto new_key_result =
+        key_manager.get_key_factory().NewKey(key_template.value());
     EXPECT_TRUE(new_key_result.ok()) << new_key_result.status();
   }
 
@@ -78,7 +81,8 @@ TEST(AeadKeyTemplatesTest, testAesEaxKeyTemplates) {
     // Check that the template works with the key manager.
     AesEaxKeyManager key_manager;
     EXPECT_EQ(key_manager.get_key_type(), key_template.type_url());
-    auto new_key_result = key_manager.get_key_factory().NewKey(key_format);
+    auto new_key_result =
+        key_manager.get_key_factory().NewKey(key_template.value());
     EXPECT_TRUE(new_key_result.ok()) << new_key_result.status();
   }
 }
@@ -102,7 +106,8 @@ TEST(AeadKeyTemplatesTest, testAesGcmKeyTemplates) {
     // Check that the template works with the key manager.
     AesGcmKeyManager key_manager;
     EXPECT_EQ(key_manager.get_key_type(), key_template.type_url());
-    auto new_key_result = key_manager.get_key_factory().NewKey(key_format);
+    auto new_key_result =
+        key_manager.get_key_factory().NewKey(key_template.value());
     EXPECT_TRUE(new_key_result.ok()) << new_key_result.status();
   }
 
@@ -122,7 +127,8 @@ TEST(AeadKeyTemplatesTest, testAesGcmKeyTemplates) {
     // Check that the template works with the key manager.
     AesGcmKeyManager key_manager;
     EXPECT_EQ(key_manager.get_key_type(), key_template.type_url());
-    auto new_key_result = key_manager.get_key_factory().NewKey(key_format);
+    auto new_key_result =
+        key_manager.get_key_factory().NewKey(key_template.value());
     EXPECT_TRUE(new_key_result.ok()) << new_key_result.status();
   }
 }
@@ -150,7 +156,8 @@ TEST(AeadKeyTemplatesTest, testAesCtrHmacAeadKeyTemplates) {
     // Check that the template works with the key manager.
     AesCtrHmacAeadKeyManager key_manager;
     EXPECT_EQ(key_manager.get_key_type(), key_template.type_url());
-    auto new_key_result = key_manager.get_key_factory().NewKey(key_format);
+    auto new_key_result =
+        key_manager.get_key_factory().NewKey(key_template.value());
     EXPECT_TRUE(new_key_result.ok()) << new_key_result.status();
   }
 
@@ -174,16 +181,33 @@ TEST(AeadKeyTemplatesTest, testAesCtrHmacAeadKeyTemplates) {
     // Check that the template works with the key manager.
     AesCtrHmacAeadKeyManager key_manager;
     EXPECT_EQ(key_manager.get_key_type(), key_template.type_url());
-    auto new_key_result = key_manager.get_key_factory().NewKey(key_format);
+    auto new_key_result =
+        key_manager.get_key_factory().NewKey(key_template.value());
     EXPECT_TRUE(new_key_result.ok()) << new_key_result.status();
   }
+}
+
+TEST(AeadKeyTemplatesTest, testXChaCha20Poly1305KeyTemplates) {
+  std::string type_url =
+      "type.googleapis.com/google.crypto.tink.XChaCha20Poly1305Key";
+
+  // Check that returned template is correct.
+  const KeyTemplate& key_template = AeadKeyTemplates::XChaCha20Poly1305();
+  EXPECT_EQ(type_url, key_template.type_url());
+  EXPECT_EQ(OutputPrefixType::TINK, key_template.output_prefix_type());
+
+  // Check that reference to the same object is returned.
+  const KeyTemplate& key_template_2 = AeadKeyTemplates::XChaCha20Poly1305();
+  EXPECT_EQ(&key_template, &key_template_2);
+
+  // Check that the template works with the key manager.
+  XChaCha20Poly1305KeyManager key_manager;
+  EXPECT_EQ(key_manager.get_key_type(), key_template.type_url());
+  auto new_key_result =
+      key_manager.get_key_factory().NewKey(key_template.value());
+  EXPECT_TRUE(new_key_result.ok()) << new_key_result.status();
 }
 
 }  // namespace
 }  // namespace tink
 }  // namespace crypto
-
-int main(int ac, char* av[]) {
-  testing::InitGoogleTest(&ac, av);
-  return RUN_ALL_TESTS();
-}
