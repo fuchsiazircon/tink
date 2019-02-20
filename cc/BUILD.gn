@@ -27,13 +27,20 @@ copy("tink_copyfiles") {
     "catalogue.h",
     "cleartext_keyset_handle.h",
     "config.h",
+    "core/key_manager_base.h",
+    "core/registry_impl.h",
     "crypto_format.h",
+    "deterministic_aead.h",
+    "deterministic_aead_config.h",
+    "deterministic_aead_factory.h",
+    "deterministic_aead_key_templates.h",
     "hybrid_config.h",
     "hybrid_decrypt.h",
     "hybrid_decrypt_factory.h",
     "hybrid_encrypt.h",
     "hybrid_encrypt_factory.h",
     "hybrid_key_templates.h",
+    "input_stream.h",
     "json_keyset_reader.h",
     "json_keyset_writer.h",
     "key_manager.h",
@@ -46,7 +53,9 @@ copy("tink_copyfiles") {
     "mac_config.h",
     "mac_factory.h",
     "mac_key_templates.h",
+    "output_stream.h",
     "primitive_set.h",
+    "primitive_wrapper.h",
     "public_key_sign.h",
     "public_key_sign_factory.h",
     "public_key_verify.h",
@@ -54,6 +63,7 @@ copy("tink_copyfiles") {
     "registry.h",
     "signature_config.h",
     "signature_key_templates.h",
+    "streaming_aead.h",
     "tink_config.h",
   ]
 }
@@ -70,6 +80,7 @@ source_set("cc") {
     ":aead",
     ":binary_keyset_reader",
     ":binary_keyset_writer",
+    ":deterministic_aead",
     ":hybrid_decrypt",
     ":hybrid_encrypt",
     ":json_keyset_reader",
@@ -85,10 +96,15 @@ source_set("cc") {
     ":mac",
     ":primitive_set",
     ":registry",
+    ":registry_impl",
+    ":version",
     "//third_party/tink/cc/aead:aead_config",
     "//third_party/tink/cc/aead:aead_factory",
     "//third_party/tink/cc/aead:aead_key_templates",
     "//third_party/tink/cc/config:tink_config",
+    "//third_party/tink/cc/daead:deterministic_aead_config",
+    "//third_party/tink/cc/daead:deterministic_aead_factory",
+    "//third_party/tink/cc/daead:deterministic_aead_key_templates",
     "//third_party/tink/cc/hybrid:hybrid_config",
     "//third_party/tink/cc/hybrid:hybrid_decrypt_factory",
     "//third_party/tink/cc/hybrid:hybrid_encrypt_factory",
@@ -105,8 +121,10 @@ source_set("cc") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/cc/util:validation",
+    "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/abseil-cpp/absl/memory",
     "//third_party/abseil-cpp/absl/strings",
+    "//third_party/abseil-cpp/absl/synchronization",
     ":tink_copyfiles",
   ]
   sources = [
@@ -118,6 +136,10 @@ source_set("cc") {
     "binary_keyset_writer.h",
     "catalogue.h",
     "config.h",
+    "deterministic_aead.h",
+    "deterministic_aead_config.h",
+    "deterministic_aead_factory.h",
+    "deterministic_aead_key_templates.h",
     "hybrid_config.h",
     "hybrid_decrypt.h",
     "hybrid_decrypt_factory.h",
@@ -148,6 +170,44 @@ source_set("cc") {
   testonly = false
 }
 
+source_set("input_stream") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_input_stream_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    ":tink_copyfiles",
+  ]
+  sources = [
+    "input_stream.h",
+  ]
+  testonly = false
+}
+
+source_set("output_stream") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_output_stream_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    ":tink_copyfiles",
+  ]
+  sources = [
+    "output_stream.h",
+  ]
+  testonly = false
+}
+
 source_set("aead") {
   configs -= [
     "//build/config:no_rtti",
@@ -163,6 +223,46 @@ source_set("aead") {
   ]
   sources = [
     "aead.h",
+  ]
+  testonly = false
+}
+
+source_set("deterministic_aead") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_deterministic_aead_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_copyfiles",
+  ]
+  sources = [
+    "deterministic_aead.h",
+  ]
+  testonly = false
+}
+
+source_set("streaming_aead") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_streaming_aead_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":input_stream",
+    ":output_stream",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_copyfiles",
+  ]
+  sources = [
+    "streaming_aead.h",
   ]
   testonly = false
 }
@@ -435,6 +535,7 @@ source_set("config") {
   public_deps = [
     ":aead",
     ":catalogue",
+    ":deterministic_aead",
     ":hybrid_decrypt",
     ":hybrid_encrypt",
     ":key_manager",
@@ -442,6 +543,13 @@ source_set("config") {
     ":public_key_sign",
     ":public_key_verify",
     ":registry",
+    "//third_party/tink/cc/aead:aead_wrapper",
+    "//third_party/tink/cc/daead:deterministic_aead_wrapper",
+    "//third_party/tink/cc/hybrid:hybrid_decrypt_wrapper",
+    "//third_party/tink/cc/hybrid:hybrid_encrypt_wrapper",
+    "//third_party/tink/cc/mac:mac_wrapper",
+    "//third_party/tink/cc/signature:public_key_sign_wrapper",
+    "//third_party/tink/cc/signature:public_key_verify_wrapper",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
@@ -491,11 +599,31 @@ source_set("primitive_set") {
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
     "//third_party/abseil-cpp/absl/memory",
+    "//third_party/abseil-cpp/absl/synchronization",
     ":tink_copyfiles",
   ]
   sources = [
     "primitive_set.h",
     "primitive_set.h",
+  ]
+  testonly = false
+}
+
+source_set("primitive_wrapper") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_primitive_wrapper_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":primitive_set",
+    "//third_party/tink/cc/util:statusor",
+    ":tink_copyfiles",
+  ]
+  sources = [
+    "primitive_wrapper.h",
   ]
   testonly = false
 }
@@ -509,46 +637,62 @@ source_set("registry") {
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
+    ":registry_impl",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_copyfiles",
+  ]
+  sources = [
+    "registry.h",
+  ]
+  testonly = false
+}
+
+source_set("registry_impl") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_registry_impl_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
     ":catalogue",
     ":key_manager",
-    ":keyset_handle_hdr",
     ":primitive_set",
+    ":primitive_wrapper",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/cc/util:validation",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/abseil-cpp/absl/strings",
+    "//third_party/abseil-cpp/absl/synchronization",
     ":tink_copyfiles",
   ]
   sources = [
-    "core/registry.cc",
-    "registry.h",
+    "core/registry_impl.cc",
+    "core/registry_impl.h",
   ]
   testonly = false
 }
 
-source_set("keyset_handle_hdr") {
+source_set("version") {
   configs -= [
     "//build/config:no_rtti",
   ]
-  output_name = "tink_keyset_handle_hdr_unittest"
+  output_name = "tink_version_unittest"
   public_configs = [
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
-    ":aead",
-    ":keyset_reader",
-    ":keyset_writer",
-    "//third_party/tink/cc/util:errors",
-    "//third_party/tink/proto:tink_proto",
-    "//third_party/abseil-cpp/absl/memory",
     ":tink_copyfiles",
   ]
   sources = [
-    "keyset_handle.h",
-    "keyset_handle.h",
+    "core/version.cc",
   ]
   testonly = false
 }
@@ -563,9 +707,10 @@ source_set("keyset_handle") {
   ]
   public_deps = [
     ":aead",
-    ":keyset_manager",
+    ":key_manager",
     ":keyset_reader",
     ":keyset_writer",
+    ":primitive_set",
     ":registry",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/proto:tink_proto",
@@ -588,7 +733,7 @@ source_set("cleartext_keyset_handle") {
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
-    ":keyset_handle_hdr",
+    ":keyset_handle",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
@@ -616,12 +761,38 @@ source_set("key_manager") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory",
     "//third_party/abseil-cpp/absl/strings",
     ":tink_copyfiles",
   ]
   sources = [
+    "core/key_manager.cc",
     "key_manager.h",
-    "key_manager.h",
+  ]
+  testonly = false
+}
+
+source_set("key_manager_base") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_key_manager_base_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":key_manager",
+    "//third_party/tink/cc/util:constants",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/base",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_copyfiles",
+  ]
+  sources = [
+    "core/key_manager_base.h",
   ]
   testonly = false
 }
@@ -635,7 +806,7 @@ source_set("keyset_manager") {
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
-    ":keyset_handle_hdr",
+    ":keyset_handle",
     ":keyset_reader",
     ":registry",
     "//third_party/tink/cc/util:enums",
@@ -644,7 +815,9 @@ source_set("keyset_manager") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/abseil-cpp/absl/memory",
+    "//third_party/abseil-cpp/absl/synchronization",
     ":tink_copyfiles",
   ]
   sources = [
@@ -686,8 +859,10 @@ executable("registry_test") {
     ":aead",
     ":catalogue",
     ":crypto_format",
+    ":keyset_manager",
     ":registry",
     "//third_party/tink/cc/aead:aead_catalogue",
+    "//third_party/tink/cc/aead:aead_wrapper",
     "//third_party/tink/cc/aead:aes_gcm_key_manager",
     "//third_party/tink/cc/hybrid:ecies_aead_hkdf_private_key_manager",
     "//third_party/tink/cc/hybrid:ecies_aead_hkdf_public_key_manager",
@@ -705,6 +880,24 @@ executable("registry_test") {
   ]
   sources = [
     "core/registry_test.cc",
+  ]
+  testonly = true
+}
+
+executable("version_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_version_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":version",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "core/version_test.cc",
   ]
   testonly = true
 }
@@ -855,18 +1048,41 @@ executable("keyset_handle_test") {
     ":keyset_handle",
     "//third_party/tink/cc:cc",
     "//third_party/tink/cc/aead:aead_key_templates",
+    "//third_party/tink/cc/aead:aead_wrapper",
     "//third_party/tink/cc/aead:aes_gcm_key_manager",
     "//third_party/tink/cc/config:tink_config",
     "//third_party/tink/cc/signature:ecdsa_sign_key_manager",
     "//third_party/tink/cc/signature:signature_key_templates",
     "//third_party/tink/cc/util:keyset_util",
     "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:test_matchers",
     "//third_party/tink/cc/util:test_util",
     "//third_party/tink/proto:tink_proto",
     "//third_party/googletest:gtest_main",
   ]
   sources = [
     "core/keyset_handle_test.cc",
+  ]
+  testonly = true
+}
+
+executable("key_manager_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_key_manager_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":key_manager",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_matchers",
+    "//third_party/tink/proto:empty_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "core/key_manager_test.cc",
   ]
   testonly = true
 }
