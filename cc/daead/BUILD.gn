@@ -1,0 +1,323 @@
+# Copyright 2018 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+copy("tink_daead_copyfiles") {
+  outputs = [
+    "$target_gen_dir/../include/tink/daead/{{source_file_part}}",
+  ]
+  sources = [
+    "aes_siv_key_manager.h",
+    "deterministic_aead_catalogue.h",
+    "deterministic_aead_config.h",
+    "deterministic_aead_factory.h",
+    "deterministic_aead_key_templates.h",
+    "deterministic_aead_wrapper.h",
+  ]
+}
+
+source_set("aes_siv_key_manager") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_daead_aes_siv_key_manager_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
+    "//third_party/tink/cc/subtle:aes_siv_boringssl",
+    "//third_party/tink/cc/subtle:random",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:validation",
+    "//third_party/tink/proto:aes_siv_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/base",
+    ":tink_daead_copyfiles",
+  ]
+  sources = [
+    "aes_siv_key_manager.cc",
+    "aes_siv_key_manager.h",
+  ]
+  testonly = false
+}
+
+source_set("deterministic_aead_wrapper") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_daead_deterministic_aead_wrapper_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:crypto_format",
+    "//third_party/tink/cc:deterministic_aead",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc:primitive_wrapper",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_daead_copyfiles",
+  ]
+  sources = [
+    "deterministic_aead_wrapper.cc",
+    "deterministic_aead_wrapper.h",
+  ]
+  testonly = false
+}
+
+source_set("deterministic_aead_catalogue") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_daead_deterministic_aead_catalogue_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aes_siv_key_manager",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:deterministic_aead",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc/util:status",
+    "//third_party/abseil-cpp/absl/memory",
+    ":tink_daead_copyfiles",
+  ]
+  sources = [
+    "deterministic_aead_catalogue.cc",
+    "deterministic_aead_catalogue.h",
+  ]
+  testonly = false
+}
+
+source_set("deterministic_aead_config") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_daead_deterministic_aead_config_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":deterministic_aead_catalogue",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc/mac:mac_config",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/proto:config_proto",
+    "//third_party/abseil-cpp/absl/memory",
+    ":tink_daead_copyfiles",
+  ]
+  sources = [
+    "deterministic_aead_config.cc",
+    "deterministic_aead_config.h",
+  ]
+  testonly = false
+}
+
+source_set("deterministic_aead_factory") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_daead_deterministic_aead_factory_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":deterministic_aead_wrapper",
+    "//third_party/tink/cc:deterministic_aead",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:keyset_handle",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    ":tink_daead_copyfiles",
+  ]
+  sources = [
+    "deterministic_aead_factory.cc",
+    "deterministic_aead_factory.h",
+  ]
+  testonly = false
+}
+
+source_set("deterministic_aead_key_templates") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_daead_deterministic_aead_key_templates_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/proto:aes_siv_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    ":tink_daead_copyfiles",
+  ]
+  sources = [
+    "deterministic_aead_key_templates.cc",
+    "deterministic_aead_key_templates.h",
+  ]
+  testonly = false
+}
+
+executable("aes_siv_key_manager_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_daead_aes_siv_key_manager_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aes_siv_key_manager",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:aes_eax_proto",
+    "//third_party/tink/proto:aes_siv_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "aes_siv_key_manager_test.cc",
+  ]
+  testonly = true
+}
+
+executable("deterministic_aead_wrapper_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_daead_deterministic_aead_wrapper_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":deterministic_aead_wrapper",
+    "//third_party/tink/cc:deterministic_aead",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "deterministic_aead_wrapper_test.cc",
+  ]
+  testonly = true
+}
+
+executable("deterministic_aead_catalogue_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_daead_deterministic_aead_catalogue_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":deterministic_aead_catalogue",
+    ":deterministic_aead_config",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:deterministic_aead",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "deterministic_aead_catalogue_test.cc",
+  ]
+  testonly = true
+}
+
+executable("deterministic_aead_config_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_daead_deterministic_aead_config_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":deterministic_aead_config",
+    ":deterministic_aead_key_templates",
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:config",
+    "//third_party/tink/cc:deterministic_aead",
+    "//third_party/tink/cc:keyset_handle",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_matchers",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "deterministic_aead_config_test.cc",
+  ]
+  testonly = true
+}
+
+executable("deterministic_aead_factory_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_daead_deterministic_aead_factory_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aes_siv_key_manager",
+    ":deterministic_aead_config",
+    ":deterministic_aead_factory",
+    "//third_party/tink/cc:crypto_format",
+    "//third_party/tink/cc:deterministic_aead",
+    "//third_party/tink/cc:keyset_handle",
+    "//third_party/tink/cc/util:keyset_util",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_util",
+    "//third_party/tink/proto:aes_siv_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "deterministic_aead_factory_test.cc",
+  ]
+  testonly = true
+}
+
+executable("deterministic_aead_key_templates_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_daead_deterministic_aead_key_templates_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aes_siv_key_manager",
+    ":deterministic_aead_key_templates",
+    "//third_party/tink/proto:aes_siv_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "deterministic_aead_key_templates_test.cc",
+  ]
+  testonly = true
+}
+

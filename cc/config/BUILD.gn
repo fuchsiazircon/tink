@@ -22,6 +22,7 @@ source_set("tink_config") {
   public_deps = [
     "//third_party/tink/cc:config",
     "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc/daead:deterministic_aead_config",
     "//third_party/tink/cc/hybrid:hybrid_config",
     "//third_party/tink/cc/signature:signature_config",
     "//third_party/tink/cc/util:status",
@@ -48,6 +49,7 @@ executable("tink_config_test") {
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:catalogue",
     "//third_party/tink/cc:config",
+    "//third_party/tink/cc:deterministic_aead",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:mac",
