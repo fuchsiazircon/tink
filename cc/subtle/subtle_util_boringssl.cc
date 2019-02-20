@@ -18,10 +18,12 @@
 #include "absl/strings/str_cat.h"
 #include "absl/strings/substitute.h"
 #include "openssl/bn.h"
+#include "openssl/curve25519.h"
 #include "openssl/ec.h"
 #include "openssl/err.h"
 #include "openssl/rsa.h"
 #include "tink/subtle/common_enums.h"
+#include "tink/util/errors.h"
 
 namespace crypto {
 namespace tink {
@@ -29,11 +31,11 @@ namespace subtle {
 
 namespace {
 
-size_t ScalarSizeInBytes(const EC_GROUP* group) {
+size_t ScalarSizeInBytes(const EC_GROUP *group) {
   return BN_num_bytes(EC_GROUP_get0_order(group));
 }
 
-size_t FieldElementSizeInBytes(const EC_GROUP* group) {
+size_t FieldElementSizeInBytes(const EC_GROUP *group) {
   unsigned degree_bits = EC_GROUP_get_degree(group);
   return (degree_bits + 7) / 8;
 }
@@ -105,20 +107,21 @@ util::StatusOr<EC_POINT *> SubtleUtilBoringSSL::GetEcPoint(
 }
 
 // static
-util::StatusOr<SubtleUtilBoringSSL::EcKey>
-SubtleUtilBoringSSL::GetNewEcKey(EllipticCurveType curve_type) {
+util::StatusOr<SubtleUtilBoringSSL::EcKey> SubtleUtilBoringSSL::GetNewEcKey(
+    EllipticCurveType curve_type) {
   auto status_or_group(SubtleUtilBoringSSL::GetEcGroup(curve_type));
   if (!status_or_group.ok()) return status_or_group.status();
   bssl::UniquePtr<EC_GROUP> group(status_or_group.ValueOrDie());
   bssl::UniquePtr<EC_KEY> key(EC_KEY_new());
   EC_KEY_set_group(key.get(), group.get());
   EC_KEY_generate_key(key.get());
-  const BIGNUM* priv_key = EC_KEY_get0_private_key(key.get());
-  const EC_POINT* pub_key = EC_KEY_get0_public_key(key.get());
+  const BIGNUM *priv_key = EC_KEY_get0_private_key(key.get());
+  const EC_POINT *pub_key = EC_KEY_get0_public_key(key.get());
   bssl::UniquePtr<BIGNUM> pub_key_x_bn(BN_new());
   bssl::UniquePtr<BIGNUM> pub_key_y_bn(BN_new());
   if (!EC_POINT_get_affine_coordinates_GFp(group.get(), pub_key,
-          pub_key_x_bn.get(), pub_key_y_bn.get(), nullptr)) {
+                                           pub_key_x_bn.get(),
+                                           pub_key_y_bn.get(), nullptr)) {
     return util::Status(util::error::INTERNAL,
                         "EC_POINT_get_affine_coordinates_GFp failed");
   }
@@ -142,6 +145,26 @@ SubtleUtilBoringSSL::GetNewEcKey(EllipticCurveType curve_type) {
   }
   ec_key.priv = priv_key_str.ValueOrDie();
   return ec_key;
+}
+
+// static
+std::unique_ptr<SubtleUtilBoringSSL::Ed25519Key>
+SubtleUtilBoringSSL::GetNewEd25519Key() {
+  // Generate a new key pair.
+  uint8_t out_public_key[ED25519_PUBLIC_KEY_LEN];
+  uint8_t out_private_key[ED25519_PRIVATE_KEY_LEN];
+
+  ED25519_keypair(out_public_key, out_private_key);
+
+  std::unique_ptr<Ed25519Key> key(new Ed25519Key);
+  key->public_key = std::string(reinterpret_cast<const char *>(out_public_key),
+                           ED25519_PUBLIC_KEY_LEN);
+  std::string tmp = std::string(reinterpret_cast<const char *>(out_private_key),
+                      ED25519_PRIVATE_KEY_LEN);
+  // ED25519_keypair appends the public key at the end of the private key. Keep
+  // the first 32 bytes that contain the private key and discard the public key.
+  key->private_key = tmp.substr(0, 32);
+  return key;
 }
 
 // static
@@ -186,8 +209,9 @@ util::StatusOr<std::string> SubtleUtilBoringSSL::ComputeEcdhSharedSecret(
   }
   // Get shared point's x coordinate.
   bssl::UniquePtr<BIGNUM> shared_x(BN_new());
-  if (1 != EC_POINT_get_affine_coordinates_GFp(priv_group.get(),
-               shared_point.get(), shared_x.get(), nullptr, nullptr)) {
+  if (1 !=
+      EC_POINT_get_affine_coordinates_GFp(priv_group.get(), shared_point.get(),
+                                          shared_x.get(), nullptr, nullptr)) {
     return util::Status(util::error::INTERNAL,
                         "EC_POINT_get_affine_coordinates_GFp failed");
   }
@@ -368,6 +392,17 @@ util::Status SubtleUtilBoringSSL::ValidateSignatureHash(HashType sig_hash) {
 }
 
 // static
+util::Status SubtleUtilBoringSSL::ValidateRsaModulusSize(size_t modulus_size) {
+  if (modulus_size < 2048) {
+    return ToStatusF(
+        util::error::INVALID_ARGUMENT,
+        "Modulus size is %zu; only modulus size >= 2048-bit is supported",
+        modulus_size);
+  }
+  return util::Status::OK;
+}
+
+// static
 std::string SubtleUtilBoringSSL::GetErrors() {
   std::string ret;
   ERR_print_errors_cb(
@@ -449,6 +484,85 @@ util::Status SubtleUtilBoringSSL::GetNewRsaKeyPair(
 
   return util::OkStatus();
 }
+
+// static
+util::Status SubtleUtilBoringSSL::CopyKey(
+    const SubtleUtilBoringSSL::RsaPrivateKey &key, RSA *rsa) {
+  auto n = SubtleUtilBoringSSL::str2bn(key.n);
+  auto e = SubtleUtilBoringSSL::str2bn(key.e);
+  auto d = SubtleUtilBoringSSL::str2bn(key.d);
+  if (!n.ok()) return n.status();
+  if (!e.ok()) return e.status();
+  if (!d.ok()) return d.status();
+  if (RSA_set0_key(rsa, n.ValueOrDie().get(), e.ValueOrDie().get(),
+                   d.ValueOrDie().get()) != 1) {
+    return util::Status(util::error::INTERNAL,
+                        absl::StrCat("Could not load RSA key: ",
+                                     SubtleUtilBoringSSL::GetErrors()));
+  }
+  // The RSA object takes ownership when you call RSA_set0_key.
+  n.ValueOrDie().release();
+  e.ValueOrDie().release();
+  d.ValueOrDie().release();
+  return util::OkStatus();
+}
+
+// static
+util::Status SubtleUtilBoringSSL::CopyPrimeFactors(
+    const SubtleUtilBoringSSL::RsaPrivateKey &key, RSA *rsa) {
+  auto p = SubtleUtilBoringSSL::str2bn(key.p);
+  auto q = SubtleUtilBoringSSL::str2bn(key.q);
+  if (!p.ok()) return p.status();
+  if (!q.ok()) return q.status();
+  if (RSA_set0_factors(rsa, p.ValueOrDie().get(), q.ValueOrDie().get()) != 1) {
+    return util::Status(util::error::INTERNAL,
+                        absl::StrCat("Could not load RSA key: ",
+                                     SubtleUtilBoringSSL::GetErrors()));
+  }
+  p.ValueOrDie().release();
+  q.ValueOrDie().release();
+  return util::OkStatus();
+}
+
+// static
+util::Status SubtleUtilBoringSSL::CopyCrtParams(
+    const SubtleUtilBoringSSL::RsaPrivateKey &key, RSA *rsa) {
+  auto dp = SubtleUtilBoringSSL::str2bn(key.dp);
+  auto dq = SubtleUtilBoringSSL::str2bn(key.dq);
+  auto crt = SubtleUtilBoringSSL::str2bn(key.crt);
+  if (!dp.ok()) return dp.status();
+  if (!dq.ok()) return dq.status();
+  if (!crt.ok()) return crt.status();
+  if (RSA_set0_crt_params(rsa, dp.ValueOrDie().get(), dq.ValueOrDie().get(),
+                          crt.ValueOrDie().get()) != 1) {
+    return util::Status(util::error::INTERNAL,
+                        absl::StrCat("Could not load RSA key: ",
+                                     SubtleUtilBoringSSL::GetErrors()));
+  }
+  dp.ValueOrDie().release();
+  dq.ValueOrDie().release();
+  crt.ValueOrDie().release();
+  return util::OkStatus();
+}
+
+namespace boringssl {
+
+util::StatusOr<std::vector<uint8_t>> ComputeHash(absl::string_view input,
+                                                 const EVP_MD &hasher) {
+  input = SubtleUtilBoringSSL::EnsureNonNull(input);
+  std::vector<uint8_t> digest(EVP_MAX_MD_SIZE);
+  uint32_t digest_length = 0;
+  if (EVP_Digest(input.data(), input.length(), digest.data(), &digest_length,
+                 &hasher, /*impl=*/nullptr) != 1) {
+    return util::Status(util::error::INTERNAL,
+                        absl::StrCat("Openssl internal error computing hash: ",
+                                     SubtleUtilBoringSSL::GetErrors()));
+  }
+  digest.resize(digest_length);
+  return digest;
+}
+
+}  // namespace boringssl
 
 }  // namespace subtle
 }  // namespace tink

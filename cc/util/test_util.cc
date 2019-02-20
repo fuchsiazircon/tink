@@ -18,11 +18,12 @@
 
 #include <stdarg.h>
 #include <stdlib.h>
+#include <cstdlib>
 
 #include "absl/memory/memory.h"
-#include "tink/keyset_handle.h"
-#include "tink/cleartext_keyset_handle.h"
 #include "tink/aead/aes_gcm_key_manager.h"
+#include "tink/cleartext_keyset_handle.h"
+#include "tink/keyset_handle.h"
 #include "tink/subtle/common_enums.h"
 #include "tink/subtle/subtle_util_boringssl.h"
 #include "tink/util/enums.h"
@@ -33,18 +34,19 @@
 #include "proto/common.pb.h"
 #include "proto/ecdsa.pb.h"
 #include "proto/ecies_aead_hkdf.pb.h"
+#include "proto/ed25519.pb.h"
 #include "proto/tink.pb.h"
 
+using crypto::tink::util::Enums;
+using crypto::tink::util::Status;
+using crypto::tink::util::error::Code;
 using google::crypto::tink::AesGcmKeyFormat;
 using google::crypto::tink::EcdsaPrivateKey;
 using google::crypto::tink::EcdsaSignatureEncoding;
 using google::crypto::tink::EciesAeadHkdfPrivateKey;
+using google::crypto::tink::Ed25519PrivateKey;
 using google::crypto::tink::Keyset;
 using google::crypto::tink::OutputPrefixType;
-using crypto::tink::util::Enums;
-using crypto::tink::util::Status;
-using crypto::tink::util::error::Code;
-
 
 namespace crypto {
 namespace tink {
@@ -86,21 +88,47 @@ std::string HexEncode(absl::string_view bytes) {
   return res;
 }
 
-void AddKey(
-    const std::string& key_type,
+#if defined(PLATFORM_GOOGLE)
+std::string TmpDir() { return FLAGS_test_tmpdir; }
+#else
+std::string TmpDir() {
+  // 'bazel test' sets TEST_TMPDIR
+  const char* env = getenv("TEST_TMPDIR");
+  if (env && env[0] != '\0') {
+    return env;
+  }
+  env = getenv("TMPDIR");
+  if (env && env[0] != '\0') {
+    return env;
+  }
+  return "/tmp";
+}
+#endif
+
+void AddKeyData(
+    const google::crypto::tink::KeyData& key_data,
     uint32_t key_id,
-    const portable_proto::MessageLite& new_key,
     google::crypto::tink::OutputPrefixType output_prefix,
     google::crypto::tink::KeyStatusType key_status,
-    google::crypto::tink::KeyData::KeyMaterialType material_type,
     google::crypto::tink::Keyset* keyset) {
   Keyset::Key* key = keyset->add_key();
   key->set_output_prefix_type(output_prefix);
   key->set_key_id(key_id);
   key->set_status(key_status);
-  key->mutable_key_data()->set_type_url(key_type);
-  key->mutable_key_data()->set_key_material_type(material_type);
-  key->mutable_key_data()->set_value(new_key.SerializeAsString());
+  *key->mutable_key_data() = key_data;
+}
+
+void AddKey(const std::string& key_type, uint32_t key_id,
+            const portable_proto::MessageLite& new_key,
+            google::crypto::tink::OutputPrefixType output_prefix,
+            google::crypto::tink::KeyStatusType key_status,
+            google::crypto::tink::KeyData::KeyMaterialType material_type,
+            google::crypto::tink::Keyset* keyset) {
+  google::crypto::tink::KeyData key_data;
+  key_data.set_type_url(key_type);
+  key_data.set_key_material_type(material_type);
+  key_data.set_value(new_key.SerializeAsString());
+  AddKeyData(key_data, key_id, output_prefix, key_status, keyset);
 }
 
 void AddTinkKey(
@@ -203,6 +231,19 @@ EcdsaPrivateKey GetEcdsaTestPrivateKey(
   params->set_curve(curve_type);
   params->set_encoding(encoding);
   return ecdsa_key;
+}
+
+Ed25519PrivateKey GetEd25519TestPrivateKey() {
+  auto test_key = subtle::SubtleUtilBoringSSL::GetNewEd25519Key();
+  Ed25519PrivateKey ed25519_key;
+  ed25519_key.set_version(0);
+  ed25519_key.set_key_value(test_key->private_key);
+
+  auto public_key = ed25519_key.mutable_public_key();
+  public_key->set_version(0);
+  public_key->set_key_value(test_key->public_key);
+
+  return ed25519_key;
 }
 
 }  // namespace test
