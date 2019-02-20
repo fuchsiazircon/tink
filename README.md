@@ -1,8 +1,17 @@
 # Tink
+*A multi-language, cross-platform library that provides cryptographic APIs that are secure, easy to use correctly, and hard(er) to misuse.*
 
-**`Ubuntu`**                                                                              | **`macOS`**
------------------------------------------------------------------------------------------ | -----------
-![Kokoro Ubuntu](https://storage.googleapis.com/tink-kokoro-build-badges/tink-ubuntu.png) | ![Kokoro macOS](https://storage.googleapis.com/tink-kokoro-build-badges/tink-macos.png)
+**`Ubuntu`**                                                                                   | **`macOS`**
+---------------------------------------------------------------------------------------------- | -----------
+[![Kokoro Ubuntu](https://storage.googleapis.com/tink-kokoro-build-badges/tink-ubuntu.png)](#) | [![Kokoro macOS](https://storage.googleapis.com/tink-kokoro-build-badges/tink-macos.png)](#)
+
+## Index
+1. [Introduction](#introduction)
+2. [Getting Started](#getting-started)
+3. [Current Status](#current-status)
+4. [Learn More](#learn-more)
+5. [Contact and Mailing List](#contact-and-mailing-list)
+6. [Maintainers](#maintainers)
 
 ## Introduction
 
@@ -20,6 +29,12 @@ It reduces common crypto pitfalls with user-centered design, careful
 implementation and code reviews, and extensive testing. At Google, Tink is
 already being used to secure data of many products such as AdMob, Google Pay,
 Google Assistant, Firebase, the Android Search App, etc.
+
+To get a quick overview of Tink design please take a look at
+[slides](docs/Tink-a_cryptographic_library--RealWorldCrypto2019.pdf) from [a
+talk about Tink](https://www.youtube.com/watch?v=pqev9r3rUJs&t=9665) presented
+at [Real World Crypto 2019](https://rwc.iacr.org/2019/).
+
 
 ## Getting started
 
@@ -65,7 +80,6 @@ AEAD primitive in Java:
 ```java
     import com.google.crypto.tink.Aead;
     import com.google.crypto.tink.KeysetHandle;
-    import com.google.crypto.tink.aead.AeadFactory;
     import com.google.crypto.tink.aead.AeadKeyTemplates;
 
     // 1. Generate the key material.
@@ -73,19 +87,19 @@ AEAD primitive in Java:
         AeadKeyTemplates.AES128_GCM);
 
     // 2. Get the primitive.
-    Aead aead = AeadFactory.getPrimitive(keysetHandle);
+    Aead aead = keysetHandle.getPrimitive(Aead.class);
 
     // 3. Use the primitive.
-    byte[] ciphertext = aead.encrypt(plaintext, aad);
+    byte[] ciphertext = aead.encrypt(plaintext, associatedData);
 ```
 
 ## Current Status
 
-*   [Java and Android](docs/JAVA-HOWTO.md),
-    [C++](docs/CPP-HOWTO.md) and [Obj-C](docs/OBJC-HOWTO.md)
-    are field tested and ready for production. The latest version is
-    [1.2.0](https://github.com/google/tink/releases/tag/v1.2.0),
-    released on 2018-08-09.
+*   [Java and Android](docs/JAVA-HOWTO.md), [C++](docs/CPP-HOWTO.md) and
+    [Obj-C](docs/OBJC-HOWTO.md) are field tested and ready for production. The
+    latest version is
+    [1.2.2](https://github.com/google/tink/releases/tag/v1.2.2), released on
+    2019-01-24.
 
 *   Tink for Go and JavaScript are in active development.
 
@@ -119,6 +133,8 @@ Tink is maintained by (A-Z):
 -   Haris Andrianakis
 -   Daniel Bleichenbacher
 -   Thai Duong
+-   Thomas Holenstein
 -   Charles Lee
 -   Quan Nguyen
 -   Bartosz Przydatek
+-   Veronika Slívová

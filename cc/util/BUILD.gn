@@ -7,9 +7,14 @@ copy("tink_util_copyfiles") {
     "$target_gen_dir/../include/tink/util/{{source_file_part}}",
   ]
   sources = [
+    "constants.h",
     "enums.h",
     "errors.h",
+    "file_input_stream.h",
+    "file_output_stream.h",
+    "istream_input_stream.h",
     "keyset_util.h",
+    "ostream_output_stream.h",
     "protobuf_helper.h",
     "status.h",
     "statusor.h",
@@ -17,6 +22,25 @@ copy("tink_util_copyfiles") {
     "test_util.h",
     "validation.h",
   ]
+}
+
+source_set("constants") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_util_constants_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    ":tink_util_copyfiles",
+  ]
+  sources = [
+    "constants.cc",
+    "constants.h",
+  ]
+  testonly = false
 }
 
 source_set("errors") {
@@ -119,6 +143,98 @@ source_set("validation") {
   testonly = false
 }
 
+source_set("file_input_stream") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_util_file_input_stream_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":errors",
+    ":status",
+    ":statusor",
+    "//third_party/tink/cc:input_stream",
+    "//third_party/abseil-cpp/absl/memory",
+    ":tink_util_copyfiles",
+  ]
+  sources = [
+    "file_input_stream.cc",
+    "file_input_stream.h",
+  ]
+  testonly = false
+}
+
+source_set("file_output_stream") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_util_file_output_stream_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":errors",
+    ":status",
+    ":statusor",
+    "//third_party/tink/cc:output_stream",
+    "//third_party/abseil-cpp/absl/memory",
+    ":tink_util_copyfiles",
+  ]
+  sources = [
+    "file_output_stream.cc",
+    "file_output_stream.h",
+  ]
+  testonly = false
+}
+
+source_set("istream_input_stream") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_util_istream_input_stream_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":errors",
+    ":status",
+    ":statusor",
+    "//third_party/tink/cc:input_stream",
+    "//third_party/abseil-cpp/absl/memory",
+    ":tink_util_copyfiles",
+  ]
+  sources = [
+    "istream_input_stream.cc",
+    "istream_input_stream.h",
+  ]
+  testonly = false
+}
+
+source_set("ostream_output_stream") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_util_ostream_output_stream_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":errors",
+    ":status",
+    ":statusor",
+    "//third_party/tink/cc:output_stream",
+    "//third_party/abseil-cpp/absl/memory",
+    ":tink_util_copyfiles",
+  ]
+  sources = [
+    "ostream_output_stream.cc",
+    "ostream_output_stream.h",
+  ]
+  testonly = false
+}
+
 source_set("test_util") {
   configs -= [
     "//build/config:no_rtti",
@@ -134,18 +250,23 @@ source_set("test_util") {
     ":statusor",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:cleartext_keyset_handle",
+    "//third_party/tink/cc:deterministic_aead",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:keyset_handle",
+    "//third_party/tink/cc:input_stream",
     "//third_party/tink/cc:mac",
+    "//third_party/tink/cc:output_stream",
     "//third_party/tink/cc:public_key_sign",
     "//third_party/tink/cc:public_key_verify",
+    "//third_party/tink/cc:streaming_aead",
     "//third_party/tink/cc/aead:aes_gcm_key_manager",
     "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/proto:aes_gcm_proto",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:ecdsa_proto",
     "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:ed25519_proto",
     "//third_party/tink/proto:tink_proto",
     "//third_party/abseil-cpp/absl/memory",
     "//third_party/abseil-cpp/absl/strings",
@@ -216,6 +337,25 @@ source_set("protobuf_helper") {
   testonly = false
 }
 
+executable("errors_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_util_errors_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":errors",
+    ":status",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "errors_test.cc",
+  ]
+  testonly = true
+}
+
 executable("enums_test") {
   configs -= [
     "//build/config:no_rtti",
@@ -236,21 +376,90 @@ executable("enums_test") {
   testonly = true
 }
 
-executable("errors_test") {
+executable("file_input_stream_test") {
   configs -= [
     "//build/config:no_rtti",
   ]
-  output_name = "tink_util_errors_test_unittest"
+  output_name = "tink_util_file_input_stream_test_unittest"
   public_configs = [
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
-    ":errors",
-    ":status",
+    ":file_input_stream",
+    ":test_util",
+    "//third_party/tink/cc/subtle:random",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/abseil-cpp/absl/strings",
     "//third_party/googletest:gtest_main",
   ]
   sources = [
-    "errors_test.cc",
+    "file_input_stream_test.cc",
+  ]
+  testonly = true
+}
+
+executable("file_output_stream_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_util_file_output_stream_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":file_output_stream",
+    ":test_util",
+    "//third_party/tink/cc/subtle:random",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/abseil-cpp/absl/strings",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "file_output_stream_test.cc",
+  ]
+  testonly = true
+}
+
+executable("istream_input_stream_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_util_istream_input_stream_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":istream_input_stream",
+    ":test_util",
+    "//third_party/tink/cc/subtle:random",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/abseil-cpp/absl/strings",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "istream_input_stream_test.cc",
+  ]
+  testonly = true
+}
+
+executable("ostream_output_stream_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_util_ostream_output_stream_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ostream_output_stream",
+    ":test_util",
+    "//third_party/tink/cc/subtle:random",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/abseil-cpp/absl/strings",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "ostream_output_stream_test.cc",
   ]
   testonly = true
 }
