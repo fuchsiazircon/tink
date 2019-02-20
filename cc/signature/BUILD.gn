@@ -9,29 +9,36 @@ copy("tink_signature_copyfiles") {
   sources = [
     "ecdsa_sign_key_manager.h",
     "ecdsa_verify_key_manager.h",
+    "ed25519_sign_key_manager.h",
+    "ed25519_verify_key_manager.h",
     "public_key_sign_catalogue.h",
     "public_key_sign_factory.h",
-    "public_key_sign_set_wrapper.h",
+    "public_key_sign_wrapper.h",
     "public_key_verify_catalogue.h",
     "public_key_verify_factory.h",
-    "public_key_verify_set_wrapper.h",
+    "public_key_verify_wrapper.h",
+    "rsa_ssa_pkcs1_sign_key_manager.h",
+    "rsa_ssa_pkcs1_verify_key_manager.h",
+    "rsa_ssa_pss_sign_key_manager.h",
     "rsa_ssa_pss_verify_key_manager.h",
+    "sig_util.h",
     "signature_config.h",
     "signature_key_templates.h",
   ]
 }
 
-source_set("public_key_verify_set_wrapper") {
+source_set("public_key_verify_wrapper") {
   configs -= [
     "//build/config:no_rtti",
   ]
-  output_name = "tink_signature_public_key_verify_set_wrapper_unittest"
+  output_name = "tink_signature_public_key_verify_wrapper_unittest"
   public_configs = [
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
     "//third_party/tink/cc:crypto_format",
     "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc:primitive_wrapper",
     "//third_party/tink/cc:public_key_verify",
     "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/cc/util:status",
@@ -41,8 +48,8 @@ source_set("public_key_verify_set_wrapper") {
     ":tink_signature_copyfiles",
   ]
   sources = [
-    "public_key_verify_set_wrapper.cc",
-    "public_key_verify_set_wrapper.h",
+    "public_key_verify_wrapper.cc",
+    "public_key_verify_wrapper.h",
   ]
   testonly = false
 }
@@ -56,7 +63,7 @@ source_set("public_key_verify_factory") {
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
-    ":public_key_verify_set_wrapper",
+    ":public_key_verify_wrapper",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:keyset_handle",
     "//third_party/tink/cc:primitive_set",
@@ -64,6 +71,7 @@ source_set("public_key_verify_factory") {
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/base:core_headers",
     ":tink_signature_copyfiles",
   ]
   sources = [
@@ -73,17 +81,18 @@ source_set("public_key_verify_factory") {
   testonly = false
 }
 
-source_set("public_key_sign_set_wrapper") {
+source_set("public_key_sign_wrapper") {
   configs -= [
     "//build/config:no_rtti",
   ]
-  output_name = "tink_signature_public_key_sign_set_wrapper_unittest"
+  output_name = "tink_signature_public_key_sign_wrapper_unittest"
   public_configs = [
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
     "//third_party/tink/cc:crypto_format",
     "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc:primitive_wrapper",
     "//third_party/tink/cc:public_key_sign",
     "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/cc/util:status",
@@ -93,8 +102,8 @@ source_set("public_key_sign_set_wrapper") {
     ":tink_signature_copyfiles",
   ]
   sources = [
-    "public_key_sign_set_wrapper.cc",
-    "public_key_sign_set_wrapper.h",
+    "public_key_sign_wrapper.cc",
+    "public_key_sign_wrapper.h",
   ]
   testonly = false
 }
@@ -108,7 +117,7 @@ source_set("public_key_sign_factory") {
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
-    ":public_key_sign_set_wrapper",
+    ":public_key_sign_wrapper",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:keyset_handle",
     "//third_party/tink/cc:primitive_set",
@@ -116,6 +125,7 @@ source_set("public_key_sign_factory") {
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/base:core_headers",
     ":tink_signature_copyfiles",
   ]
   sources = [
@@ -134,9 +144,17 @@ source_set("signature_key_templates") {
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/cc/util:constants",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:ecdsa_proto",
+    "//third_party/tink/proto:ed25519_proto",
+    "//third_party/tink/proto:rsa_ssa_pkcs1_proto",
+    "//third_party/tink/proto:rsa_ssa_pss_proto",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/abseil-cpp/absl/strings",
     ":tink_signature_copyfiles",
   ]
   sources = [
@@ -157,6 +175,7 @@ source_set("ecdsa_sign_key_manager") {
   public_deps = [
     ":ecdsa_verify_key_manager",
     "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
     "//third_party/tink/cc:public_key_sign",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/subtle:ecdsa_sign_boringssl",
@@ -190,6 +209,7 @@ source_set("ecdsa_verify_key_manager") {
   ]
   public_deps = [
     "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
     "//third_party/tink/cc:public_key_verify",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/subtle:ecdsa_verify_boringssl",
@@ -211,6 +231,196 @@ source_set("ecdsa_verify_key_manager") {
   testonly = false
 }
 
+source_set("ed25519_sign_key_manager") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_signature_ed25519_sign_key_manager_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":ed25519_verify_key_manager",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
+    "//third_party/tink/cc:public_key_sign",
+    "//third_party/tink/cc/subtle:ed25519_sign_boringssl",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/cc/util:enums",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:validation",
+    "//third_party/tink/proto:ed25519_proto",
+    "//third_party/tink/proto:empty_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_signature_copyfiles",
+  ]
+  sources = [
+    "ed25519_sign_key_manager.cc",
+    "ed25519_sign_key_manager.h",
+  ]
+  testonly = false
+}
+
+source_set("ed25519_verify_key_manager") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_signature_ed25519_verify_key_manager_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
+    "//third_party/tink/cc:public_key_verify",
+    "//third_party/tink/cc/subtle:ed25519_verify_boringssl",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:validation",
+    "//third_party/tink/proto:ed25519_proto",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_signature_copyfiles",
+  ]
+  sources = [
+    "ed25519_verify_key_manager.cc",
+    "ed25519_verify_key_manager.h",
+  ]
+  testonly = false
+}
+
+source_set("sig_util") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_signature_sig_util_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:public_key_sign",
+    "//third_party/tink/cc:public_key_verify",
+    "//third_party/tink/cc/util:status",
+    ":tink_signature_copyfiles",
+  ]
+  sources = [
+    "sig_util.cc",
+    "sig_util.h",
+  ]
+  testonly = false
+}
+
+source_set("rsa_ssa_pkcs1_sign_key_manager") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_signature_rsa_ssa_pkcs1_sign_key_manager_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":rsa_ssa_pkcs1_verify_key_manager",
+    ":sig_util",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
+    "//third_party/tink/cc:public_key_sign",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/subtle:rsa_ssa_pkcs1_sign_boringssl",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/cc/util:enums",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:rsa_ssa_pkcs1_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_signature_copyfiles",
+  ]
+  sources = [
+    "rsa_ssa_pkcs1_sign_key_manager.cc",
+    "rsa_ssa_pkcs1_sign_key_manager.h",
+  ]
+  testonly = false
+}
+
+source_set("rsa_ssa_pkcs1_verify_key_manager") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_signature_rsa_ssa_pkcs1_verify_key_manager_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
+    "//third_party/tink/cc:public_key_verify",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/subtle:rsa_ssa_pkcs1_verify_boringssl",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/cc/util:enums",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:rsa_ssa_pkcs1_proto",
+    "//third_party/tink/proto:tink_proto",
+    ":tink_signature_copyfiles",
+  ]
+  sources = [
+    "rsa_ssa_pkcs1_verify_key_manager.cc",
+    "rsa_ssa_pkcs1_verify_key_manager.h",
+  ]
+  testonly = false
+}
+
+source_set("rsa_ssa_pss_sign_key_manager") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_signature_rsa_ssa_pss_sign_key_manager_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":rsa_ssa_pss_verify_key_manager",
+    ":sig_util",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
+    "//third_party/tink/cc:public_key_sign",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/subtle:rsa_ssa_pss_sign_boringssl",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
+    "//third_party/tink/cc/util:enums",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:rsa_ssa_pss_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_signature_copyfiles",
+  ]
+  sources = [
+    "rsa_ssa_pss_sign_key_manager.cc",
+    "rsa_ssa_pss_sign_key_manager.h",
+  ]
+  testonly = false
+}
+
 source_set("rsa_ssa_pss_verify_key_manager") {
   configs -= [
     "//build/config:no_rtti",
@@ -221,6 +431,7 @@ source_set("rsa_ssa_pss_verify_key_manager") {
   ]
   public_deps = [
     "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
     "//third_party/tink/cc:public_key_verify",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/subtle:rsa_ssa_pss_verify_boringssl",
@@ -252,6 +463,9 @@ source_set("public_key_sign_catalogue") {
   ]
   public_deps = [
     ":ecdsa_sign_key_manager",
+    ":ed25519_sign_key_manager",
+    ":rsa_ssa_pkcs1_sign_key_manager",
+    ":rsa_ssa_pss_sign_key_manager",
     "//third_party/tink/cc:catalogue",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:public_key_sign",
@@ -276,6 +490,9 @@ source_set("public_key_verify_catalogue") {
   ]
   public_deps = [
     ":ecdsa_verify_key_manager",
+    ":ed25519_verify_key_manager",
+    ":rsa_ssa_pkcs1_verify_key_manager",
+    ":rsa_ssa_pss_verify_key_manager",
     "//third_party/tink/cc:catalogue",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:public_key_verify",
@@ -305,6 +522,7 @@ source_set("signature_config") {
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/proto:config_proto",
+    "//third_party/abseil-cpp/absl/memory",
     ":tink_signature_copyfiles",
   ]
   sources = [
@@ -312,288 +530,5 @@ source_set("signature_config") {
     "signature_config.h",
   ]
   testonly = false
-}
-
-executable("public_key_verify_set_wrapper_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_signature_public_key_verify_set_wrapper_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":public_key_verify_set_wrapper",
-    "//third_party/tink/cc:primitive_set",
-    "//third_party/tink/cc:public_key_sign",
-    "//third_party/tink/cc:public_key_verify",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/tink/proto:tink_proto",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "public_key_verify_set_wrapper_test.cc",
-  ]
-  testonly = true
-}
-
-executable("public_key_verify_factory_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_signature_public_key_verify_factory_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":ecdsa_verify_key_manager",
-    ":public_key_verify_factory",
-    ":signature_config",
-    "//third_party/tink/cc:config",
-    "//third_party/tink/cc:keyset_handle",
-    "//third_party/tink/cc:public_key_verify",
-    "//third_party/tink/cc:registry",
-    "//third_party/tink/cc/util:keyset_util",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/tink/proto:ecdsa_proto",
-    "//third_party/tink/proto:tink_proto",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "public_key_verify_factory_test.cc",
-  ]
-  testonly = true
-}
-
-executable("public_key_sign_set_wrapper_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_signature_public_key_sign_set_wrapper_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":public_key_sign_set_wrapper",
-    "//third_party/tink/cc:primitive_set",
-    "//third_party/tink/cc:public_key_sign",
-    "//third_party/tink/cc:public_key_verify",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/tink/proto:tink_proto",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "public_key_sign_set_wrapper_test.cc",
-  ]
-  testonly = true
-}
-
-executable("public_key_sign_factory_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_signature_public_key_sign_factory_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":ecdsa_sign_key_manager",
-    ":public_key_sign_factory",
-    ":signature_config",
-    "//third_party/tink/cc:config",
-    "//third_party/tink/cc:keyset_handle",
-    "//third_party/tink/cc:public_key_sign",
-    "//third_party/tink/cc:registry",
-    "//third_party/tink/cc/util:keyset_util",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/tink/proto:ecdsa_proto",
-    "//third_party/tink/proto:tink_proto",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "public_key_sign_factory_test.cc",
-  ]
-  testonly = true
-}
-
-executable("ecdsa_verify_key_manager_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_signature_ecdsa_verify_key_manager_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":ecdsa_sign_key_manager",
-    ":ecdsa_verify_key_manager",
-    "//third_party/tink/cc:config",
-    "//third_party/tink/cc:public_key_sign",
-    "//third_party/tink/cc:public_key_verify",
-    "//third_party/tink/cc:registry",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/tink/proto:aes_eax_proto",
-    "//third_party/tink/proto:common_proto",
-    "//third_party/tink/proto:ecdsa_proto",
-    "//third_party/tink/proto:tink_proto",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "ecdsa_verify_key_manager_test.cc",
-  ]
-  testonly = true
-}
-
-executable("rsa_ssa_pss_verify_key_manager_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_signature_rsa_ssa_pss_verify_key_manager_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":rsa_ssa_pss_verify_key_manager",
-    "//third_party/tink/cc:config",
-    "//third_party/tink/cc:public_key_sign",
-    "//third_party/tink/cc:public_key_verify",
-    "//third_party/tink/cc:registry",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/tink/proto:aes_eax_proto",
-    "//third_party/tink/proto:common_proto",
-    "//third_party/tink/proto:rsa_ssa_pss_proto",
-    "//third_party/tink/proto:tink_proto",
-    "//third_party/abseil-cpp/absl/strings",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "rsa_ssa_pss_verify_key_manager_test.cc",
-  ]
-  testonly = true
-}
-
-executable("ecdsa_sign_key_manager_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_signature_ecdsa_sign_key_manager_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":ecdsa_sign_key_manager",
-    ":ecdsa_verify_key_manager",
-    ":signature_key_templates",
-    "//third_party/tink/cc:config",
-    "//third_party/tink/cc:public_key_sign",
-    "//third_party/tink/cc:registry",
-    "//third_party/tink/cc/aead:aead_key_templates",
-    "//third_party/tink/cc/aead:aes_gcm_key_manager",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/tink/proto:aes_eax_proto",
-    "//third_party/tink/proto:common_proto",
-    "//third_party/tink/proto:ecdsa_proto",
-    "//third_party/tink/proto:tink_proto",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "ecdsa_sign_key_manager_test.cc",
-  ]
-  testonly = true
-}
-
-executable("public_key_sign_catalogue_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_signature_public_key_sign_catalogue_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":public_key_sign_catalogue",
-    "//third_party/tink/cc:catalogue",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "public_key_sign_catalogue_test.cc",
-  ]
-  testonly = true
-}
-
-executable("public_key_verify_catalogue_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_signature_public_key_verify_catalogue_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":public_key_verify_catalogue",
-    "//third_party/tink/cc:catalogue",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "public_key_verify_catalogue_test.cc",
-  ]
-  testonly = true
-}
-
-executable("signature_config_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_signature_signature_config_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":signature_config",
-    "//third_party/tink/cc:catalogue",
-    "//third_party/tink/cc:config",
-    "//third_party/tink/cc:public_key_sign",
-    "//third_party/tink/cc:public_key_verify",
-    "//third_party/tink/cc:registry",
-    "//third_party/tink/cc/util:status",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "signature_config_test.cc",
-  ]
-  testonly = true
-}
-
-executable("signature_key_templates_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_signature_signature_key_templates_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":ecdsa_sign_key_manager",
-    ":signature_key_templates",
-    "//third_party/tink/proto:common_proto",
-    "//third_party/tink/proto:ecdsa_proto",
-    "//third_party/tink/proto:tink_proto",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "signature_key_templates_test.cc",
-  ]
-  testonly = true
 }
 

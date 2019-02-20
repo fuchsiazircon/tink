@@ -3,19 +3,20 @@ package(default_visibility = ["//tools/build_defs:internal_pkg"])
 licenses(["notice"])  # Apache 2.0
 
 cc_library(
-    name = "aead_set_wrapper",
-    srcs = ["aead_set_wrapper.cc"],
-    hdrs = ["aead_set_wrapper.h"],
+    name = "aead_wrapper",
+    srcs = ["aead_wrapper.cc"],
+    hdrs = ["aead_wrapper.h"],
     include_prefix = "tink",
     strip_include_prefix = "/cc",
-    visibility = ["//visibility:private"],
     deps = [
         "//cc:aead",
         "//cc:crypto_format",
         "//cc:primitive_set",
+        "//cc:primitive_wrapper",
+        "//cc:registry",
+        "//cc/subtle:subtle_util_boringssl",
         "//cc/util:status",
         "//cc/util:statusor",
-        "//cc/subtle:subtle_util_boringssl",
         "//proto:tink_cc_proto",
         "@com_google_absl//absl/strings",
     ],
@@ -46,10 +47,12 @@ cc_library(
     strip_include_prefix = "/cc",
     deps = [
         ":aead_catalogue",
+        ":aead_wrapper",
         "//cc:config",
         "//cc/mac:mac_config",
         "//cc/util:status",
         "//proto:config_cc_proto",
+        "@com_google_absl//absl/memory",
     ],
 )
 
@@ -60,7 +63,7 @@ cc_library(
     include_prefix = "tink",
     strip_include_prefix = "/cc",
     deps = [
-        ":aead_set_wrapper",
+        ":aead_wrapper",
         "//cc:aead",
         "//cc:key_manager",
         "//cc:keyset_handle",
@@ -68,6 +71,7 @@ cc_library(
         "//cc:registry",
         "//cc/util:status",
         "//cc/util:statusor",
+        "@com_google_absl//absl/base:core_headers",
     ],
 )
 
@@ -95,6 +99,7 @@ cc_library(
     deps = [
         "//cc:aead",
         "//cc:key_manager",
+        "//cc:key_manager_base",
         "//cc/subtle:aes_eax_boringssl",
         "//cc/subtle:random",
         "//cc/util:errors",
@@ -105,6 +110,7 @@ cc_library(
         "//proto:aes_eax_cc_proto",
         "//proto:common_cc_proto",
         "//proto:tink_cc_proto",
+        "@com_google_absl//absl/base",
     ],
 )
 
@@ -117,6 +123,7 @@ cc_library(
     deps = [
         "//cc:aead",
         "//cc:key_manager",
+        "//cc:key_manager_base",
         "//cc/subtle:aes_gcm_boringssl",
         "//cc/subtle:random",
         "//cc/util:errors",
@@ -127,6 +134,7 @@ cc_library(
         "//proto:aes_gcm_cc_proto",
         "//proto:common_cc_proto",
         "//proto:tink_cc_proto",
+        "@com_google_absl//absl/base",
     ],
 )
 
@@ -139,6 +147,7 @@ cc_library(
     deps = [
         "//cc:aead",
         "//cc:key_manager",
+        "//cc:key_manager_base",
         "//cc:mac",
         "//cc:registry",
         "//cc/subtle:aes_ctr_boringssl",
@@ -154,18 +163,43 @@ cc_library(
         "//proto:aes_ctr_hmac_aead_cc_proto",
         "//proto:common_cc_proto",
         "//proto:tink_cc_proto",
+        "@com_google_absl//absl/base",
+    ],
+)
+
+cc_library(
+    name = "xchacha20_poly1305_key_manager",
+    srcs = ["xchacha20_poly1305_key_manager.cc"],
+    hdrs = ["xchacha20_poly1305_key_manager.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        "//cc:aead",
+        "//cc:key_manager",
+        "//cc:key_manager_base",
+        "//cc/subtle:random",
+        "//cc/subtle:xchacha20_poly1305_boringssl",
+        "//cc/util:errors",
+        "//cc/util:protobuf_helper",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "//cc/util:validation",
+        "//proto:empty_cc_proto",
+        "//proto:tink_cc_proto",
+        "//proto:xchacha20_poly1305_cc_proto",
+        "@com_google_absl//absl/strings",
     ],
 )
 
 # tests
 
 cc_test(
-    name = "aead_set_wrapper_test",
+    name = "aead_wrapper_test",
     size = "small",
-    srcs = ["aead_set_wrapper_test.cc"],
+    srcs = ["aead_wrapper_test.cc"],
     copts = ["-Iexternal/gtest/include"],
     deps = [
-        ":aead_set_wrapper",
+        ":aead_wrapper",
         "//cc:aead",
         "//cc:primitive_set",
         "//cc/util:status",
@@ -198,11 +232,15 @@ cc_test(
     copts = ["-Iexternal/gtest/include"],
     deps = [
         ":aead_config",
+        ":aead_key_templates",
         "//cc:aead",
         "//cc:catalogue",
         "//cc:config",
+        "//cc:keyset_handle",
         "//cc:registry",
         "//cc/util:status",
+        "//cc/util:test_matchers",
+        "//cc/util:test_util",
         "@com_google_googletest//:gtest_main",
     ],
 )
@@ -238,11 +276,13 @@ cc_test(
         ":aes_ctr_hmac_aead_key_manager",
         ":aes_eax_key_manager",
         ":aes_gcm_key_manager",
+        ":xchacha20_poly1305_key_manager",
         "//proto:aes_ctr_hmac_aead_cc_proto",
         "//proto:aes_eax_cc_proto",
         "//proto:aes_gcm_cc_proto",
         "//proto:common_cc_proto",
         "//proto:tink_cc_proto",
+        "//proto:xchacha20_poly1305_cc_proto",
         "@com_google_googletest//:gtest_main",
     ],
 )
@@ -298,6 +338,24 @@ cc_test(
         "//proto:aes_gcm_cc_proto",
         "//proto:common_cc_proto",
         "//proto:tink_cc_proto",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "xchacha20_poly1305_key_manager_test",
+    size = "small",
+    srcs = ["xchacha20_poly1305_key_manager_test.cc"],
+    copts = ["-Iexternal/gtest/include"],
+    deps = [
+        ":xchacha20_poly1305_key_manager",
+        "//cc:aead",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "//proto:aes_eax_cc_proto",
+        "//proto:common_cc_proto",
+        "//proto:tink_cc_proto",
+        "//proto:xchacha20_poly1305_cc_proto",
         "@com_google_googletest//:gtest_main",
     ],
 )
