@@ -22,6 +22,7 @@ source_set("tink_config") {
   public_deps = [
     "//third_party/tink/cc:config",
     "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc/daead:deterministic_aead_config",
     "//third_party/tink/cc/hybrid:hybrid_config",
     "//third_party/tink/cc/signature:signature_config",
     "//third_party/tink/cc/util:status",
@@ -33,31 +34,5 @@ source_set("tink_config") {
     "tink_config.h",
   ]
   testonly = false
-}
-
-executable("tink_config_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_config_tink_config_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":tink_config",
-    "//third_party/tink/cc:aead",
-    "//third_party/tink/cc:catalogue",
-    "//third_party/tink/cc:config",
-    "//third_party/tink/cc:hybrid_decrypt",
-    "//third_party/tink/cc:hybrid_encrypt",
-    "//third_party/tink/cc:mac",
-    "//third_party/tink/cc:registry",
-    "//third_party/tink/cc/util:status",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "tink_config_test.cc",
-  ]
-  testonly = true
 }
 
