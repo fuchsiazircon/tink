@@ -1,39 +1,59 @@
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+################################################################################
+
 #!/bin/bash
 
-ROOT_DIR="$TEST_SRCDIR/__main__"
+ROOT_DIR="$TEST_SRCDIR/tink"
 TINKEY_CLI="$ROOT_DIR/tools/tinkey/tinkey"
 
 #############################################################################
 ##### Helper functions.
 
 # Generates private and public keys according to $key_template,
-# which should be present in a subdirectory $templates_subdir.
+# which should be supported by Tinkey.
+# If $output_prefix is specified, the generated keyset will use it
+# instead of default value "TINK".
 # Stores the keys in files $priv_key_file and $pub_key_file, respectively.
 generate_asymmetric_keys() {
-  local templates_subdir="$1"
-  local key_name="$2"
-  local key_template="$3"
+  local key_name="$1"
+  local key_template="$2"
+  local output_prefix="$3"
+  if [ "$output_prefix" == "" ]; then
+    output_prefix="TINK"
+  fi
 
+  local json_priv_key_file="$TEST_TMPDIR/${key_name}_private_key.json"
   priv_key_file="$TEST_TMPDIR/${key_name}_private_key.bin"
   pub_key_file="$TEST_TMPDIR/${key_name}_public_key.bin"
   echo "--- Using template $key_template to generate keysets"\
       "to files $priv_key_file and $pub_key_file ..."
 
-  $TINKEY_CLI create-keyset --key-template  $key_template\
-      --out-format BINARY --out $priv_key_file  || exit 1
+  $TINKEY_CLI create-keyset --key-template  $key_template --out-format JSON\
+    | sed -e "s/\"TINK\"/\"$output_prefix\"/" > $json_priv_key_file  || exit 1
+  $TINKEY_CLI convert-keyset --in-format JSON --in $json_priv_key_file\
+    --out-format BINARY --out $priv_key_file  || exit 1
   $TINKEY_CLI create-public-keyset --in-format BINARY --in $priv_key_file\
       --out-format BINARY --out $pub_key_file  || exit 1
   echo "Done generating keysets."
 }
 
 # Generates a symmetric key according to $key_template,
-# which should be present in a subdirectory $templates_subdir.
+# which should be supported by Tinkey.
 # Stores the key in file $symmetric_key_file.
 generate_symmetric_key() {
-  local templates_subdir="$1"
-  local key_name="$2"
-  local key_template="$3"
-  local output_format="$4"
+  local key_name="$1"
+  local key_template="$2"
+  local output_format="$3"
   if [ "$output_format" == "" ]; then
     output_format="BINARY"
   fi
@@ -52,10 +72,31 @@ generate_plaintext() {
   local plaintext_name="$1"
 
   plaintext_file="$TEST_TMPDIR/${plaintext_name}_plaintext.bin"
-  echo "This is some plaintext message to be encrypted"\
-      " named $plaintext_name just like that." > $plaintext_file
+  echo "This is some plaintext message to be encrypted and/or signed" \
+       " named $plaintext_name just like that." > $plaintext_file
 }
 
+# Generates some example plaintext data, and stores it in $plaintext_file.
+generate_long_plaintext() {
+  local plaintext_name="$1"
+  local size_mb="$2"
+  local bytes_in_mb=1048576
+
+  plaintext_file="$TEST_TMPDIR/${plaintext_name}_plaintext.bin"
+  dd if=/dev/urandom of="$plaintext_file" bs=$bytes_in_mb count="$2"
+}
+
+
+# Checks that two values are equal.
+assert_equals() {
+  local expected="$1"
+  local actual="$2"
+  if [ "$expected" != "$actual" ]; then
+    echo "--- Failure: expected value: [$expected], actual value: [$actual]"
+    exit 1
+  fi
+  echo "    Success: got [$actual], as expected."
+}
 
 # Checks that two files are equal.
 assert_files_equal() {
@@ -100,4 +141,28 @@ assert_files_different() {
     exit 1
   fi
   echo "+++ Success: the files are different."
+}
+
+# Checks that a given file contains specified substrings.
+assert_file_contains() {
+  local file_to_test="$1"
+  echo "*** Checking that file $file_to_test contains substrings:"
+  cat $file_to_test
+  # Shift the first argument and iterate through the remaining ones.
+  shift
+  for s do
+  echo "... checking for string [$s]"
+  if grep -q "$s" "$file_to_test"; then
+    echo "   found"
+  else
+    echo "--- Failure: file does not contain string [$s]"
+    exit 1
+  fi
+  done
+  echo "+++ Success: file contains all expected substrings."
+}
+
+# Keeps name of file while removing the path part.
+get_file_name() {
+  echo $1 | sed -e "s/.*\///"
 }
