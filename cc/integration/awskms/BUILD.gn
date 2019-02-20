@@ -1,0 +1,58 @@
+# Copyright 2018 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+copy("tink_integration_awskms_copyfiles") {
+  outputs = [
+    "$target_gen_dir/../include/tink/integration/awskms/{{source_file_part}}",
+  ]
+  sources = [
+    "aws_crypto.h",
+    "aws_kms_aead.h",
+  ]
+}
+
+source_set("aws_crypto") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_integration_awskms_aws_crypto_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "@aws_cpp_sdk//:aws_sdk_core",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/base",
+    ":tink_integration_awskms_copyfiles",
+  ]
+  sources = [
+    "aws_crypto.cc",
+    "aws_crypto.h",
+  ]
+  testonly = false
+}
+
+source_set("aws_kms_aead") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_integration_awskms_aws_kms_aead_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "@aws_cpp_sdk//:aws_sdk_core",
+    ":tink_integration_awskms_copyfiles",
+  ]
+  sources = [
+    "aws_kms_aead.cc",
+    "aws_kms_aead.h",
+  ]
+  testonly = false
+}
+
