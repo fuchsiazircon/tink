@@ -21,7 +21,10 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "absl/strings/escaping.h"
 #include "absl/strings/str_cat.h"
+#include "openssl/curve25519.h"
+#include "openssl/digest.h"
 #include "openssl/ec.h"
 #include "openssl/evp.h"
 #include "openssl/x509.h"
@@ -42,6 +45,7 @@ using ::crypto::tink::test::IsOk;
 using ::crypto::tink::test::StatusIs;
 using ::testing::IsEmpty;
 using ::testing::Not;
+using ::testing::StrEq;
 
 struct EncodingTestVector {
   EcPointFormat format;
@@ -81,7 +85,7 @@ static const std::vector<EncodingTestVector> encoding_test_vector(
       "6619b9931955d5a89d4d74adf1046bb362192f2ef6bd3e3d2d04dd1f87054a",
       EllipticCurveType::NIST_P521}});
 
-TEST(SubtleUtilBoringSSLTest, testEcPointEncode) {
+TEST(SubtleUtilBoringSSLTest, EcPointEncode) {
   for (const EncodingTestVector& test : encoding_test_vector) {
     std::string x_str = test::HexDecodeOrDie(test.x_hex);
     std::string y_str = test::HexDecodeOrDie(test.y_hex);
@@ -94,8 +98,8 @@ TEST(SubtleUtilBoringSSLTest, testEcPointEncode) {
     auto status_or_group = SubtleUtilBoringSSL::GetEcGroup(test.curve);
     bssl::UniquePtr<EC_POINT> point(EC_POINT_new(status_or_group.ValueOrDie()));
     EXPECT_EQ(1, EC_POINT_set_affine_coordinates_GFp(
-        status_or_group.ValueOrDie(), point.get(), x.get(),
-        y.get(), nullptr));
+                     status_or_group.ValueOrDie(), point.get(), x.get(),
+                     y.get(), nullptr));
     auto status_or_string = SubtleUtilBoringSSL::EcPointEncode(
         test.curve, test.format, point.get());
     EXPECT_TRUE(status_or_string.ok());
@@ -103,7 +107,7 @@ TEST(SubtleUtilBoringSSLTest, testEcPointEncode) {
   }
 }
 
-TEST(SubtleUtilBoringSSLTest, testEcPointDecode) {
+TEST(SubtleUtilBoringSSLTest, EcPointDecode) {
   for (const EncodingTestVector& test : encoding_test_vector) {
     std::string x_str = test::HexDecodeOrDie(test.x_hex);
     std::string y_str = test::HexDecodeOrDie(test.y_hex);
@@ -117,8 +121,8 @@ TEST(SubtleUtilBoringSSLTest, testEcPointDecode) {
     auto status_or_group = SubtleUtilBoringSSL::GetEcGroup(test.curve);
     bssl::UniquePtr<EC_POINT> point(EC_POINT_new(status_or_group.ValueOrDie()));
     EXPECT_EQ(1, EC_POINT_set_affine_coordinates_GFp(
-        status_or_group.ValueOrDie(), point.get(), x.get(),
-        y.get(), nullptr));
+                     status_or_group.ValueOrDie(), point.get(), x.get(),
+                     y.get(), nullptr));
     auto status_or_ec_point = SubtleUtilBoringSSL::EcPointDecode(
         test.curve, test.format, encoded_str);
     EXPECT_TRUE(status_or_ec_point.ok());
@@ -130,11 +134,11 @@ TEST(SubtleUtilBoringSSLTest, testEcPointDecode) {
         test.curve, test.format, encoded_str);
     EXPECT_FALSE(status_or_ec_point.ok());
     EXPECT_LE(0, status_or_ec_point.status().error_message().find(
-        "point should start with"));
+                     "point should start with"));
   }
 }
 
-TEST(SubtleUtilBoringSSLTest, testBn2strAndStr2bn) {
+TEST(SubtleUtilBoringSSLTest, Bn2strAndStr2bn) {
   int len = 8;
   std::string bn_str[6] = {"0000000000000000", "0000000000000001",
                       "1000000000000000", "ffffffffffffffff",
@@ -149,7 +153,7 @@ TEST(SubtleUtilBoringSSLTest, testBn2strAndStr2bn) {
   }
 }
 
-TEST(SubtleUtilBoringSSLTest, testValidateSignatureHash) {
+TEST(SubtleUtilBoringSSLTest, ValidateSignatureHash) {
   EXPECT_TRUE(
       SubtleUtilBoringSSL::ValidateSignatureHash(HashType::SHA256).ok());
   EXPECT_TRUE(
@@ -172,17 +176,17 @@ static std::string GetError() {
 }
 
 // Test with test vectors from Wycheproof project.
-bool WycheproofTest(const rapidjson::Value &root) {
+bool WycheproofTest(const rapidjson::Value& root) {
   int errors = 0;
   for (const rapidjson::Value& test_group : root["testGroups"].GetArray()) {
     std::string curve_str = test_group["curve"].GetString();
     // Tink only supports secp256r1, secp384r1 or secp521r1.
-    if (!(curve_str == "secp256r1" || curve_str == "secp384r1"
-          || curve_str == "secp521r1")) {
+    if (!(curve_str == "secp256r1" || curve_str == "secp384r1" ||
+          curve_str == "secp521r1")) {
       continue;
     }
-    EllipticCurveType curve = WycheproofUtil::GetEllipticCurveType(
-        test_group["curve"]);
+    EllipticCurveType curve =
+        WycheproofUtil::GetEllipticCurveType(test_group["curve"]);
     for (const rapidjson::Value& test : test_group["tests"].GetArray()) {
       std::string id = absl::StrCat(test["tcId"].GetInt());
       std::string comment = test["comment"].GetString();
@@ -222,8 +226,8 @@ bool WycheproofTest(const rapidjson::Value &root) {
         continue;
       }
       pub_bytes = pub_bytes.substr(pub_bytes.size() - point_size, point_size);
-      auto status_or_ec_point = SubtleUtilBoringSSL
-          ::EcPointDecode(curve, format, pub_bytes);
+      auto status_or_ec_point =
+          SubtleUtilBoringSSL ::EcPointDecode(curve, format, pub_bytes);
       if (!status_or_ec_point.ok()) {
         if (result == "valid") {
           ADD_FAILURE() << "Could not decode public key with tcId:" << id
@@ -234,10 +238,10 @@ bool WycheproofTest(const rapidjson::Value &root) {
       }
       bssl::UniquePtr<EC_POINT> pub_key(status_or_ec_point.ValueOrDie());
       bssl::UniquePtr<BIGNUM> priv_key(
-          BN_bin2bn(reinterpret_cast<const unsigned char*>(
-              priv_bytes.data()), priv_bytes.size(), nullptr));
-      auto status_or_shared = SubtleUtilBoringSSL
-          ::ComputeEcdhSharedSecret(curve, priv_key.get(), pub_key.get());
+          BN_bin2bn(reinterpret_cast<const unsigned char*>(priv_bytes.data()),
+                    priv_bytes.size(), nullptr));
+      auto status_or_shared = SubtleUtilBoringSSL ::ComputeEcdhSharedSecret(
+          curve, priv_key.get(), pub_key.get());
       if (status_or_shared.ok()) {
         std::string shared = status_or_shared.ValueOrDie();
         if (result == "invalid") {
@@ -259,17 +263,16 @@ bool WycheproofTest(const rapidjson::Value &root) {
   return errors == 0;
 }
 
-
-
-TEST(SubtleUtilBoringSSLTest, testComputeEcdhSharedSecretWithWycheproofTest) {
-  ASSERT_TRUE(WycheproofTest(*WycheproofUtil
-                             ::ReadTestVectors("ecdh_test.json")));
-  ASSERT_TRUE(WycheproofTest(*WycheproofUtil
-                             ::ReadTestVectors("ecdh_secp256r1_test.json")));
-  ASSERT_TRUE(WycheproofTest(*WycheproofUtil
-                             ::ReadTestVectors("ecdh_secp384r1_test.json")));
-  ASSERT_TRUE(WycheproofTest(*WycheproofUtil
-                             ::ReadTestVectors("ecdh_secp521r1_test.json")));
+TEST(SubtleUtilBoringSSLTest, ComputeEcdhSharedSecretWithWycheproofTest) {
+// placeholder_disabled_subtle_test, please ignore
+  ASSERT_TRUE(WycheproofTest(
+      *WycheproofUtil ::ReadTestVectors("ecdh_test.json")));
+  ASSERT_TRUE(WycheproofTest(
+      *WycheproofUtil ::ReadTestVectors("ecdh_secp256r1_test.json")));
+  ASSERT_TRUE(WycheproofTest(
+      *WycheproofUtil ::ReadTestVectors("ecdh_secp384r1_test.json")));
+  ASSERT_TRUE(WycheproofTest(
+      *WycheproofUtil ::ReadTestVectors("ecdh_secp521r1_test.json")));
 }
 
 TEST(CreatesNewRsaKeyPairTest, BasicSanityChecks) {
@@ -373,7 +376,7 @@ TEST(CreatesNewRsaKeyPairTest, GeneratesDifferentKeysEveryTime) {
 
   // Iterate through a two-element sliding windows, comparing two consecutive
   // elements in the list.
-  for (int i = 0; i < generated_keys.size() - 1; ++i) {
+  for (std::size_t i = 0; i + 1 < generated_keys.size(); ++i) {
     const auto& left = generated_keys[i];
     const auto& right = generated_keys[i + 1];
 
@@ -391,12 +394,116 @@ TEST(CreatesNewRsaKeyPairTest, GeneratesDifferentKeysEveryTime) {
   }
 }
 
+TEST(CreatesNewEd25519KeyPairTest, BoringSSLPrivateKeySuffix) {
+  // Generate a new key pair.
+  uint8_t out_public_key[ED25519_PUBLIC_KEY_LEN];
+  uint8_t out_private_key[ED25519_PRIVATE_KEY_LEN];
+
+  ED25519_keypair(out_public_key, out_private_key);
+  std::string pk = std::string(reinterpret_cast<const char*>(out_public_key),
+                     ED25519_PUBLIC_KEY_LEN);
+  std::string sk = std::string(reinterpret_cast<const char*>(out_private_key),
+                     ED25519_PRIVATE_KEY_LEN);
+  ASSERT_EQ(pk.length(), 32);
+  ASSERT_EQ(sk.length(), 64);
+  // BoringSSL's ED25519_keypair returns a private key with the last 32-bytes
+  // equal to the public key. If this changes you must update
+  // SubtleUtilBoringSSL::GetNewEd25519Key().
+  ASSERT_EQ(sk.substr(32, std::string::npos), pk);
+}
+
+TEST(CreatesNewEd25519KeyPairTest, KeyIsWellFormed) {
+  auto keypair = SubtleUtilBoringSSL::GetNewEd25519Key();
+  ASSERT_EQ(keypair->public_key.length(), 32);
+  ASSERT_EQ(keypair->private_key.length(), 32);
+  ASSERT_TRUE(keypair->public_key != keypair->private_key);
+}
+
+TEST(CreatesNewEd25519KeyPairTest, GeneratesDifferentKeysEveryTime) {
+  auto keypair1 = SubtleUtilBoringSSL::GetNewEd25519Key();
+  auto keypair2 = SubtleUtilBoringSSL::GetNewEd25519Key();
+  ASSERT_NE(keypair1->public_key, keypair2->public_key);
+  ASSERT_NE(keypair1->private_key, keypair2->private_key);
+  ASSERT_NE(keypair1->public_key, keypair1->private_key);
+}
+
+TEST(SubtleUtilBoringSSLTest, ValidateRsaModulusSize) {
+  SubtleUtilBoringSSL::RsaPublicKey public_key;
+  SubtleUtilBoringSSL::RsaPrivateKey private_key;
+  bssl::UniquePtr<BIGNUM> e(BN_new());
+  BN_set_word(e.get(), RSA_F4);
+  ASSERT_THAT(SubtleUtilBoringSSL::GetNewRsaKeyPair(2048, e.get(), &private_key,
+                                                    &public_key),
+              IsOk());
+  auto n_2048 =
+      std::move(SubtleUtilBoringSSL::str2bn(private_key.n).ValueOrDie());
+  ASSERT_THAT(
+      SubtleUtilBoringSSL::ValidateRsaModulusSize(BN_num_bits(n_2048.get())),
+      IsOk());
+
+  ASSERT_THAT(SubtleUtilBoringSSL::GetNewRsaKeyPair(1024, e.get(), &private_key,
+                                                    &public_key),
+              IsOk());
+  auto n_1024 =
+      std::move(SubtleUtilBoringSSL::str2bn(private_key.n).ValueOrDie());
+  ASSERT_THAT(
+      SubtleUtilBoringSSL::ValidateRsaModulusSize(BN_num_bits(n_1024.get())),
+      Not(IsOk()));
+}
+
+TEST(ComputeHashTest, AcceptsNullStringView) {
+  auto null_hash =
+      boringssl::ComputeHash(absl::string_view(nullptr, 0), *EVP_sha512());
+  auto empty_hash = boringssl::ComputeHash("", *EVP_sha512());
+  std::string str;
+  auto empty_str_hash = boringssl::ComputeHash(str, *EVP_sha512());
+
+  ASSERT_THAT(null_hash.status(), IsOk());
+  ASSERT_THAT(empty_hash.status(), IsOk());
+  ASSERT_THAT(empty_str_hash.status(), IsOk());
+
+  EXPECT_EQ(null_hash.ValueOrDie(), empty_hash.ValueOrDie());
+  EXPECT_EQ(null_hash.ValueOrDie(), empty_str_hash.ValueOrDie());
+}
+
+using ComputeHashSamplesTest = ::testing::TestWithParam<
+    std::tuple<HashType, absl::string_view, absl::string_view>>;
+
+INSTANTIATE_TEST_SUITE_P(
+    NistSampleCases, ComputeHashSamplesTest,
+    ::testing::Values(
+        std::make_tuple(
+            HashType::SHA256, "af397a8b8dd73ab702ce8e53aa9f",
+            "d189498a3463b18e846b8ab1b41583b0b7efc789dad8a7fb885bbf8fb5b45c5c"),
+        std::make_tuple(
+            HashType::SHA256, "59eb45bbbeb054b0b97334d53580ce03f699",
+            "32c38c54189f2357e96bd77eb00c2b9c341ebebacc2945f97804f59a93238288"),
+        std::make_tuple(
+            HashType::SHA512,
+            "16b17074d3e3d97557f9ed77d920b4b1bff4e845b345a922",
+            "6884134582a760046433abcbd53db8ff1a89995862f305b887020f6da6c7b903a3"
+            "14721e972bf438483f452a8b09596298a576c903c91df4a414c7bd20fd1d07"),
+        std::make_tuple(
+            HashType::SHA512,
+            "7651ab491b8fa86f969d42977d09df5f8bee3e5899180b52c968b0db057a6f02a8"
+            "86ad617a84915a",
+            "f35e50e2e02b8781345f8ceb2198f068ba103476f715cfb487a452882c9f0de0c7"
+            "20b2a088a39d06a8a6b64ce4d6470dfeadc4f65ae06672c057e29f14c4daf9")));
+
+TEST_P(ComputeHashSamplesTest, ComputesHash) {
+  const EVP_MD* hasher =
+      SubtleUtilBoringSSL::EvpHash(std::get<0>(GetParam())).ValueOrDie();
+  std::string data = absl::HexStringToBytes(std::get<1>(GetParam()));
+  std::string expected_hash = absl::HexStringToBytes(std::get<2>(GetParam()));
+
+  auto hash_or = boringssl::ComputeHash(data, *hasher);
+  ASSERT_THAT(hash_or.status(), IsOk());
+  std::string hash(reinterpret_cast<char*>(hash_or.ValueOrDie().data()),
+              hash_or.ValueOrDie().size());
+  EXPECT_THAT(hash, StrEq(expected_hash));
+}
+
 }  // namespace
 }  // namespace subtle
 }  // namespace tink
 }  // namespace crypto
-
-int main(int ac, char* av[]) {
-  testing::InitGoogleTest(&ac, av);
-  return RUN_ALL_TESTS();
-}
