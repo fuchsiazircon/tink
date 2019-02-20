@@ -17,11 +17,11 @@
 #ifndef TINK_PRIMITIVE_SET_H_
 #define TINK_PRIMITIVE_SET_H_
 
-#include <mutex>  // NOLINT(build/c++11)
 #include <unordered_map>
 #include <vector>
 
 #include "absl/memory/memory.h"
+#include "absl/synchronization/mutex.h"
 #include "tink/crypto_format.h"
 #include "tink/util/errors.h"
 #include "tink/util/statusor.h"
@@ -56,10 +56,12 @@ class PrimitiveSet {
   class Entry {
    public:
     Entry(std::unique_ptr<P2> primitive, const std::string& identifier,
-          google::crypto::tink::KeyStatusType status)
+          google::crypto::tink::KeyStatusType status,
+          google::crypto::tink::OutputPrefixType output_prefix_type)
         : primitive_(std::move(primitive)),
           identifier_(identifier),
-          status_(status) {}
+          status_(status),
+          output_prefix_type_(output_prefix_type) {}
 
     P2& get_primitive() const { return *primitive_; }
 
@@ -69,10 +71,16 @@ class PrimitiveSet {
       return status_;
     }
 
+    const google::crypto::tink::OutputPrefixType get_output_prefix_type()
+        const {
+      return output_prefix_type_;
+    }
+
    private:
     std::unique_ptr<P> primitive_;
     std::string identifier_;
     google::crypto::tink::KeyStatusType status_;
+    google::crypto::tink::OutputPrefixType output_prefix_type_;
   };
 
   typedef std::vector<std::unique_ptr<Entry<P>>> Primitives;
@@ -90,17 +98,18 @@ class PrimitiveSet {
                        "The primitive must be non-null.");
     }
     std::string identifier = identifier_result.ValueOrDie();
-    std::lock_guard<std::mutex> lock(primitives_mutex_);
+    absl::MutexLock lock(&primitives_mutex_);
     primitives_[identifier].push_back(
         absl::make_unique<Entry<P>>(std::move(primitive),
-                                    identifier, key.status()));
+                                    identifier, key.status(),
+                                    key.output_prefix_type()));
     return primitives_[identifier].back().get();
   }
 
   // Returns the entries with primitives identifed by 'identifier'.
   crypto::tink::util::StatusOr<const Primitives*> get_primitives(
       const std::string& identifier) {
-    std::lock_guard<std::mutex> lock(primitives_mutex_);
+    absl::MutexLock lock(&primitives_mutex_);
     typename CiphertextPrefixToPrimitivesMap::iterator found =
         primitives_.find(identifier);
     if (found == primitives_.end()) {
@@ -126,8 +135,8 @@ class PrimitiveSet {
   typedef std::unordered_map<std::string, Primitives>
       CiphertextPrefixToPrimitivesMap;
   Entry<P>* primary_;  // the Entry<P> object is owned by primitives_
-  std::mutex primitives_mutex_;
-  CiphertextPrefixToPrimitivesMap primitives_;  // guarded by primitives_mutex_
+  absl::Mutex primitives_mutex_;
+  CiphertextPrefixToPrimitivesMap primitives_ GUARDED_BY(primitives_mutex_);
 };
 
 }  // namespace tink
