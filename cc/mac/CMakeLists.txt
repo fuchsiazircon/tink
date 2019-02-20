@@ -2,27 +2,29 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-# Library: 'tink_mac_mac_set_wrapper'
-add_library(tink_mac_mac_set_wrapper mac_set_wrapper.cc mac_set_wrapper.h)
-tink_export_hdrs(mac_set_wrapper.h)
+# Library: 'tink_mac_mac_wrapper'
+add_library(tink_mac_mac_wrapper mac_wrapper.cc mac_wrapper.h)
+tink_export_hdrs(mac_wrapper.h)
 add_dependencies(
-  tink_mac_mac_set_wrapper
+  tink_mac_mac_wrapper
   tink_crypto_format
   tink_mac
   tink_primitive_set
+  tink_primitive_wrapper
+  tink_subtle_subtle_util_boringssl
   tink_util_status
   tink_util_statusor
-  tink_subtle_subtle_util_boringssl
   tink_proto_tink_lib
 )
 target_link_libraries(
-  tink_mac_mac_set_wrapper
+  tink_mac_mac_wrapper
   tink_crypto_format
   tink_mac
   tink_primitive_set
+  tink_primitive_wrapper
+  tink_subtle_subtle_util_boringssl
   tink_util_status
   tink_util_statusor
-  tink_subtle_subtle_util_boringssl
   tink_proto_tink_lib
 )
 
@@ -42,6 +44,7 @@ target_link_libraries(
   tink_config
   tink_util_status
   tink_proto_config_lib
+  absl::memory
 )
 
 # Library: 'tink_mac_mac_catalogue'
@@ -65,7 +68,7 @@ add_library(tink_mac_mac_factory mac_factory.cc mac_factory.h)
 tink_export_hdrs(mac_factory.h)
 add_dependencies(
   tink_mac_mac_factory
-  tink_mac_mac_set_wrapper
+  tink_mac_mac_wrapper
   tink_key_manager
   tink_keyset_handle
   tink_mac
@@ -76,7 +79,7 @@ add_dependencies(
 )
 target_link_libraries(
   tink_mac_mac_factory
-  tink_mac_mac_set_wrapper
+  tink_mac_mac_wrapper
   tink_key_manager
   tink_keyset_handle
   tink_mac
@@ -84,6 +87,7 @@ target_link_libraries(
   tink_registry
   tink_util_status
   tink_util_statusor
+  absl::base
 )
 
 # Library: 'tink_mac_mac_key_templates'
@@ -108,6 +112,7 @@ tink_export_hdrs(hmac_key_manager.h)
 add_dependencies(
   tink_mac_hmac_key_manager
   tink_key_manager
+  tink_key_manager_base
   tink_mac
   tink_subtle_hmac_boringssl
   tink_subtle_random
@@ -124,6 +129,7 @@ add_dependencies(
 target_link_libraries(
   tink_mac_hmac_key_manager
   tink_key_manager
+  tink_key_manager_base
   tink_mac
   tink_subtle_hmac_boringssl
   tink_subtle_random
@@ -136,163 +142,5 @@ target_link_libraries(
   tink_proto_common_lib
   tink_proto_hmac_lib
   tink_proto_tink_lib
-)
-
-# Test Binary: 'tink_mac_mac_set_wrapper_test'
-add_executable(tink_mac_mac_set_wrapper_test mac_set_wrapper_test.cc)
-add_dependencies(
-  tink_mac_mac_set_wrapper_test
-  tink_mac_mac_set_wrapper
-  tink_mac
-  tink_primitive_set
-  tink_util_status
-  tink_util_test_util
-  tink_proto_tink_lib
-)
-add_dependencies(tink_mac_mac_set_wrapper_test build_external_projects)
-target_link_libraries(
-  tink_mac_mac_set_wrapper_test
-  tink_mac_mac_set_wrapper
-  tink_mac
-  tink_primitive_set
-  tink_util_status
-  tink_util_test_util
-  tink_proto_tink_lib
-  gtest gtest_main
-)
-
-# Test Binary: 'tink_mac_mac_catalogue_test'
-add_executable(tink_mac_mac_catalogue_test mac_catalogue_test.cc)
-add_dependencies(
-  tink_mac_mac_catalogue_test
-  tink_mac_mac_catalogue
-  tink_mac_mac_config
-  tink_catalogue
-  tink_config
-  tink_util_status
-  tink_util_statusor
-)
-add_dependencies(tink_mac_mac_catalogue_test build_external_projects)
-target_link_libraries(
-  tink_mac_mac_catalogue_test
-  tink_mac_mac_catalogue
-  tink_mac_mac_config
-  tink_catalogue
-  tink_config
-  tink_util_status
-  tink_util_statusor
-  gtest gtest_main
-)
-
-# Test Binary: 'tink_mac_mac_config_test'
-add_executable(tink_mac_mac_config_test mac_config_test.cc)
-add_dependencies(
-  tink_mac_mac_config_test
-  tink_mac_mac_config
-  tink_catalogue
-  tink_config
-  tink_mac
-  tink_registry
-  tink_util_status
-)
-add_dependencies(tink_mac_mac_config_test build_external_projects)
-target_link_libraries(
-  tink_mac_mac_config_test
-  tink_mac_mac_config
-  tink_catalogue
-  tink_config
-  tink_mac
-  tink_registry
-  tink_util_status
-  gtest gtest_main
-)
-
-# Test Binary: 'tink_mac_mac_factory_test'
-add_executable(tink_mac_mac_factory_test mac_factory_test.cc)
-add_dependencies(
-  tink_mac_mac_factory_test
-  tink_mac_mac_config
-  tink_mac_mac_factory
-  tink_mac_mac_set_wrapper
-  tink_config
-  tink_crypto_format
-  tink_keyset_handle
-  tink_mac
-  tink_mac_hmac_key_manager
-  tink_util_keyset_util
-  tink_util_status
-  tink_util_test_util
-  tink_proto_common_lib
-  tink_proto_hmac_lib
-  tink_proto_tink_lib
-)
-add_dependencies(tink_mac_mac_factory_test build_external_projects)
-target_link_libraries(
-  tink_mac_mac_factory_test
-  tink_mac_mac_config
-  tink_mac_mac_factory
-  tink_mac_mac_set_wrapper
-  tink_config
-  tink_crypto_format
-  tink_keyset_handle
-  tink_mac
-  tink_mac_hmac_key_manager
-  tink_util_keyset_util
-  tink_util_status
-  tink_util_test_util
-  tink_proto_common_lib
-  tink_proto_hmac_lib
-  tink_proto_tink_lib
-  gtest gtest_main
-)
-
-# Test Binary: 'tink_mac_mac_key_templates_test'
-add_executable(tink_mac_mac_key_templates_test mac_key_templates_test.cc)
-add_dependencies(
-  tink_mac_mac_key_templates_test
-  tink_mac_hmac_key_manager
-  tink_mac_mac_key_templates
-  tink_proto_common_lib
-  tink_proto_hmac_lib
-  tink_proto_tink_lib
-)
-add_dependencies(tink_mac_mac_key_templates_test build_external_projects)
-target_link_libraries(
-  tink_mac_mac_key_templates_test
-  tink_mac_hmac_key_manager
-  tink_mac_mac_key_templates
-  tink_proto_common_lib
-  tink_proto_hmac_lib
-  tink_proto_tink_lib
-  gtest gtest_main
-)
-
-# Test Binary: 'tink_mac_hmac_key_manager_test'
-add_executable(tink_mac_hmac_key_manager_test hmac_key_manager_test.cc)
-add_dependencies(
-  tink_mac_hmac_key_manager_test
-  tink_mac_hmac_key_manager
-  tink_mac
-  tink_util_status
-  tink_util_statusor
-  tink_proto_aes_ctr_lib
-  tink_proto_aes_ctr_hmac_aead_lib
-  tink_proto_common_lib
-  tink_proto_hmac_lib
-  tink_proto_tink_lib
-)
-add_dependencies(tink_mac_hmac_key_manager_test build_external_projects)
-target_link_libraries(
-  tink_mac_hmac_key_manager_test
-  tink_mac_hmac_key_manager
-  tink_mac
-  tink_util_status
-  tink_util_statusor
-  tink_proto_aes_ctr_lib
-  tink_proto_aes_ctr_hmac_aead_lib
-  tink_proto_common_lib
-  tink_proto_hmac_lib
-  tink_proto_tink_lib
-  gtest gtest_main
 )
 

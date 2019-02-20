@@ -312,6 +312,20 @@ class BuildFile:
     self._current_multiline = None
     self._multiline_values = None
 
+  def strip_targets(self, ignore_targets):
+    ignore_targets = set(ignore_targets)
+    self._targets = [t for t in self._targets if t.name() not in ignore_targets]
+
+  def strip_tests(self):
+    self._targets = [t for t in self._targets if not self.is_test(t)]
+
+  def is_test(self, target):
+    if isinstance(target, BazelTest):
+      return True
+    if any(isinstance(x, GtestDep) for x in target.deps()):
+      return True
+    return False
+
   def start_lib(self):
     lib = BazelLibrary(self._module_name, self._current_path)
     self._current_target = lib
@@ -402,6 +416,8 @@ class BuildFile:
         emit("add_subdirectory", "config", file=f)
         emit("add_subdirectory", "subtle", file=f)
         emit("add_subdirectory", "signature", file=f)
+        emit("add_subdirectory", "core", file=f)
+        emit("add_subdirectory", "daead", file=f)
         print(file=f)
 
       for target in self._targets:
@@ -459,6 +475,10 @@ if __name__ == "__main__":
   parser.add_argument('--nogn', action='store_const', const=False, dest='gn',
                       help='disable BUILD.gn output')
   parser.add_argument('-r', '--recursive', action='store_true', dest='recursive')
+  parser.add_argument('-ignore-tests', action='store_true', default=False,
+                      dest='ignore_tests')
+  parser.add_argument('-ignore-targets', action='store', default='',
+                      dest='ignore_targets', help='comma-separated list of targets to ignore')
   args = parser.parse_args()
 
   if not args.directories:
@@ -479,6 +499,12 @@ if __name__ == "__main__":
     build_file = BuildFile(lib_prefix, module_path.lstrip('/'))
     print("Parsing BUILD.bazel for `{}`".format(module_path))
     build_file.read_file(os.path.join(directory, "BUILD.bazel"))
+    if args.ignore_tests:
+      build_file.strip_tests()
+    if args.ignore_targets:
+      ignore_targets = args.ignore_targets.split(',')
+      print('Skipping targets: ' + str(ignore_targets))
+      build_file.strip_targets(ignore_targets)
     if args.gn:
       print("  - Writing BUILD.gn")
       build_file.write_gn(os.path.join(directory, "BUILD.gn"))

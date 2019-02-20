@@ -1,0 +1,315 @@
+#! /usr/bin/env python3
+
+# Copyright 2018 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import os.path
+import sys
+
+class BazelGlobals(object):
+  IGNORABLES = frozenset([
+    'load',
+    'package',
+    'licenses',
+    'exports_files',
+    'select',
+  ])
+
+  def __init__(self, build_graph, dirpath):
+    self._build_graph = build_graph
+    self._dirpath = dirpath
+    self._set_objects = {}
+
+  def __getitem__(self, key):
+    if key in self._set_objects:
+      return self._set_objects[key]
+
+    if key == '__builtins__':
+      raise KeyError(key)
+
+    if key in self.IGNORABLES:
+      return lambda *args, **kwargs: None
+
+    return self._build_graph.GetTargetAdder(self._dirpath, key)
+
+  def __setitem__(self, key, value):
+    self._set_objects[key] = value
+
+  def __contains__(self, key):
+    if key == '__builtins__':
+      raise KeyError(key)
+
+    return True
+
+  def __len__(self):
+    return 1
+
+class BuildGraph(object):
+  def __init__(self, root_path):
+    self._targets = {}
+    if not os.path.isabs(root_path):
+      raise Exception('{} is not an absolute path.'.format(root_path))
+    self._root_path = root_path
+
+  def AddTarget(self, target):
+    self._targets[target.spec()] = target
+
+  def GetTargetAdder(self, absdirpath, target_type):
+    assert(os.path.commonpath([absdirpath, self._root_path]) == self._root_path)
+    dirpath = os.path.relpath(absdirpath, self._root_path)
+    if target_type == 'proto_library':
+      return self.GetProtoLibraryAdder(dirpath)
+    elif target_type == 'cc_library':
+      return self.GetCcLibraryAdder(dirpath)
+    elif target_type == 'cc_proto_library':
+      return self.GetCcProtoLibraryAdder(dirpath)
+    return self.GetUnknownTargetAdder(dirpath, target_type)
+
+  def GetUnknownTargetAdder(self, dirpath, target_type):
+    def Add(*args, **kwargs):
+      if 'name' not in kwargs or args:
+        raise Exception('"{}" is not a target type. Please add to IGNORABLES.'.format(target_type))
+      name = kwargs['name']
+      deps = kwargs.get('deps', [])
+      self.AddTarget(UnknownTarget(dirpath, name, deps, target_type))
+    return Add
+
+  def GetCcProtoLibraryAdder(self, dirpath):
+    def Add(name, deps=None, **kwargs):
+      if not deps:
+        deps = []
+      self.AddTarget(CcProtoLibTarget(dirpath, name, deps))
+    return Add
+
+  def GetProtoLibraryAdder(self, dirpath):
+    def Add(name, srcs, deps=None, **kwargs):
+      if not deps:
+        deps = []
+      self.AddTarget(ProtoLibTarget(dirpath, name, srcs, deps))
+    return Add
+
+  def GetCcLibraryAdder(self, dirpath):
+    def Add(name, srcs=None, hdrs=None, deps=None, **kwargs):
+      if not deps:
+        deps = []
+      if not srcs:
+        srcs = []
+      if not hdrs:
+        hdrs = []
+
+      self.AddTarget(CcLibTarget(dirpath, name, hdrs, srcs, deps))
+    return Add
+
+  def AddToGraph(self, dirpath):
+    filepath = os.path.join(dirpath, 'BUILD.bazel')
+    fp = open(filepath, 'r')
+    content = fp.read()
+    gs = BazelGlobals(self, dirpath)
+    exec(content, {}, gs)
+
+  def GetTarget(self, target_spec):
+    ref = MakeTargetRef(target_spec, '')
+    if not ref.InTree():
+      raise Exception('{} is not in the tree.'.format(target_spec))
+    if target_spec in self._targets:
+      return self._targets[target_spec]
+
+    dirpath, _ = ParseTargetSpec(target_spec)
+    absdirpath = os.path.join(self._root_path, dirpath)
+    self.AddToGraph(absdirpath)
+    if target_spec not in self._targets:
+      print(self._targets.keys())
+      raise Exception('{} could not be found in {}'.format(target_spec, absdirpath))
+    return self._targets[target_spec]
+    
+
+##############################################################
+# The Targets themselves.
+##############################################################
+class Target(object):
+  def __init__(self, dirpath, name, deps):
+    self._name = name
+    self._dirpath = dirpath
+    self._deps = [MakeTargetRef(dep, dirpath) for dep in deps]
+
+  def __repr__(self):
+    return 'Target<{}>'.format(self.spec())
+
+  def spec(self):
+    return '//{}:{}'.format(self._dirpath, self._name)
+
+  def deps(self):
+    return self._deps
+
+  def IsUnknown(self):
+    return False
+
+class UnknownTarget(Target):
+  def __init__(self, dirpath, name, deps, target_type):
+    Target.__init__(self, dirpath, name, deps)
+    self._target_type = target_type
+
+  def __repr__(self):
+    return 'UnknownTarget<{}: {}>'.format(self._target_type, self.spec())
+
+  def IsUnknown(self):
+    return True
+
+class LibTarget(Target):
+  def __init__(self, dirpath, name, srcs, deps):
+    Target.__init__(self, dirpath, name, deps)
+    self._srcs = srcs
+
+  def __repr__(self):
+    return 'LibTarget<{}>'.format(self.spec())
+
+class ProtoLibTarget(LibTarget):
+  def __repr__(self):
+    return 'ProtoLibTarget<{}>'.format(self.spec())
+
+class CcProtoLibTarget(Target):
+  def __repr__(self):
+    return 'CcProtoLibTarget<{}>'.format(self.spec())
+
+class CcLibTarget(LibTarget):
+  def __init__(self, dirpath, name, srcs, hdrs, deps):
+    Target.__init__(self, dirpath, name, deps)
+    self._hdrs = hdrs
+
+  def __repr__(self):
+    return 'CcLibTarget<{}>'.format(self.spec())
+
+##############################################################
+# Target references. (Used mostly for dependencies)
+##############################################################
+def ParseTargetSpec(dep):
+  parts = dep.split(':')
+  dirpath = parts[0][2:]
+  if len(parts) == 1:
+    name = os.path.basename(dep)
+  elif len(parts) == 2:
+    name = parts[1]
+  else:
+    raise Exception('I do not know how to deal with this dep: "{}"'.format(dep))
+
+  return dirpath, name
+
+
+def MakeTargetRef(dep, dirpath):
+  if dep[0] == ':':
+    return InTreeTargetRef(dirpath, dep[1:])
+  if dep[:2] == '//':
+    dirpath, name = ParseTargetSpec(dep)
+    return InTreeTargetRef(dirpath, name)
+
+  absl_prefix = "@com_google_absl"
+  if dep.startswith(absl_prefix):
+    dep = dep[len(absl_prefix):]
+    dirpath, name = ParseTargetSpec(dep)
+    return AbslTargetRef(dirpath, name)
+
+  if dep == '@com_google_protobuf//:protobuf_lite':
+    return ProtobufLiteTargetRef()
+
+  if dep == '@rapidjson':
+    return RapidJsonTargetRef()
+
+  googletest_prefix = '@com_google_googletest'
+  if dep.startswith(googletest_prefix):
+    dep = dep[len(googletest_prefix):]
+    dirpath, name = ParseTargetSpec(dep)
+    return GoogleTestTargetRef(dirpath, name)
+
+  boringssl_prefix = '@boringssl'
+  if dep.startswith(boringssl_prefix):
+    dep = dep[len(boringssl_prefix):]
+    dirpath, name = ParseTargetSpec(dep)
+    return BoringSslTargetRef(dirpath, name)
+
+  raise Exception('I do not know how to deal with this dep: "{}"'.format(dep))
+
+class TargetRef(object):
+  def InTree(self):
+    return False
+
+class PathTargetRef(TargetRef):
+  def __init__(self, dirpath, name):
+    self._dirpath = dirpath
+    self._name = name
+
+  def spec(self):
+    return '//{}:{}'.format(self._dirpath, self._name)
+
+  def dirpath(self):
+    return self.dirpath
+
+class InTreeTargetRef(PathTargetRef):
+  def InTree(self):
+    return True
+
+class AbslTargetRef(PathTargetRef): pass
+
+class GoogleTestTargetRef(PathTargetRef): pass
+
+class ProtobufLiteTargetRef(TargetRef): pass
+
+class RapidJsonTargetRef(TargetRef): pass
+
+class BoringSslTargetRef(PathTargetRef): pass
+
+##############################################################
+# TargetFetcher grabs all the targets we need.
+##############################################################
+class TargetFetcher(object):
+  def __init__(self, build_graph, initial_targets, error_on_unknown=False):
+    # _to_fetch is a list of target specs.
+    self._to_fetch = initial_targets
+    self._targets = []
+    self._fetched = set()
+    self._build_graph = build_graph
+    self._error_on_unknown = error_on_unknown
+
+  def FetchAll(self):
+    while self._to_fetch:
+      self.FetchNext()
+    return self._targets
+
+  def FetchNext(self):
+    spec = self._to_fetch.pop(0)
+    if spec in self._fetched:
+      return
+
+    target = self._build_graph.GetTarget(spec)
+    if target.IsUnknown() and self._error_on_unknown:
+      raise Exception('Found unknown target: {}'.format(target))
+    self._targets.append(target)
+    self._fetched.add(target.spec())
+    for dep in target.deps():
+      if not dep.InTree():
+        continue
+      if dep.spec() not in self._fetched:
+        self._to_fetch.append(dep.spec())
+
+
+def main(args):
+  script_path = os.path.abspath(args[0])
+  tools_path = os.path.dirname(script_path)
+  tink_path = os.path.dirname(tools_path)
+  cc_path = os.path.join(tink_path, 'cc')
+
+  graph = BuildGraph(tink_path)
+  targets = [
+      '//cc/hybrid:hybrid_config',
+      '//cc/hybrid:hybrid_encrypt_factory',
+      '//cc/hybrid:hybrid_decrypt_factory',
+      '//cc:hybrid_decrypt',
+      '//cc:hybrid_encrypt',
+      '//cc:keyset_handle',
+  ]
+  fetcher = TargetFetcher(graph, targets, error_on_unknown=True)
+  print(fetcher.FetchAll())
+  print(len(fetcher.FetchAll()))
+
+if __name__ == '__main__':
+  sys.exit(main(sys.argv))
