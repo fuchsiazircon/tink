@@ -11,18 +11,19 @@ copy("tink_aead_copyfiles") {
     "aead_config.h",
     "aead_factory.h",
     "aead_key_templates.h",
-    "aead_set_wrapper.h",
+    "aead_wrapper.h",
     "aes_ctr_hmac_aead_key_manager.h",
     "aes_eax_key_manager.h",
     "aes_gcm_key_manager.h",
+    "xchacha20_poly1305_key_manager.h",
   ]
 }
 
-source_set("aead_set_wrapper") {
+source_set("aead_wrapper") {
   configs -= [
     "//build/config:no_rtti",
   ]
-  output_name = "tink_aead_aead_set_wrapper_unittest"
+  output_name = "tink_aead_aead_wrapper_unittest"
   public_configs = [
     "//third_party/tink/cc:tink_config",
   ]
@@ -30,16 +31,18 @@ source_set("aead_set_wrapper") {
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:crypto_format",
     "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc:primitive_wrapper",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/proto:tink_proto",
     "//third_party/abseil-cpp/absl/strings",
     ":tink_aead_copyfiles",
   ]
   sources = [
-    "aead_set_wrapper.cc",
-    "aead_set_wrapper.h",
+    "aead_wrapper.cc",
+    "aead_wrapper.h",
   ]
   testonly = false
 }
@@ -56,6 +59,7 @@ source_set("aead_catalogue") {
     ":aes_ctr_hmac_aead_key_manager",
     ":aes_eax_key_manager",
     ":aes_gcm_key_manager",
+    ":xchacha20_poly1305_key_manager",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:catalogue",
     "//third_party/tink/cc:key_manager",
@@ -79,10 +83,12 @@ source_set("aead_config") {
   ]
   public_deps = [
     ":aead_catalogue",
+    ":aead_wrapper",
     "//third_party/tink/cc:config",
     "//third_party/tink/cc/mac:mac_config",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/proto:config_proto",
+    "//third_party/abseil-cpp/absl/memory",
     ":tink_aead_copyfiles",
   ]
   sources = [
@@ -101,7 +107,7 @@ source_set("aead_factory") {
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
-    ":aead_set_wrapper",
+    ":aead_wrapper",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:keyset_handle",
@@ -109,6 +115,7 @@ source_set("aead_factory") {
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/base:core_headers",
     ":tink_aead_copyfiles",
   ]
   sources = [
@@ -132,6 +139,7 @@ source_set("aead_key_templates") {
     "//third_party/tink/proto:aes_gcm_proto",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/tink/proto:xchacha20_poly1305_proto",
     ":tink_aead_copyfiles",
   ]
   sources = [
@@ -152,6 +160,7 @@ source_set("aes_eax_key_manager") {
   public_deps = [
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
     "//third_party/tink/cc/subtle:aes_eax_boringssl",
     "//third_party/tink/cc/subtle:random",
     "//third_party/tink/cc/util:errors",
@@ -162,6 +171,7 @@ source_set("aes_eax_key_manager") {
     "//third_party/tink/proto:aes_eax_proto",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/base",
     ":tink_aead_copyfiles",
   ]
   sources = [
@@ -182,6 +192,7 @@ source_set("aes_gcm_key_manager") {
   public_deps = [
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
     "//third_party/tink/cc/subtle:aes_gcm_boringssl",
     "//third_party/tink/cc/subtle:random",
     "//third_party/tink/cc/util:errors",
@@ -192,6 +203,7 @@ source_set("aes_gcm_key_manager") {
     "//third_party/tink/proto:aes_gcm_proto",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/base",
     ":tink_aead_copyfiles",
   ]
   sources = [
@@ -212,6 +224,7 @@ source_set("aes_ctr_hmac_aead_key_manager") {
   public_deps = [
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
     "//third_party/tink/cc:mac",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/subtle:aes_ctr_boringssl",
@@ -227,6 +240,7 @@ source_set("aes_ctr_hmac_aead_key_manager") {
     "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/base",
     ":tink_aead_copyfiles",
   ]
   sources = [
@@ -236,16 +250,48 @@ source_set("aes_ctr_hmac_aead_key_manager") {
   testonly = false
 }
 
-executable("aead_set_wrapper_test") {
+source_set("xchacha20_poly1305_key_manager") {
   configs -= [
     "//build/config:no_rtti",
   ]
-  output_name = "tink_aead_aead_set_wrapper_test_unittest"
+  output_name = "tink_aead_xchacha20_poly1305_key_manager_unittest"
   public_configs = [
     "//third_party/tink/cc:tink_config",
   ]
   public_deps = [
-    ":aead_set_wrapper",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:key_manager_base",
+    "//third_party/tink/cc/subtle:random",
+    "//third_party/tink/cc/subtle:xchacha20_poly1305_boringssl",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:validation",
+    "//third_party/tink/proto:empty_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/tink/proto:xchacha20_poly1305_proto",
+    "//third_party/abseil-cpp/absl/strings",
+    ":tink_aead_copyfiles",
+  ]
+  sources = [
+    "xchacha20_poly1305_key_manager.cc",
+    "xchacha20_poly1305_key_manager.h",
+  ]
+  testonly = false
+}
+
+executable("aead_wrapper_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_aead_wrapper_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":aead_wrapper",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:primitive_set",
     "//third_party/tink/cc/util:status",
@@ -254,7 +300,7 @@ executable("aead_set_wrapper_test") {
     "//third_party/googletest:gtest_main",
   ]
   sources = [
-    "aead_set_wrapper_test.cc",
+    "aead_wrapper_test.cc",
   ]
   testonly = true
 }
@@ -292,11 +338,15 @@ executable("aead_config_test") {
   ]
   public_deps = [
     ":aead_config",
+    ":aead_key_templates",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:catalogue",
     "//third_party/tink/cc:config",
+    "//third_party/tink/cc:keyset_handle",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:test_matchers",
+    "//third_party/tink/cc/util:test_util",
     "//third_party/googletest:gtest_main",
   ]
   sources = [
@@ -346,11 +396,13 @@ executable("aead_key_templates_test") {
     ":aes_ctr_hmac_aead_key_manager",
     ":aes_eax_key_manager",
     ":aes_gcm_key_manager",
+    ":xchacha20_poly1305_key_manager",
     "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
     "//third_party/tink/proto:aes_eax_proto",
     "//third_party/tink/proto:aes_gcm_proto",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/tink/proto:xchacha20_poly1305_proto",
     "//third_party/googletest:gtest_main",
   ]
   sources = [
@@ -431,6 +483,31 @@ executable("aes_ctr_hmac_aead_key_manager_test") {
   ]
   sources = [
     "aes_ctr_hmac_aead_key_manager_test.cc",
+  ]
+  testonly = true
+}
+
+executable("xchacha20_poly1305_key_manager_test") {
+  configs -= [
+    "//build/config:no_rtti",
+  ]
+  output_name = "tink_aead_xchacha20_poly1305_key_manager_test_unittest"
+  public_configs = [
+    "//third_party/tink/cc:tink_config",
+  ]
+  public_deps = [
+    ":xchacha20_poly1305_key_manager",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:aes_eax_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/tink/proto:xchacha20_poly1305_proto",
+    "//third_party/googletest:gtest_main",
+  ]
+  sources = [
+    "xchacha20_poly1305_key_manager_test.cc",
   ]
   testonly = true
 }
