@@ -1,6 +1,19 @@
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+################################################################################
+
 #!/bin/bash
 
-ROOT_DIR="$TEST_SRCDIR/__main__"
+ROOT_DIR="$TEST_SRCDIR/tink"
 CC_ENCRYPT_CLI="$ROOT_DIR/tools/testing/cc/hybrid_encrypt_cli_cc"
 CC_DECRYPT_CLI="$ROOT_DIR/tools/testing/cc/hybrid_decrypt_cli_cc"
 JAVA_ENCRYPT_CLI="$ROOT_DIR/tools/testing/hybrid_encrypt_cli_java"
@@ -27,16 +40,17 @@ hybrid_basic_test() {
   for key_template in ${key_templates[*]}
   do
     local test_instance="${test_name}_${key_template}"
-    generate_asymmetric_keys "hybrid" $test_instance $key_template
+    generate_asymmetric_keys $test_instance $key_template
     generate_plaintext $test_instance
 
     local encrypted_file="$TEST_TMPDIR/${test_instance}_encrypted.bin"
     local decrypted_file="$TEST_TMPDIR/${test_instance}_decrypted.bin"
-    local context_info="some context info for $test_instance"
-    $encrypt_cli $pub_key_file $plaintext_file "$context_info" \
+    local context_info_file="$TEST_TMPDIR/${test_instance}_context_info.bin"
+    echo "some context info for $test_instance" > $context_info_file
+    $encrypt_cli $pub_key_file $plaintext_file $context_info_file \
         $encrypted_file || exit 1
     assert_files_different $plaintext_file $encrypted_file
-    $decrypt_cli $priv_key_file $encrypted_file "$context_info" \
+    $decrypt_cli $priv_key_file $encrypted_file $context_info_file \
         $decrypted_file || exit 1
     assert_files_equal $plaintext_file $decrypted_file
   done
