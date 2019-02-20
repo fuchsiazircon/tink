@@ -21,6 +21,7 @@
 #include "proto/aes_gcm.pb.h"
 #include "proto/common.pb.h"
 #include "proto/tink.pb.h"
+#include "proto/xchacha20_poly1305.pb.h"
 
 using google::crypto::tink::AesCtrHmacAeadKeyFormat;
 using google::crypto::tink::AesEaxKeyFormat;
@@ -77,6 +78,13 @@ KeyTemplate* NewAesCtrHmacAeadKeyTemplate(
   return key_template;
 }
 
+KeyTemplate* NewXChaCha20Poly1305KeyTemplate() {
+  KeyTemplate* key_template = new KeyTemplate;
+  key_template->set_type_url(
+      "type.googleapis.com/google.crypto.tink.XChaCha20Poly1305Key");
+  key_template->set_output_prefix_type(OutputPrefixType::TINK);
+  return key_template;
+}
 
 }  // anonymous namespace
 
@@ -132,6 +140,11 @@ const KeyTemplate& AeadKeyTemplates::Aes256CtrHmacSha256() {
   return *key_template;
 }
 
+// static
+const KeyTemplate& AeadKeyTemplates::XChaCha20Poly1305() {
+  static const KeyTemplate* key_template = NewXChaCha20Poly1305KeyTemplate();
+  return *key_template;
+}
 
 }  // namespace tink
 }  // namespace crypto
