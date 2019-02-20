@@ -9,6 +9,7 @@ add_dependencies(
   tink_config_tink_config
   tink_config
   tink_key_manager
+  tink_daead_deterministic_aead_config
   tink_hybrid_hybrid_config
   tink_signature_signature_config
   tink_util_status
@@ -18,6 +19,7 @@ target_link_libraries(
   tink_config_tink_config
   tink_config
   tink_key_manager
+  tink_daead_deterministic_aead_config
   tink_hybrid_hybrid_config
   tink_signature_signature_config
   tink_util_status
@@ -32,6 +34,7 @@ add_dependencies(
   tink_aead
   tink_catalogue
   tink_config
+  tink_deterministic_aead
   tink_hybrid_decrypt
   tink_hybrid_encrypt
   tink_mac
@@ -45,6 +48,7 @@ target_link_libraries(
   tink_aead
   tink_catalogue
   tink_config
+  tink_deterministic_aead
   tink_hybrid_decrypt
   tink_hybrid_encrypt
   tink_mac
