@@ -1,6 +1,19 @@
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+################################################################################
+
 #!/bin/bash
 
-ROOT_DIR="$TEST_SRCDIR/__main__"
+ROOT_DIR="$TEST_SRCDIR/tink"
 CC_KEYSET_RW_CLI="$ROOT_DIR/tools/testing/cc/keyset_reader_writer_cli"
 JAVA_KEYSET_RW_CLI="$ROOT_DIR/tools/tinkey/tinkey"
 TEST_UTIL="$ROOT_DIR/tools/testing/cross_language/test_util.sh"
@@ -47,17 +60,17 @@ keyset_reader_writer_basic_test() {
 ##### Run the actual tests.
 
 ### Java BINARY, C++ BINARY
-generate_symmetric_key "aead" "AEAD-test-1" "AES128_CTR_HMAC_SHA256" "BINARY"
+generate_symmetric_key "AEAD-test-1" "AES128_CTR_HMAC_SHA256" "BINARY"
 keyset_reader_writer_basic_test "BINARY" $symmetric_key_file "BINARY"
 
 ### Java BINARY, C++ JSON
-generate_symmetric_key "aead" "AEAD-test-2" "AES128_CTR_HMAC_SHA256" "BINARY"
+generate_symmetric_key "AEAD-test-2" "AES128_CTR_HMAC_SHA256" "BINARY"
 keyset_reader_writer_basic_test "BINARY" $symmetric_key_file "JSON"
 
 ### Java JSON, C++ BINARY
-generate_symmetric_key "aead" "AEAD-test-3" "AES128_CTR_HMAC_SHA256" "JSON"
+generate_symmetric_key "AEAD-test-3" "AES128_CTR_HMAC_SHA256" "JSON"
 keyset_reader_writer_basic_test "JSON" $symmetric_key_file "BINARY"
 
 ### Java JSON, C++ JSON
-generate_symmetric_key "aead" "AEAD-test-4" "AES256_CTR_HMAC_SHA256" "JSON"
+generate_symmetric_key "AEAD-test-4" "AES256_CTR_HMAC_SHA256" "JSON"
 keyset_reader_writer_basic_test "JSON" $symmetric_key_file "JSON"
