@@ -1,17 +1,24 @@
+package(default_visibility = ["//tools/build_defs:internal_pkg"])  # keep
+
+licenses(["notice"])  # Apache 2.0 # keep
+
 load("@io_bazel_rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "go_default_library",
     srcs = [
         "hmac_key_manager.go",
-        "mac_config.go",
+        "mac.go",
         "mac_factory.go",
         "mac_key_templates.go",
-        "proto_util.go",
     ],
     importpath = "github.com/google/tink/go/mac",
     visibility = ["//visibility:public"],
     deps = [
+        "//go/format:go_default_library",
+        "//go/keyset:go_default_library",
+        "//go/primitiveset:go_default_library",
+        "//go/registry:go_default_library",
         "//go/subtle/mac:go_default_library",
         "//go/subtle/random:go_default_library",
         "//go/tink:go_default_library",
@@ -23,18 +30,21 @@ go_library(
 )
 
 go_test(
-    name = "go_default_xtest",
+    name = "go_default_test",
     srcs = [
         "hmac_key_manager_test.go",
-        "mac_config_test.go",
         "mac_factory_test.go",
         "mac_key_templates_test.go",
+        "mac_test.go",
     ],
+    embed = [":go_default_library"],
     deps = [
-        ":go_default_library",
+        "//go/format:go_default_library",
+        "//go/registry:go_default_library",
         "//go/subtle:go_default_library",
         "//go/subtle/mac:go_default_library",
         "//go/subtle/random:go_default_library",
+        "//go/testkeyset:go_default_library",
         "//go/testutil:go_default_library",
         "//go/tink:go_default_library",
         "//proto:common_go_proto",
