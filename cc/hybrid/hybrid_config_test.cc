@@ -16,16 +16,24 @@
 
 #include "tink/hybrid/hybrid_config.h"
 
+#include "gtest/gtest.h"
+#include "gmock/gmock.h"
 #include "tink/catalogue.h"
 #include "tink/config.h"
+#include "tink/hybrid/hybrid_key_templates.h"
+#include "tink/hybrid_decrypt.h"
+#include "tink/hybrid_encrypt.h"
+#include "tink/keyset_handle.h"
 #include "tink/registry.h"
 #include "tink/util/status.h"
-#include "gtest/gtest.h"
-
+#include "tink/util/test_util.h"
 
 namespace crypto {
 namespace tink {
 namespace {
+
+using ::crypto::tink::test::DummyHybridEncrypt;
+using ::crypto::tink::test::DummyHybridDecrypt;
 
 class DummyHybridDecryptCatalogue : public Catalogue<HybridDecrypt> {
  public:
@@ -58,11 +66,13 @@ TEST_F(HybridConfigTest, testBasic) {
       "type.googleapis.com/google.crypto.tink.AesEaxKey";
   std::string aes_gcm_key_type =
       "type.googleapis.com/google.crypto.tink.AesGcmKey";
+  std::string xchacha20_poly1305_key_type =
+      "type.googleapis.com/google.crypto.tink.XChaCha20Poly1305Key";
   std::string hmac_key_type =
       "type.googleapis.com/google.crypto.tink.HmacKey";
   auto& config = HybridConfig::Latest();
 
-  EXPECT_EQ(6, HybridConfig::Latest().entry_size());
+  EXPECT_EQ(7, HybridConfig::Latest().entry_size());
 
   EXPECT_EQ("TinkMac", config.entry(0).catalogue_name());
   EXPECT_EQ("Mac", config.entry(0).primitive_name());
@@ -88,17 +98,23 @@ TEST_F(HybridConfigTest, testBasic) {
   EXPECT_EQ(true, config.entry(3).new_key_allowed());
   EXPECT_EQ(0, config.entry(3).key_manager_version());
 
-  EXPECT_EQ("TinkHybridDecrypt", config.entry(4).catalogue_name());
-  EXPECT_EQ("HybridDecrypt", config.entry(4).primitive_name());
-  EXPECT_EQ(decrypt_key_type, config.entry(4).type_url());
+  EXPECT_EQ("TinkAead", config.entry(4).catalogue_name());
+  EXPECT_EQ("Aead", config.entry(4).primitive_name());
+  EXPECT_EQ(xchacha20_poly1305_key_type, config.entry(4).type_url());
   EXPECT_EQ(true, config.entry(4).new_key_allowed());
   EXPECT_EQ(0, config.entry(4).key_manager_version());
 
-  EXPECT_EQ("TinkHybridEncrypt", config.entry(5).catalogue_name());
-  EXPECT_EQ("HybridEncrypt", config.entry(5).primitive_name());
-  EXPECT_EQ(encrypt_key_type, config.entry(5).type_url());
+  EXPECT_EQ("TinkHybridDecrypt", config.entry(5).catalogue_name());
+  EXPECT_EQ("HybridDecrypt", config.entry(5).primitive_name());
+  EXPECT_EQ(decrypt_key_type, config.entry(5).type_url());
   EXPECT_EQ(true, config.entry(5).new_key_allowed());
   EXPECT_EQ(0, config.entry(5).key_manager_version());
+
+  EXPECT_EQ("TinkHybridEncrypt", config.entry(6).catalogue_name());
+  EXPECT_EQ("HybridEncrypt", config.entry(6).primitive_name());
+  EXPECT_EQ(encrypt_key_type, config.entry(6).type_url());
+  EXPECT_EQ(true, config.entry(6).new_key_allowed());
+  EXPECT_EQ(0, config.entry(6).key_manager_version());
 
   // No key manager before registration.
   auto decrypt_manager_result =
@@ -159,12 +175,64 @@ TEST_F(HybridConfigTest, testRegister) {
   EXPECT_EQ(util::error::ALREADY_EXISTS, status.error_code());
 }
 
+// Tests that the HybridEncryptWrapper has been properly registered and we
+// can wrap primitives.
+TEST_F(HybridConfigTest, EncryptWrapperRegistered) {
+  ASSERT_TRUE(HybridConfig::Register().ok());
+
+  google::crypto::tink::Keyset::Key key;
+  key.set_status(google::crypto::tink::KeyStatusType::ENABLED);
+  key.set_key_id(1234);
+  key.set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
+  auto primitive_set = absl::make_unique<PrimitiveSet<HybridEncrypt>>();
+  primitive_set->set_primary(
+      primitive_set
+          ->AddPrimitive(absl::make_unique<DummyHybridEncrypt>("dummy"), key)
+          .ValueOrDie());
+
+  auto wrapped = Registry::Wrap(std::move(primitive_set));
+
+  ASSERT_TRUE(wrapped.ok()) << wrapped.status();
+  auto encryption_result = wrapped.ValueOrDie()->Encrypt("secret", "");
+  ASSERT_TRUE(encryption_result.ok());
+
+  std::string prefix = CryptoFormat::get_output_prefix(key).ValueOrDie();
+  EXPECT_EQ(
+      encryption_result.ValueOrDie(),
+      absl::StrCat(
+          prefix,
+          DummyHybridEncrypt("dummy").Encrypt("secret", "").ValueOrDie()));
+}
+
+// Tests that the HybridDecryptWrapper has been properly registered and we
+// can wrap primitives.
+TEST_F(HybridConfigTest, DecryptWrapperRegistered) {
+  ASSERT_TRUE(HybridConfig::Register().ok());
+
+  google::crypto::tink::Keyset::Key key;
+  key.set_status(google::crypto::tink::KeyStatusType::ENABLED);
+  key.set_key_id(1234);
+  key.set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
+  auto primitive_set = absl::make_unique<PrimitiveSet<HybridDecrypt>>();
+  primitive_set->set_primary(
+      primitive_set
+          ->AddPrimitive(absl::make_unique<DummyHybridDecrypt>("dummy"), key)
+          .ValueOrDie());
+
+  auto wrapped = Registry::Wrap(std::move(primitive_set));
+
+  ASSERT_TRUE(wrapped.ok()) << wrapped.status();
+
+  std::string prefix = CryptoFormat::get_output_prefix(key).ValueOrDie();
+  std::string encryption =
+      DummyHybridEncrypt("dummy").Encrypt("secret", "").ValueOrDie();
+
+  ASSERT_EQ(wrapped.ValueOrDie()
+                ->Decrypt(absl::StrCat(prefix, encryption), "")
+                .ValueOrDie(),
+            "secret");
+}
+
 }  // namespace
 }  // namespace tink
 }  // namespace crypto
-
-
-int main(int ac, char* av[]) {
-  testing::InitGoogleTest(&ac, av);
-  return RUN_ALL_TESTS();
-}
