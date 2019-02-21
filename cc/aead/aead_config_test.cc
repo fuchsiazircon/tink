@@ -16,17 +16,24 @@
 
 #include "tink/aead/aead_config.h"
 
+#include "gmock/gmock.h"
 #include "tink/aead.h"
+#include "tink/aead/aead_key_templates.h"
 #include "tink/catalogue.h"
 #include "tink/config.h"
+#include "tink/keyset_handle.h"
 #include "tink/registry.h"
 #include "tink/util/status.h"
 #include "gtest/gtest.h"
+#include "tink/util/test_util.h"
 
 
 namespace crypto {
 namespace tink {
 namespace {
+
+using ::crypto::tink::test::DummyAead;
+using ::testing::Eq;
 
 class DummyAeadCatalogue : public Catalogue<Aead> {
  public:
@@ -50,12 +57,13 @@ TEST_F(AeadConfigTest, testBasic) {
       "type.googleapis.com/google.crypto.tink.AesCtrHmacAeadKey";
   std::string aes_eax_key_type =
       "type.googleapis.com/google.crypto.tink.AesEaxKey";
-  std::string aes_gcm_key_type =
-      "type.googleapis.com/google.crypto.tink.AesGcmKey";
+  std::string aes_gcm_key_type = "type.googleapis.com/google.crypto.tink.AesGcmKey";
+  std::string xchacha20_poly1305_key_type =
+      "type.googleapis.com/google.crypto.tink.XChaCha20Poly1305Key";
   std::string hmac_key_type = "type.googleapis.com/google.crypto.tink.HmacKey";
   auto& config = AeadConfig::Latest();
 
-  EXPECT_EQ(4, AeadConfig::Latest().entry_size());
+  EXPECT_EQ(5, AeadConfig::Latest().entry_size());
 
   EXPECT_EQ("TinkMac", config.entry(0).catalogue_name());
   EXPECT_EQ("Mac", config.entry(0).primitive_name());
@@ -80,6 +88,12 @@ TEST_F(AeadConfigTest, testBasic) {
   EXPECT_EQ(aes_eax_key_type, config.entry(3).type_url());
   EXPECT_EQ(true, config.entry(3).new_key_allowed());
   EXPECT_EQ(0, config.entry(3).key_manager_version());
+
+  EXPECT_EQ("TinkAead", config.entry(4).catalogue_name());
+  EXPECT_EQ("Aead", config.entry(4).primitive_name());
+  EXPECT_EQ(xchacha20_poly1305_key_type, config.entry(4).type_url());
+  EXPECT_EQ(true, config.entry(4).new_key_allowed());
+  EXPECT_EQ(0, config.entry(4).key_manager_version());
 
   // No key manager before registration.
   auto manager_result = Registry::get_key_manager<Aead>(aes_gcm_key_type);
@@ -123,11 +137,36 @@ TEST_F(AeadConfigTest, testRegister) {
   EXPECT_EQ(util::error::ALREADY_EXISTS, status.error_code());
 }
 
+// Tests that the AeadWrapper has been properly registered and we can wrap
+// primitives.
+TEST_F(AeadConfigTest, WrappersRegistered) {
+  ASSERT_TRUE(AeadConfig::Register().ok());
+
+  google::crypto::tink::Keyset::Key key;
+  key.set_status(google::crypto::tink::KeyStatusType::ENABLED);
+  key.set_key_id(1234);
+  key.set_output_prefix_type(google::crypto::tink::OutputPrefixType::RAW);
+  auto primitive_set = absl::make_unique<PrimitiveSet<Aead>>();
+  primitive_set->set_primary(
+      primitive_set->AddPrimitive(absl::make_unique<DummyAead>("dummy"), key)
+          .ValueOrDie());
+
+  auto primitive_result = Registry::Wrap(std::move(primitive_set));
+
+  ASSERT_TRUE(primitive_result.ok()) << primitive_result.status();
+  auto encryption_result = primitive_result.ValueOrDie()->Encrypt("secret", "");
+  ASSERT_TRUE(encryption_result.ok());
+
+  auto decryption_result =
+      DummyAead("dummy").Decrypt(encryption_result.ValueOrDie(), "");
+  ASSERT_TRUE(decryption_result.status().ok());
+  EXPECT_THAT(decryption_result.ValueOrDie(), Eq("secret"));
+
+  decryption_result =
+      DummyAead("dummy").Decrypt(encryption_result.ValueOrDie(), "wrog");
+  EXPECT_FALSE(decryption_result.status().ok());
+}
+
 }  // namespace
 }  // namespace tink
 }  // namespace crypto
-
-int main(int ac, char* av[]) {
-  testing::InitGoogleTest(&ac, av);
-  return RUN_ALL_TESTS();
-}
