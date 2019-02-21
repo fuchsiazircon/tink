@@ -20,6 +20,7 @@
 #include "tink/aead/aes_ctr_hmac_aead_key_manager.h"
 #include "tink/aead/aes_eax_key_manager.h"
 #include "tink/aead/aes_gcm_key_manager.h"
+#include "tink/aead/xchacha20_poly1305_key_manager.h"
 #include "tink/catalogue.h"
 #include "tink/key_manager.h"
 #include "tink/util/status.h"
@@ -32,14 +33,18 @@ namespace {
 
 crypto::tink::util::StatusOr<std::unique_ptr<KeyManager<Aead>>>
 CreateKeyManager(const std::string& type_url) {
-  if (type_url == AesGcmKeyManager::kKeyType) {
+  if (type_url == AesGcmKeyManager::static_key_type()) {
     std::unique_ptr<KeyManager<Aead>> manager(new AesGcmKeyManager());
     return std::move(manager);
-  } else if (type_url == AesEaxKeyManager::kKeyType) {
+  } else if (type_url == AesEaxKeyManager::static_key_type()) {
     std::unique_ptr<KeyManager<Aead>> manager(new AesEaxKeyManager());
     return std::move(manager);
-  } else if (type_url == AesCtrHmacAeadKeyManager::kKeyType) {
+  } else if (type_url == AesCtrHmacAeadKeyManager::static_key_type()) {
     std::unique_ptr<KeyManager<Aead>> manager(new AesCtrHmacAeadKeyManager());
+    return std::move(manager);
+  } else if (type_url == XChaCha20Poly1305KeyManager::static_key_type()) {
+    std::unique_ptr<KeyManager<Aead>> manager(
+        new XChaCha20Poly1305KeyManager());
     return std::move(manager);
   }
   return ToStatusF(crypto::tink::util::error::NOT_FOUND,
