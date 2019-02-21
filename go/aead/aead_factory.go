@@ -17,53 +17,53 @@ package aead
 import (
 	"fmt"
 
+	"github.com/google/tink/go/format"
+	"github.com/google/tink/go/keyset"
+	"github.com/google/tink/go/primitiveset"
+	"github.com/google/tink/go/registry"
 	"github.com/google/tink/go/tink"
 )
 
-// GetPrimitive returns a Aead primitive from the given keyset handle.
-func GetPrimitive(handle *tink.KeysetHandle) (tink.Aead, error) {
-	return GetPrimitiveWithCustomerManager(handle, nil /*keyManager*/)
+// New returns an AEAD primitive from the given keyset handle.
+func New(h *keyset.Handle) (tink.AEAD, error) {
+	return NewWithKeyManager(h, nil /*keyManager*/)
 }
 
-// GetPrimitiveWithCustomerManager returns a Aead primitive from the given
-// keyset handle and custom key manager.
-func GetPrimitiveWithCustomerManager(
-	handle *tink.KeysetHandle, manager tink.KeyManager) (tink.Aead, error) {
-	ps, err := tink.GetPrimitivesWithCustomManager(handle, manager)
+// NewWithKeyManager returns an AEAD primitive from the given keyset handle and custom key manager.
+func NewWithKeyManager(h *keyset.Handle, km registry.KeyManager) (tink.AEAD, error) {
+	ps, err := h.PrimitivesWithKeyManager(km)
 	if err != nil {
 		return nil, fmt.Errorf("aead_factory: cannot obtain primitive set: %s", err)
 	}
-	var ret tink.Aead = newPrimitiveSetAead(ps)
-	return ret, nil
+	return newPrimitiveSet(ps), nil
 }
 
-// primitiveSetAead is an Aead implementation that uses the underlying primitive
-// set for encryption and decryption.
-type primitiveSetAead struct {
-	ps *tink.PrimitiveSet
+// primitiveSet is an AEAD implementation that uses the underlying primitive set for encryption
+// and decryption.
+type primitiveSet struct {
+	ps *primitiveset.PrimitiveSet
 }
 
-// Asserts that primitiveSetAead implements the Aead interface.
-var _ tink.Aead = (*primitiveSetAead)(nil)
+// Asserts that primitiveSet implements the AEAD interface.
+var _ tink.AEAD = (*primitiveSet)(nil)
 
-// newPrimitiveSetAead creates a new instance of primitiveSetAead
-func newPrimitiveSetAead(ps *tink.PrimitiveSet) *primitiveSetAead {
-	ret := new(primitiveSetAead)
+func newPrimitiveSet(ps *primitiveset.PrimitiveSet) *primitiveSet {
+	ret := new(primitiveSet)
 	ret.ps = ps
 	return ret
 }
 
 // Encrypt encrypts the given plaintext with the given additional authenticated data.
 // It returns the concatenation of the primary's identifier and the ciphertext.
-func (a *primitiveSetAead) Encrypt(pt []byte, ad []byte) ([]byte, error) {
-	primary := a.ps.Primary()
-	var p tink.Aead = (primary.Primitive()).(tink.Aead)
+func (a *primitiveSet) Encrypt(pt, ad []byte) ([]byte, error) {
+	primary := a.ps.Primary
+	var p = (primary.Primitive).(tink.AEAD)
 	ct, err := p.Encrypt(pt, ad)
 	if err != nil {
 		return nil, err
 	}
 	var ret []byte
-	ret = append(ret, primary.Identifier()...)
+	ret = append(ret, primary.Prefix...)
 	ret = append(ret, ct...)
 	return ret, nil
 }
@@ -71,16 +71,16 @@ func (a *primitiveSetAead) Encrypt(pt []byte, ad []byte) ([]byte, error) {
 // Decrypt decrypts the given ciphertext and authenticates it with the given
 // additional authenticated data. It returns the corresponding plaintext if the
 // ciphertext is authenticated.
-func (a *primitiveSetAead) Decrypt(ct []byte, ad []byte) ([]byte, error) {
+func (a *primitiveSet) Decrypt(ct, ad []byte) ([]byte, error) {
 	// try non-raw keys
-	prefixSize := tink.NonRawPrefixSize
+	prefixSize := format.NonRawPrefixSize
 	if len(ct) > prefixSize {
 		prefix := ct[:prefixSize]
 		ctNoPrefix := ct[prefixSize:]
-		entries, err := a.ps.GetPrimitivesWithByteIdentifier(prefix)
+		entries, err := a.ps.EntriesForPrefix(string(prefix))
 		if err == nil {
 			for i := 0; i < len(entries); i++ {
-				var p = (entries[i].Primitive()).(tink.Aead)
+				var p = (entries[i].Primitive).(tink.AEAD)
 				pt, err := p.Decrypt(ctNoPrefix, ad)
 				if err == nil {
 					return pt, nil
@@ -89,10 +89,10 @@ func (a *primitiveSetAead) Decrypt(ct []byte, ad []byte) ([]byte, error) {
 		}
 	}
 	// try raw keys
-	entries, err := a.ps.GetRawPrimitives()
+	entries, err := a.ps.RawEntries()
 	if err == nil {
 		for i := 0; i < len(entries); i++ {
-			var p = (entries[i].Primitive()).(tink.Aead)
+			var p = (entries[i].Primitive).(tink.AEAD)
 			pt, err := p.Decrypt(ct, ad)
 			if err == nil {
 				return pt, nil
