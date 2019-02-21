@@ -3,6 +3,8 @@ licenses(["notice"])  # Apache 2.0
 package(default_visibility = ["//tools/build_defs:internal_pkg"])
 
 load("@build_bazel_rules_apple//apple:ios.bzl", "ios_static_framework", "ios_unit_test")
+load("//:tink_version.bzl", "TINK_VERSION_LABEL")
+load("//tools:common.bzl", "template_rule")
 
 # public libraries
 
@@ -14,6 +16,10 @@ PUBLIC_APIS = [
     "TINKAllConfig.h",
     "TINKBinaryKeysetReader.h",
     "TINKConfig.h",
+    "TINKDeterministicAead.h",
+    "TINKDeterministicAeadConfig.h",
+    "TINKDeterministicAeadFactory.h",
+    "TINKDeterministicAeadKeyTemplate.h",
     "TINKHybridConfig.h",
     "TINKHybridDecrypt.h",
     "TINKHybridDecryptFactory.h",
@@ -35,6 +41,7 @@ PUBLIC_APIS = [
     "TINKRegistryConfig.h",
     "TINKSignatureConfig.h",
     "TINKSignatureKeyTemplate.h",
+    "TINKVersion.h",
 ]
 
 PUBLIC_API_DEPS = [
@@ -45,6 +52,10 @@ PUBLIC_API_DEPS = [
     ":all_config",
     ":binary_keyset_reader",
     ":config",
+    ":deterministic_aead",
+    ":deterministic_aead_config",
+    ":deterministic_aead_factory",
+    ":deterministic_aead_key_template",
     ":hybrid_config",
     ":hybrid_decrypt",
     ":hybrid_decrypt_factory",
@@ -66,6 +77,7 @@ PUBLIC_API_DEPS = [
     ":registry_config",
     ":signature_config",
     ":signature_key_template",
+    ":version",
     "//objc/util:errors",
     "//objc/util:strings",
 ]
@@ -243,6 +255,21 @@ objc_library(
     ],
 )
 
+template_rule(
+    name = "version_m",
+    src = "core/TINKVersion.m.templ",
+    out = "core/TINKVersion.m",
+    substitutions = {
+        "TINK_VERSION_LABEL": "%s" % TINK_VERSION_LABEL,
+    },
+)
+
+objc_library(
+    name = "version",
+    srcs = [":version_m"],
+    hdrs = ["TINKVersion.h"],
+)
+
 ############################
 #         Aead             #
 ############################
@@ -301,6 +328,70 @@ objc_library(
         ":key_template",
         ":tink_cc_pb",
         "//cc/aead:aead_key_templates",
+        "//cc/util:status",
+        "//objc/util:errors",
+    ],
+)
+
+############################
+#    Deterministic Aead    #
+############################
+
+objc_library(
+    name = "deterministic_aead",
+    hdrs = ["TINKDeterministicAead.h"],
+)
+
+objc_library(
+    name = "deterministic_aead_internal",
+    srcs = ["daead/TINKDeterministicAeadInternal.mm"],
+    hdrs = ["daead/TINKDeterministicAeadInternal.h"],
+    deps = [
+        ":deterministic_aead",
+        ":keyset_handle",
+        "//cc:deterministic_aead",
+        "//objc/util:errors",
+        "//objc/util:strings",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+objc_library(
+    name = "deterministic_aead_config",
+    srcs = ["daead/TINKDeterministicAeadConfig.mm"],
+    hdrs = ["TINKDeterministicAeadConfig.h"],
+    deps = [
+        ":registry_config",
+        "//cc/daead:deterministic_aead_config",
+        "//cc/util:errors",
+        "//objc/util:errors",
+        "//objc/util:strings",
+    ],
+)
+
+objc_library(
+    name = "deterministic_aead_factory",
+    srcs = ["daead/TINKDeterministicAeadFactory.mm"],
+    hdrs = ["TINKDeterministicAeadFactory.h"],
+    deps = [
+        ":deterministic_aead",
+        ":deterministic_aead_internal",
+        ":keyset_handle",
+        "//cc:keyset_handle",
+        "//cc/daead:deterministic_aead_factory",
+        "//cc/util:status",
+        "//objc/util:errors",
+    ],
+)
+
+objc_library(
+    name = "deterministic_aead_key_template",
+    srcs = ["daead/TINKDeterministicAeadKeyTemplate.mm"],
+    hdrs = ["TINKDeterministicAeadKeyTemplate.h"],
+    deps = [
+        ":key_template",
+        ":tink_cc_pb",
+        "//cc/daead:deterministic_aead_key_templates",
         "//cc/util:status",
         "//objc/util:errors",
     ],
@@ -629,6 +720,7 @@ objc_library(
         "//objc/util:proto_helpers",
         "//objc/util:test_helpers",
         "//proto:all_objc_proto",
+        "@com_google_absl//absl/memory",
         "@com_google_protobuf//:protobuf_lite",
     ],
 )
