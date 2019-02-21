@@ -20,19 +20,20 @@ import (
 
 	"github.com/golang/protobuf/proto"
 	"github.com/google/tink/go/mac"
+	"github.com/google/tink/go/testutil"
 	commonpb "github.com/google/tink/proto/common_go_proto"
 	hmacpb "github.com/google/tink/proto/hmac_go_proto"
 	tinkpb "github.com/google/tink/proto/tink_go_proto"
 )
 
 func TestTemplates(t *testing.T) {
-	template := mac.HmacSha256Tag128KeyTemplate()
+	template := mac.HMACSHA256Tag128KeyTemplate()
 	if err := checkTemplate(template, 32, 16, commonpb.HashType_SHA256); err != nil {
-		t.Errorf("incorrect HmacSha256Tag128KeyTemplate: %s", err)
+		t.Errorf("incorrect HMACSHA256Tag128KeyTemplate: %s", err)
 	}
-	template = mac.HmacSha256Tag256KeyTemplate()
+	template = mac.HMACSHA256Tag256KeyTemplate()
 	if err := checkTemplate(template, 32, 32, commonpb.HashType_SHA256); err != nil {
-		t.Errorf("incorrect HmacSha256Tag256KeyTemplate: %s", err)
+		t.Errorf("incorrect HMACSHA256Tag256KeyTemplate: %s", err)
 	}
 }
 
@@ -40,7 +41,7 @@ func checkTemplate(template *tinkpb.KeyTemplate,
 	keySize uint32,
 	tagSize uint32,
 	hashType commonpb.HashType) error {
-	if template.TypeUrl != mac.HmacTypeURL {
+	if template.TypeUrl != testutil.HMACTypeURL {
 		return fmt.Errorf("TypeUrl is incorrect")
 	}
 	format := new(hmacpb.HmacKeyFormat)
