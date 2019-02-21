@@ -12,7 +12,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-// Package testutil provides test utilities.
+// Package testutil provides common methods needed in test code.
 package testutil
 
 import (
@@ -21,116 +21,151 @@ import (
 	"fmt"
 
 	"github.com/golang/protobuf/proto"
-	"github.com/google/tink/go/aead"
+	"golang.org/x/crypto/ed25519"
+	"github.com/google/tink/go/keyset"
 	"github.com/google/tink/go/mac"
-	"github.com/google/tink/go/signature"
+	"github.com/google/tink/go/registry"
 	"github.com/google/tink/go/subtle/random"
 	"github.com/google/tink/go/subtle"
 	"github.com/google/tink/go/tink"
+
+	subtedaead "github.com/google/tink/go/subtle/daead"
 	gcmpb "github.com/google/tink/proto/aes_gcm_go_proto"
+	aspb "github.com/google/tink/proto/aes_siv_go_proto"
 	commonpb "github.com/google/tink/proto/common_go_proto"
 	ecdsapb "github.com/google/tink/proto/ecdsa_go_proto"
+	ed25519pb "github.com/google/tink/proto/ed25519_go_proto"
 	hmacpb "github.com/google/tink/proto/hmac_go_proto"
 	tinkpb "github.com/google/tink/proto/tink_go_proto"
 )
 
-// DummyAeadKeyManager is a dummy implementation of the KeyManager interface.
-// It returns DummyAead when GetPrimitive() functions are called.
-type DummyAeadKeyManager struct{}
+// DummyAEADKeyManager is a dummy implementation of the KeyManager interface.
+// It returns DummyAEAD when GetPrimitive() functions are called.
+type DummyAEADKeyManager struct{}
 
-var _ tink.KeyManager = (*DummyAeadKeyManager)(nil)
+var _ registry.KeyManager = (*DummyAEADKeyManager)(nil)
 
-// GetPrimitiveFromSerializedKey constructs a primitive instance for the key given in
+// Primitive constructs a primitive instance for the key given in
 // serializedKey, which must be a serialized key protocol buffer handled by this manager.
-func (km *DummyAeadKeyManager) GetPrimitiveFromSerializedKey(serializedKey []byte) (interface{}, error) {
-	return new(DummyAead), nil
+func (km *DummyAEADKeyManager) Primitive(serializedKey []byte) (interface{}, error) {
+	return new(DummyAEAD), nil
 }
 
-// GetPrimitiveFromKey constructs a primitive instance for the key given in {@code key}.
-func (km *DummyAeadKeyManager) GetPrimitiveFromKey(m proto.Message) (interface{}, error) {
-	return new(DummyAead), nil
-}
-
-// NewKeyFromSerializedKeyFormat Generates a new key according to specification in {@code serializedKeyFormat},
-// which must be a serialized key format protocol buffer handled by this manager.
-func (km *DummyAeadKeyManager) NewKeyFromSerializedKeyFormat(serializedKeyFormat []byte) (proto.Message, error) {
+// NewKey generates a new key according to specification in serializedKeyFormat.
+func (km *DummyAEADKeyManager) NewKey(serializedKeyFormat []byte) (proto.Message, error) {
 	return nil, fmt.Errorf("not implemented")
 }
 
-// NewKeyFromKeyFormat generates a new key according to specification in {@code keyFormat}.
-func (km *DummyAeadKeyManager) NewKeyFromKeyFormat(m proto.Message) (proto.Message, error) {
+// NewKeyData generates a new KeyData according to specification in serializedkeyFormat.
+func (km *DummyAEADKeyManager) NewKeyData(serializedKeyFormat []byte) (*tinkpb.KeyData, error) {
 	return nil, fmt.Errorf("not implemented")
 }
 
-// NewKeyData generates a new {@code KeyData} according to specification in {@code serializedkeyFormat}.
-func (km *DummyAeadKeyManager) NewKeyData(serializedKeyFormat []byte) (*tinkpb.KeyData, error) {
-	return nil, fmt.Errorf("not implemented")
+// DoesSupport returns true iff this KeyManager supports key type identified by typeURL.
+func (km *DummyAEADKeyManager) DoesSupport(typeURL string) bool {
+	return typeURL == AESGCMTypeURL
 }
 
-// DoesSupport returns true iff this KeyManager supports key type identified by {@code typeURL}.
-func (km *DummyAeadKeyManager) DoesSupport(typeURL string) bool {
-	return typeURL == aead.AesGcmTypeURL
+// TypeURL returns the type URL.
+func (km *DummyAEADKeyManager) TypeURL() string {
+	return AESGCMTypeURL
 }
 
-// GetKeyType returns the type URL.
-func (km *DummyAeadKeyManager) GetKeyType() string {
-	return aead.AesGcmTypeURL
-}
-
-// DummyAead is a dummy implementation of Aead interface.
-type DummyAead struct{}
+// DummyAEAD is a dummy implementation of AEAD interface.
+type DummyAEAD struct{}
 
 // Encrypt encrypts the plaintext.
-func (a *DummyAead) Encrypt(plaintext []byte, additionalData []byte) ([]byte, error) {
+func (a *DummyAEAD) Encrypt(plaintext []byte, additionalData []byte) ([]byte, error) {
 	return nil, fmt.Errorf("dummy aead encrypt")
 }
 
 // Decrypt decrypts the ciphertext.
-func (a *DummyAead) Decrypt(ciphertext []byte, additionalData []byte) ([]byte, error) {
+func (a *DummyAEAD) Decrypt(ciphertext []byte, additionalData []byte) ([]byte, error) {
 	return nil, fmt.Errorf("dummy aead decrypt")
 }
 
-// DummyMac is a dummy implementation of Mac interface.
-type DummyMac struct {
+// DummyMAC is a dummy implementation of Mac interface.
+type DummyMAC struct {
 	Name string
 }
 
-// ComputeMac Computes message authentication code (MAC) for {@code data}.
-func (h *DummyMac) ComputeMac(data []byte) ([]byte, error) {
+// ComputeMAC computes message authentication code (MAC) for {@code data}.
+func (h *DummyMAC) ComputeMAC(data []byte) ([]byte, error) {
 	var m []byte
 	m = append(m, data...)
 	m = append(m, h.Name...)
 	return m, nil
 }
 
-// VerifyMac verifies whether {@code mac} is a correct authentication code (MAC) for {@code data}.
-func (h *DummyMac) VerifyMac(mac []byte, data []byte) (bool, error) {
-	return true, nil
+// VerifyMAC verifies whether {@code mac} is a correct authentication code (MAC) for {@code data}.
+func (h *DummyMAC) VerifyMAC(mac []byte, data []byte) error {
+	return nil
 }
 
-// NewTestAesGcmKeyset creates a new Keyset containing an AesGcmKey.
-func NewTestAesGcmKeyset(primaryOutputPrefixType tinkpb.OutputPrefixType) *tinkpb.Keyset {
-	keyData := NewAesGcmKeyData(16)
+// DummyKMSClient is a dummy implementation of a KMS Client.
+type DummyKMSClient struct{}
+
+var _ registry.KMSClient = (*DummyKMSClient)(nil)
+
+// Supported true if this client does support keyURI
+func (d *DummyKMSClient) Supported(keyURI string) bool {
+	if keyURI == "dummy" {
+		return true
+	}
+	return false
+}
+
+// LoadCredentials loads the credentials in credentialPath. If credentialPath is null, loads the
+// default credentials.
+func (d *DummyKMSClient) LoadCredentials(credentialPath string) (interface{}, error) {
+	return d, nil
+}
+
+// LoadDefaultCredentials loads with the default credentials.
+func (d *DummyKMSClient) LoadDefaultCredentials() (interface{}, error) {
+	return d, nil
+}
+
+// GetAEAD gets an Aead backend by keyURI.
+func (d *DummyKMSClient) GetAEAD(keyURI string) (tink.AEAD, error) {
+	return &DummyAEAD{}, nil
+}
+
+// NewTestAESGCMKeyset creates a new Keyset containing an AESGCMKey.
+func NewTestAESGCMKeyset(primaryOutputPrefixType tinkpb.OutputPrefixType) *tinkpb.Keyset {
+	keyData := NewAESGCMKeyData(16)
 	return NewTestKeyset(keyData, primaryOutputPrefixType)
 }
 
-// NewTestHmacKeyset creates a new Keyset containing a HmacKey.
-func NewTestHmacKeyset(tagSize uint32,
+// NewTestAESSIVKeyset creates a new Keyset containing an AesSivKey.
+func NewTestAESSIVKeyset(primaryOutputPrefixType tinkpb.OutputPrefixType) *tinkpb.Keyset {
+	keyValue := random.GetRandomBytes(subtedaead.AESSIVKeySize)
+	key := &aspb.AesSivKey{
+		Version:  AESSIVKeyVersion,
+		KeyValue: keyValue,
+	}
+	serializedKey, _ := proto.Marshal(key)
+	keyData := NewKeyData(AESSIVTypeURL, serializedKey, tinkpb.KeyData_SYMMETRIC)
+	return NewTestKeyset(keyData, primaryOutputPrefixType)
+}
+
+// NewTestHMACKeyset creates a new Keyset containing a HMACKey.
+func NewTestHMACKeyset(tagSize uint32,
 	primaryOutputPrefixType tinkpb.OutputPrefixType) *tinkpb.Keyset {
-	keyData := NewHmacKeyData(commonpb.HashType_SHA256, tagSize)
+	keyData := NewHMACKeyData(commonpb.HashType_SHA256, tagSize)
 	return NewTestKeyset(keyData, primaryOutputPrefixType)
 }
 
 // NewTestKeyset creates a new test Keyset.
 func NewTestKeyset(keyData *tinkpb.KeyData,
 	primaryOutputPrefixType tinkpb.OutputPrefixType) *tinkpb.Keyset {
-	primaryKey := tink.CreateKey(keyData, tinkpb.KeyStatusType_ENABLED, 42, primaryOutputPrefixType)
-	rawKey := tink.CreateKey(keyData, tinkpb.KeyStatusType_ENABLED, 43, tinkpb.OutputPrefixType_RAW)
-	legacyKey := tink.CreateKey(keyData, tinkpb.KeyStatusType_ENABLED, 44, tinkpb.OutputPrefixType_LEGACY)
-	tinkKey := tink.CreateKey(keyData, tinkpb.KeyStatusType_ENABLED, 45, tinkpb.OutputPrefixType_TINK)
-	crunchyKey := tink.CreateKey(keyData, tinkpb.KeyStatusType_ENABLED, 46, tinkpb.OutputPrefixType_CRUNCHY)
+	primaryKey := NewKey(keyData, tinkpb.KeyStatusType_ENABLED, 42, primaryOutputPrefixType)
+	rawKey := NewKey(keyData, tinkpb.KeyStatusType_ENABLED, 43, tinkpb.OutputPrefixType_RAW)
+	legacyKey := NewKey(keyData, tinkpb.KeyStatusType_ENABLED, 44, tinkpb.OutputPrefixType_LEGACY)
+	tinkKey := NewKey(keyData, tinkpb.KeyStatusType_ENABLED, 45, tinkpb.OutputPrefixType_TINK)
+	crunchyKey := NewKey(keyData, tinkpb.KeyStatusType_ENABLED, 46, tinkpb.OutputPrefixType_CRUNCHY)
 	keys := []*tinkpb.Keyset_Key{primaryKey, rawKey, legacyKey, tinkKey, crunchyKey}
-	return tink.CreateKeyset(primaryKey.KeyId, keys)
+	return NewKeyset(primaryKey.KeyId, keys)
 }
 
 // NewDummyKey returns a dummy key that doesn't contain actual key material.
@@ -143,91 +178,230 @@ func NewDummyKey(keyID int, status tinkpb.KeyStatusType, outputPrefixType tinkpb
 	}
 }
 
-// NewEcdsaPrivateKey creates an EcdsaPrivateKey with a randomly generated key material.
-func NewEcdsaPrivateKey(hashType commonpb.HashType, curve commonpb.EllipticCurveType) *ecdsapb.EcdsaPrivateKey {
-	curveName := commonpb.EllipticCurveType_name[int32(curve)]
-	priv, _ := ecdsa.GenerateKey(subtle.GetCurve(curveName), rand.Reader)
-	params := signature.NewEcdsaParams(hashType,
-		curve,
-		ecdsapb.EcdsaSignatureEncoding_DER)
-	publicKey := signature.NewEcdsaPublicKey(signature.EcdsaVerifyKeyVersion,
-		params, priv.X.Bytes(), priv.Y.Bytes())
-	return signature.NewEcdsaPrivateKey(signature.EcdsaSignKeyVersion,
-		publicKey, priv.D.Bytes())
+// NewECDSAParams creates a ECDSAParams with the specified parameters.
+func NewECDSAParams(hashType commonpb.HashType,
+	curve commonpb.EllipticCurveType,
+	encoding ecdsapb.EcdsaSignatureEncoding) *ecdsapb.EcdsaParams {
+	return &ecdsapb.EcdsaParams{
+		HashType: hashType,
+		Curve:    curve,
+		Encoding: encoding,
+	}
 }
 
-// NewEcdsaPrivateKeyData creates a KeyData containing an EcdsaPrivateKey with a randomly generated key material.
-func NewEcdsaPrivateKeyData(hashType commonpb.HashType, curve commonpb.EllipticCurveType) *tinkpb.KeyData {
-	key := NewEcdsaPrivateKey(hashType, curve)
+// NewECDSAKeyFormat creates a ECDSAKeyFormat with the specified parameters.
+func NewECDSAKeyFormat(params *ecdsapb.EcdsaParams) *ecdsapb.EcdsaKeyFormat {
+	return &ecdsapb.EcdsaKeyFormat{Params: params}
+}
+
+// NewECDSAPrivateKey creates a ECDSAPrivateKey with the specified paramaters.
+func NewECDSAPrivateKey(version uint32,
+	publicKey *ecdsapb.EcdsaPublicKey,
+	keyValue []byte) *ecdsapb.EcdsaPrivateKey {
+	return &ecdsapb.EcdsaPrivateKey{
+		Version:   version,
+		PublicKey: publicKey,
+		KeyValue:  keyValue,
+	}
+}
+
+// NewECDSAPublicKey creates a ECDSAPublicKey with the specified paramaters.
+func NewECDSAPublicKey(version uint32,
+	params *ecdsapb.EcdsaParams,
+	x []byte, y []byte) *ecdsapb.EcdsaPublicKey {
+	return &ecdsapb.EcdsaPublicKey{
+		Version: version,
+		Params:  params,
+		X:       x,
+		Y:       y,
+	}
+}
+
+// NewRandomECDSAPrivateKey creates an ECDSAPrivateKey with a randomly generated key material.
+func NewRandomECDSAPrivateKey(hashType commonpb.HashType, curve commonpb.EllipticCurveType) *ecdsapb.EcdsaPrivateKey {
+	curveName := commonpb.EllipticCurveType_name[int32(curve)]
+	priv, _ := ecdsa.GenerateKey(subtle.GetCurve(curveName), rand.Reader)
+	params := NewECDSAParams(hashType, curve, ecdsapb.EcdsaSignatureEncoding_DER)
+	publicKey := NewECDSAPublicKey(ECDSAVerifierKeyVersion, params, priv.X.Bytes(), priv.Y.Bytes())
+	return NewECDSAPrivateKey(ECDSASignerKeyVersion, publicKey, priv.D.Bytes())
+}
+
+// NewRandomECDSAPrivateKeyData creates a KeyData containing an ECDSAPrivateKey with a randomly generated key material.
+func NewRandomECDSAPrivateKeyData(hashType commonpb.HashType, curve commonpb.EllipticCurveType) *tinkpb.KeyData {
+	key := NewRandomECDSAPrivateKey(hashType, curve)
 	serializedKey, _ := proto.Marshal(key)
 	return &tinkpb.KeyData{
-		TypeUrl:         signature.EcdsaSignTypeURL,
+		TypeUrl:         ECDSASignerTypeURL,
 		Value:           serializedKey,
 		KeyMaterialType: tinkpb.KeyData_ASYMMETRIC_PRIVATE,
 	}
 }
 
-// NewEcdsaPublicKey creates an EcdsaPublicKey with the specified parameters.
-func NewEcdsaPublicKey(hashType commonpb.HashType, curve commonpb.EllipticCurveType) *ecdsapb.EcdsaPublicKey {
-	return NewEcdsaPrivateKey(hashType, curve).PublicKey
+// NewRandomECDSAPublicKey creates an ECDSAPublicKe with a randomly generated key material.
+func NewRandomECDSAPublicKey(hashType commonpb.HashType, curve commonpb.EllipticCurveType) *ecdsapb.EcdsaPublicKey {
+	return NewRandomECDSAPrivateKey(hashType, curve).PublicKey
 }
 
-// NewAesGcmKey creates a randomly generated AesGcmKey.
-func NewAesGcmKey(keySize uint32) *gcmpb.AesGcmKey {
-	keyValue := random.GetRandomBytes(keySize)
-	return aead.NewAesGcmKey(aead.AesGcmKeyVersion, keyValue)
+// GetECDSAParamNames returns the string representations of each parameter in
+// the given ECDSAParams.
+func GetECDSAParamNames(params *ecdsapb.EcdsaParams) (string, string, string) {
+	hashName := commonpb.HashType_name[int32(params.HashType)]
+	curveName := commonpb.EllipticCurveType_name[int32(params.Curve)]
+	encodingName := ecdsapb.EcdsaSignatureEncoding_name[int32(params.Encoding)]
+	return hashName, curveName, encodingName
 }
 
-// NewAesGcmKeyData creates a KeyData containing a randomly generated AesGcmKey.
-func NewAesGcmKeyData(keySize uint32) *tinkpb.KeyData {
-	keyValue := random.GetRandomBytes(keySize)
-	key := aead.NewAesGcmKey(aead.AesGcmKeyVersion, keyValue)
+// NewED25519PrivateKey creates an ED25519PrivateKey with a randomly generated key material.
+func NewED25519PrivateKey() *ed25519pb.Ed25519PrivateKey {
+	public, private, _ := ed25519.GenerateKey(rand.Reader)
+	publicProto := &ed25519pb.Ed25519PublicKey{
+		Version:  ED25519SignerKeyVersion,
+		KeyValue: public,
+	}
+	return &ed25519pb.Ed25519PrivateKey{
+		Version:   ED25519SignerKeyVersion,
+		PublicKey: publicProto,
+		KeyValue:  private.Seed(),
+	}
+}
+
+// NewED25519PrivateKeyData creates a KeyData containing an ED25519PrivateKey with a randomly generated key material.
+func NewED25519PrivateKeyData() *tinkpb.KeyData {
+	key := NewED25519PrivateKey()
 	serializedKey, _ := proto.Marshal(key)
-	return tink.CreateKeyData(aead.AesGcmTypeURL, serializedKey, tinkpb.KeyData_SYMMETRIC)
+	return &tinkpb.KeyData{
+		TypeUrl:         ED25519SignerTypeURL,
+		Value:           serializedKey,
+		KeyMaterialType: tinkpb.KeyData_ASYMMETRIC_PRIVATE,
+	}
 }
 
-// NewSerializedAesGcmKey creates a AesGcmKey with randomly generated key material.
-func NewSerializedAesGcmKey(keySize uint32) []byte {
-	key := NewAesGcmKey(keySize)
+// NewED25519PublicKey creates an ED25519PublicKey with a randomly generated key material.
+func NewED25519PublicKey() *ed25519pb.Ed25519PublicKey {
+	return NewED25519PrivateKey().PublicKey
+}
+
+// NewAESGCMKey creates a randomly generated AESGCMKey.
+func NewAESGCMKey(keyVersion uint32, keySize uint32) *gcmpb.AesGcmKey {
+	keyValue := random.GetRandomBytes(keySize)
+	return &gcmpb.AesGcmKey{
+		Version:  keyVersion,
+		KeyValue: keyValue,
+	}
+}
+
+// NewAESGCMKeyData creates a KeyData containing a randomly generated AESGCMKey.
+func NewAESGCMKeyData(keySize uint32) *tinkpb.KeyData {
+	key := NewAESGCMKey(AESGCMKeyVersion, keySize)
+	serializedKey, _ := proto.Marshal(key)
+	return NewKeyData(AESGCMTypeURL, serializedKey, tinkpb.KeyData_SYMMETRIC)
+}
+
+// NewSerializedAESGCMKey creates a AESGCMKey with randomly generated key material.
+func NewSerializedAESGCMKey(keySize uint32) []byte {
+	key := NewAESGCMKey(AESGCMKeyVersion, keySize)
 	serializedKey, err := proto.Marshal(key)
 	if err != nil {
-		panic(fmt.Sprintf("cannot marshal AesGcmKey: %s", err))
+		panic(fmt.Sprintf("cannot marshal AESGCMKey: %s", err))
 	}
 	return serializedKey
 }
 
-// NewHmacKey creates a new HmacKey with the specified parameters.
-func NewHmacKey(hashType commonpb.HashType, tagSize uint32) *hmacpb.HmacKey {
-	params := mac.NewHmacParams(hashType, tagSize)
+// NewAESGCMKeyFormat returns a new AESGCMKeyFormat.
+func NewAESGCMKeyFormat(keySize uint32) *gcmpb.AesGcmKeyFormat {
+	return &gcmpb.AesGcmKeyFormat{
+		KeySize: keySize,
+	}
+}
+
+// NewHMACParams returns a new HMACParams.
+func NewHMACParams(hashType commonpb.HashType, tagSize uint32) *hmacpb.HmacParams {
+	return &hmacpb.HmacParams{
+		Hash:    hashType,
+		TagSize: tagSize,
+	}
+}
+
+// NewHMACKey creates a new HMACKey with the specified parameters.
+func NewHMACKey(hashType commonpb.HashType, tagSize uint32) *hmacpb.HmacKey {
+	params := NewHMACParams(hashType, tagSize)
 	keyValue := random.GetRandomBytes(20)
-	return mac.NewHmacKey(params, mac.HmacKeyVersion, keyValue)
+	return &hmacpb.HmacKey{
+		Version:  HMACKeyVersion,
+		Params:   params,
+		KeyValue: keyValue,
+	}
 }
 
-// NewHmacKeyFormat creates a new HmacKeyFormat with the specified parameters.
-func NewHmacKeyFormat(hashType commonpb.HashType, tagSize uint32) *hmacpb.HmacKeyFormat {
-	params := mac.NewHmacParams(hashType, tagSize)
+// NewHMACKeyFormat creates a new HMACKeyFormat with the specified parameters.
+func NewHMACKeyFormat(hashType commonpb.HashType, tagSize uint32) *hmacpb.HmacKeyFormat {
+	params := NewHMACParams(hashType, tagSize)
 	keySize := uint32(20)
-	return mac.NewHmacKeyFormat(params, keySize)
+	return &hmacpb.HmacKeyFormat{
+		Params:  params,
+		KeySize: keySize,
+	}
 }
 
-// NewHmacKeysetManager returns a new KeysetManager that contains a HmacKey.
-func NewHmacKeysetManager() *tink.KeysetManager {
-	macTemplate := mac.HmacSha256Tag128KeyTemplate()
-	manager := tink.NewKeysetManager(macTemplate, nil, nil)
-	err := manager.Rotate()
+// NewHMACKeysetManager returns a new KeysetManager that contains a HMACKey.
+func NewHMACKeysetManager() *keyset.Manager {
+	ksm := keyset.NewManager()
+	kt := mac.HMACSHA256Tag128KeyTemplate()
+	err := ksm.Rotate(kt)
 	if err != nil {
 		panic(fmt.Sprintf("cannot rotate keyset manager: %s", err))
 	}
-	return manager
+	return ksm
 }
 
-// NewHmacKeyData returns a new KeyData that contains a HmacKey.
-func NewHmacKeyData(hashType commonpb.HashType, tagSize uint32) *tinkpb.KeyData {
-	key := NewHmacKey(hashType, tagSize)
+// NewHMACKeyData returns a new KeyData that contains a HMACKey.
+func NewHMACKeyData(hashType commonpb.HashType, tagSize uint32) *tinkpb.KeyData {
+	key := NewHMACKey(hashType, tagSize)
 	serializedKey, _ := proto.Marshal(key)
 	return &tinkpb.KeyData{
-		TypeUrl:         mac.HmacTypeURL,
+		TypeUrl:         HMACTypeURL,
 		Value:           serializedKey,
 		KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+	}
+}
+
+// NewKeyData creates a new KeyData with the specified parameters.
+func NewKeyData(typeURL string,
+	value []byte,
+	materialType tinkpb.KeyData_KeyMaterialType) *tinkpb.KeyData {
+	return &tinkpb.KeyData{
+		TypeUrl:         typeURL,
+		Value:           value,
+		KeyMaterialType: materialType,
+	}
+}
+
+// NewKey creates a new Key with the specified parameters.
+func NewKey(keyData *tinkpb.KeyData,
+	status tinkpb.KeyStatusType,
+	keyID uint32,
+	prefixType tinkpb.OutputPrefixType) *tinkpb.Keyset_Key {
+	return &tinkpb.Keyset_Key{
+		KeyData:          keyData,
+		Status:           status,
+		KeyId:            keyID,
+		OutputPrefixType: prefixType,
+	}
+}
+
+// NewKeyset creates a new Keyset with the specified parameters.
+func NewKeyset(primaryKeyID uint32,
+	keys []*tinkpb.Keyset_Key) *tinkpb.Keyset {
+	return &tinkpb.Keyset{
+		PrimaryKeyId: primaryKeyID,
+		Key:          keys,
+	}
+}
+
+// NewEncryptedKeyset creates a new EncryptedKeyset with a specified parameters.
+func NewEncryptedKeyset(encryptedKeySet []byte, info *tinkpb.KeysetInfo) *tinkpb.EncryptedKeyset {
+	return &tinkpb.EncryptedKeyset{
+		EncryptedKeyset: encryptedKeySet,
+		KeysetInfo:      info,
 	}
 }
