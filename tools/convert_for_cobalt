@@ -705,6 +705,8 @@ def main(args):
       '//cc:hybrid_decrypt',
       '//cc:hybrid_encrypt',
       '//cc:keyset_handle',
+      '//cc/hybrid:hybrid_key_templates',
+      '//cc:cleartext_keyset_handle',
   ]
   # Targets listed here will be ignored.
   ignored_targets = frozenset([])

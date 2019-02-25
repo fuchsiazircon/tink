@@ -81,6 +81,32 @@ target_link_libraries(
   absl::memory
 )
 
+# CC Library : aead_key_templates
+add_library(
+  tink_cc_aead_aead_key_templates
+  aead_key_templates.h
+  aead_key_templates.cc
+)
+tink_export_hdrs(aead_key_templates.h)
+add_dependencies(
+  tink_cc_aead_aead_key_templates
+  tink_proto_aes_ctr_hmac_aead_lib
+  tink_proto_aes_eax_lib
+  tink_proto_aes_gcm_lib
+  tink_proto_common_lib
+  tink_proto_tink_lib
+  tink_proto_xchacha20_poly1305_lib
+)
+target_link_libraries(
+  tink_cc_aead_aead_key_templates
+  tink_proto_aes_ctr_hmac_aead_lib
+  tink_proto_aes_eax_lib
+  tink_proto_aes_gcm_lib
+  tink_proto_common_lib
+  tink_proto_tink_lib
+  tink_proto_xchacha20_poly1305_lib
+)
+
 # CC Library : aes_eax_key_manager
 add_library(
   tink_cc_aead_aes_eax_key_manager

@@ -202,6 +202,29 @@ target_link_libraries(
   absl::base
 )
 
+# CC Library : hybrid_key_templates
+add_library(
+  tink_cc_hybrid_hybrid_key_templates
+  hybrid_key_templates.h
+  hybrid_key_templates.cc
+)
+tink_export_hdrs(hybrid_key_templates.h)
+add_dependencies(
+  tink_cc_hybrid_hybrid_key_templates
+  tink_cc_aead_aead_key_templates
+  tink_proto_common_lib
+  tink_proto_ecies_aead_hkdf_lib
+  tink_proto_tink_lib
+)
+target_link_libraries(
+  tink_cc_hybrid_hybrid_key_templates
+  tink_cc_aead_aead_key_templates
+  tink_proto_common_lib
+  tink_proto_ecies_aead_hkdf_lib
+  tink_proto_tink_lib
+  absl::strings
+)
+
 # CC Library : ecies_aead_hkdf_dem_helper
 add_library(
   tink_cc_hybrid_ecies_aead_hkdf_dem_helper

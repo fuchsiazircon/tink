@@ -271,6 +271,30 @@ target_link_libraries(
   absl::memory
 )
 
+# CC Library : cleartext_keyset_handle
+add_library(
+  tink_cc_cleartext_keyset_handle
+  cleartext_keyset_handle.h
+  core/cleartext_keyset_handle.cc
+)
+tink_export_hdrs(cleartext_keyset_handle.h)
+add_dependencies(
+  tink_cc_cleartext_keyset_handle
+  tink_cc_keyset_handle
+  tink_cc_util_errors
+  tink_cc_util_status
+  tink_cc_util_statusor
+  tink_proto_tink_lib
+)
+target_link_libraries(
+  tink_cc_cleartext_keyset_handle
+  tink_cc_keyset_handle
+  tink_cc_util_errors
+  tink_cc_util_status
+  tink_cc_util_statusor
+  tink_proto_tink_lib
+)
+
 # CC Library : key_manager
 add_library(tink_cc_key_manager key_manager.h core/key_manager.cc)
 tink_export_hdrs(key_manager.h)
