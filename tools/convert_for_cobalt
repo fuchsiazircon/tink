@@ -7,9 +7,14 @@
 import os.path
 import sys
 import datetime
+import collections
 
+class LastUpdatedOrderedDict(collections.OrderedDict):
+  def __setitem__(self, key, value):
+    super().__setitem__(key, value)
+    super().move_to_end(key)
 
-def TargetNameFromInTreeSpec(spec):
+def CMakeTargetNameFromInTreeSpec(spec):
   dirname, name = ParseTargetSpec(spec)
   head = dirname
   path_list = [name]
@@ -259,7 +264,7 @@ class Target(object):
 class UnknownTarget(Target):
 
   def __init__(self, dirpath, name, sort_id, target_type, deps):
-    super(UnknownTarget, self).__init__(dirpath, name, sort_id, deps=deps)
+    super().__init__(dirpath, name, sort_id, deps=deps)
     assert (isinstance(target_type, str))
     self._target_type = target_type
 
@@ -273,7 +278,7 @@ class UnknownTarget(Target):
 class LibTarget(Target):
 
   def __init__(self, dirpath, name, sort_id, deps, srcs=None):
-    super(LibTarget, self).__init__(dirpath, name, sort_id, deps)
+    super().__init__(dirpath, name, sort_id, deps)
     self.srcs = srcs or []
 
   def __repr__(self):
@@ -298,7 +303,7 @@ class ProtoLibTarget(LibTarget):
       raise Exception('Unexpected name for proto_library: ' + self.spec())
     spec = spec[:-len(suffix)] + '_lib'
 
-    return TargetNameFromInTreeSpec(spec)
+    return CMakeTargetNameFromInTreeSpec(spec)
 
 
 class CcProtoLibTarget(Target):
@@ -312,21 +317,11 @@ class CcProtoLibTarget(Target):
   def target_type(self):
     return 'CC Proto Library'
 
-  def GetCMakeDep(self):
-    spec = self.spec()
-    suffix = '_cc_proto'
-    if not spec.endswith(suffix):
-      raise Exception('Unexpected name for cc_proto_library: ' + self.spec())
-    spec = spec[:-len(suffix)] + '_lib'
-
-    return TargetNameFromInTreeSpec(spec)
-
 
 class CcLibTarget(LibTarget):
 
   def __init__(self, dirpath, name, sort_id, deps, srcs=None, hdrs=None):
-    super(CcLibTarget, self).__init__(
-        dirpath, name, sort_id, srcs=srcs, deps=deps)
+    super().__init__(dirpath, name, sort_id, srcs=srcs, deps=deps)
     self.hdrs = hdrs or []
 
   def __repr__(self):
@@ -336,7 +331,7 @@ class CcLibTarget(LibTarget):
     return 'CC Library'
 
   def GetCMakeDep(self):
-    return TargetNameFromInTreeSpec(self.spec())
+    return CMakeTargetNameFromInTreeSpec(self.spec())
 
 
 ##############################################################
@@ -401,6 +396,9 @@ class PathTargetRef(TargetRef):
     self._dirpath = dirpath
     self._name = name
 
+  def name(self):
+    return self._name
+
   def spec(self):
     return '//{}:{}'.format(self._dirpath, self._name)
 
@@ -422,6 +420,13 @@ class AbslTargetRef(PathTargetRef):
   def GetCMakeDep(self):
     return '::'.join(self._dirpath.split('/'))
 
+  def GetGnDep(self):
+    spec = self.spec()
+    prefix = '//'
+    if not spec.startswith(prefix):
+      raise Exception('I do not know how to deal with Absl dependency {}'.format(spec))
+    return '//third_party/abseil-cpp/' + spec[len(prefix):]
+
 
 class GoogleTestTargetRef(PathTargetRef):
   pass
@@ -431,6 +436,9 @@ class ProtobufLiteTargetRef(TargetRef):
 
   def GetCMakeDep(self):
     return 'protobuf_lite'
+
+  def GetGnDep(self):
+    return '//third_party/protobuf:protobuf_lite'
 
   def spec(self):
     return '@protobuf_lite'
@@ -447,7 +455,10 @@ class BoringSslTargetRef(PathTargetRef):
   def GetCMakeDep(self):
     return self._name
 
-  pass
+  def GetGnDep(self):
+    if self._dirpath:
+      raise Exception('BoringSSL dep {} has dirpath {}. I do not know how to deal with that.'.format(self.spec(), self._dirpath))
+    return '//third_party/boringssl:' + self._name
 
 
 ##############################################################
@@ -502,6 +513,15 @@ class BuildFile(object):
   def HasProto(self):
     return any(t.IsProto() for t in self.targets.values())
 
+  def __contains__(self, target_or_spec):
+    spec = target_or_spec
+    if hasattr(target_or_spec, 'spec'):
+      spec = target_or_spec.spec()
+    if not isinstance(spec, str):
+      raise Exception('{} should be a spec string or have a spec method.'.format(target_or_spec))
+
+    return spec in self.targets
+
 
 def CreateBuildFiles(targets):
   build_file_targets = {}
@@ -534,6 +554,17 @@ class BuildFileWriter(object):
     self._rootdir = rootdir
     self._max_line = max_line
     self._build_graph = build_graph
+
+  def GetTargetForInTreeDep(self, dep):
+    assert(isinstance(dep, InTreeTargetRef))
+    target = self._build_graph.GetTarget(dep.spec())
+    # We don't generate CcProtoLibTargets, so we try to dereference them to
+    # find the ProtoLibTarget that they refer to.
+    if isinstance(target, CcProtoLibTarget):
+      assert(len(target.deps()) == 1)
+      target = self._build_graph.GetTarget(target.deps()[0].spec())
+      assert(isinstance(target, ProtoLibTarget))
+    return target
 
   def GetBuildFilePath(self, dirpath):
     raise NotImplementedError
@@ -596,8 +627,7 @@ class BuildFileWriter(object):
 class CMakeWriter(BuildFileWriter):
 
   def __init__(self, rootdir, target_prefix, build_graph, max_line):
-    super(CMakeWriter, self).__init__(
-        rootdir=rootdir, build_graph=build_graph, max_line=max_line)
+    super().__init__(rootdir=rootdir, build_graph=build_graph, max_line=max_line)
     self._target_prefix = target_prefix
 
   def GetBuildFilePath(self, build_file):
@@ -622,20 +652,17 @@ class CMakeWriter(BuildFileWriter):
     self.emitnl(')')
 
   def WriteHeader(self):
-    super(CMakeWriter, self).WriteHeader()
+    super().WriteHeader()
     self.nl()
     for subdir in self._build_file.subdirs:
       self.WriteFunction('add_subdirectory', subdir)
     self.nl()
 
-    if not self._build_file.HasProto():
-      return
-
   def WriteTarget(self, target):
     # Skip cc_proto_lib targets.
     if isinstance(target, CcProtoLibTarget):
       return
-    super(CMakeWriter, self).WriteTarget(target)
+    super().WriteTarget(target)
     if isinstance(target, CcLibTarget):
       self.WriteCcLibTarget(target)
       return
@@ -685,9 +712,113 @@ class CMakeWriter(BuildFileWriter):
 
   def DepName(self, dep):
     if dep.InTree():
-      target = self._build_graph.GetTarget(dep.spec())
+      target = self.GetTargetForInTreeDep(dep)
       return self._target_prefix + '_' + target.GetCMakeDep()
     return dep.GetCMakeDep()
+
+class GnWriter(BuildFileWriter):
+  def __init__(self, rootdir, deps_prefix, build_graph, max_line):
+    super().__init__(rootdir=rootdir, build_graph=build_graph, max_line=max_line)
+    assert(deps_prefix.startswith('//'))
+    assert(not deps_prefix.endswith('/'))
+    self._deps_prefix = deps_prefix
+
+  def GetBuildFilePath(self, build_file):
+    return os.path.join(self._rootdir, build_file.dirpath, 'BUILD.gn')
+
+  def WriteHeader(self):
+    super().WriteHeader()
+    if self._build_file.HasProto():
+      self.nl()
+      self.emitnl('import("//third_party/protobuf/proto_library.gni")')
+      self.nl()
+
+
+
+  def WriteTarget(self, target):
+    # Skip cc_proto_lib targets.
+    if isinstance(target, CcProtoLibTarget):
+      return
+    super().WriteTarget(target)
+
+    if isinstance(target, CcLibTarget):
+      self.WriteCcLibTarget(target)
+    elif isinstance(target, ProtoLibTarget):
+      self.WriteProtoLibTarget(target)
+    else:
+      raise NotImplementedError('I do not know how to write {}'.format(str(target)))
+
+    self.nl()
+
+  def GnDep(self, dep):
+    if not dep.InTree():
+      return dep.GetGnDep()
+
+    target = self.GetTargetForInTreeDep(dep)
+    if target in self._build_file:
+      return ':{}'.format(target.name())
+    return '{}/{}'.format(self._deps_prefix, target.spec()[2:])
+
+  def FormatValue(self, value):
+    if isinstance(value, str):
+      return '"{}"'.format(value)
+
+    if isinstance(value, TargetRef):
+      return '"{}"'.format(self.GnDep(value))
+    
+    raise Exception('I do not know how to write the {}'.format(repr(value)))
+
+  def WriteGnVariable(self, name, value):
+    if isinstance(value, list):
+      self.WriteGnListVariable(name, value)
+      return
+    self.emitnl('{} = {}'.format(name, self.FormatValue(value)))
+
+  def WriteGnListVariable(self, name, value):
+    if len(value) == 0:
+      return
+
+    if len(value) == 1:
+      single_line = '{} = [ {} ]'.format(name, self.FormatValue(value[0]))
+      if len(single_line) <= self._max_line:
+        self.emitnl(single_line)
+        return
+
+    self.emitnl('{} = ['.format(name))
+    self.indent()
+
+    for item in value:
+      self.emitnl('{},'.format(self.FormatValue(item)))
+
+    self.deindent()
+    self.emitnl(']')
+      
+  def WriteGnTarget(self, target_type, name, variables):
+    self.emitnl('{}("{}") {{'.format(target_type, name))
+    self.indent()
+    for var, value in variables.items():
+      self.WriteGnVariable(var, value)
+    self.deindent()
+    self.emitnl('}')
+    pass
+
+
+  def WriteProtoLibTarget(self, target):
+    variables = LastUpdatedOrderedDict()
+    variables['cc_generator_options'] = 'lite'
+    variables['proto_in_dir'] = '//third_party/tink'
+    variables['extra_configs'] = [ '//third_party/tink:tink_config' ]
+    variables['sources'] = sorted(target.srcs)
+    variables['deps'] = target.deps()
+
+    self.WriteGnTarget('proto_library', target.name(), variables)
+
+  def WriteCcLibTarget(self, target):
+    variables = LastUpdatedOrderedDict()
+    variables['sources'] = sorted(target.srcs + target.hdrs)
+    variables['public_deps'] = target.deps()
+    variables['public_configs'] = [ '//third_party/tink:tink_config' ]
+    self.WriteGnTarget('source_set', target.name(), variables)
 
 
 def main(args):
@@ -717,8 +848,10 @@ def main(args):
   build_files = CreateBuildFiles(targets)
   cmake_writer = CMakeWriter(
       rootdir=tink_path, target_prefix='tink', build_graph=graph, max_line=80)
+  gn_writer = GnWriter(rootdir=tink_path, build_graph=graph, max_line=80, deps_prefix='//third_party/tink')
   for f in build_files:
     cmake_writer.WriteBuildFile(f)
+    gn_writer.WriteBuildFile(f)
 
 
 if __name__ == '__main__':
