@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "key": {
+        "uuid": "31953768_9e2332c9",
+        "filename": "tools/convert_for_cobalt",
+        "patchSetId": 1
+      },
+      "lineNbr": 709,
+      "author": {
+        "id": 19094
+      },
+      "writtenOn": "2019-02-25T22:48:49Z",
+      "side": 1,
+      "message": "Not necessarily worth doing in this CL, but now that I think about it, this list should probably be a constant at the top of the file.",
+      "range": {
+        "startLine": 708,
+        "startChar": 0,
+        "endLine": 709,
+        "endChar": 37
+      },
+      "revId": "cb296dd6ca68408ba06b751ae5c94635b65815b4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": true
+    }
+  ]
+}
