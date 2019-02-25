@@ -1,0 +1,41 @@
+# Copyright 2019 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+# CC Library : registry_impl
+source_set("registry_impl") {
+  sources = [
+    "registry_impl.cc",
+    "registry_impl.h",
+  ]
+  public_deps = [
+    "//third_party/tink/cc:catalogue",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc:primitive_set",
+    "//third_party/tink/cc:primitive_wrapper",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/cc/util:validation",
+    "//third_party/tink/proto:tink_cc_proto",
+    "//third_party/abseil-cpp/base:core_headers",
+    "//third_party/abseil-cpp/strings:strings",
+    "//third_party/abseil-cpp/synchronization:synchronization",
+  ]
+}
+
+# CC Library : key_manager_base
+source_set("key_manager_base") {
+  sources = [ "key_manager_base.h" ]
+  public_deps = [
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc/util:constants",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:tink_cc_proto",
+    "//third_party/abseil-cpp/base:base",
+    "//third_party/abseil-cpp/memory:memory",
+    "//third_party/abseil-cpp/strings:strings",
+  ]
+}
+
