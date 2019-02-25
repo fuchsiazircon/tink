@@ -1,176 +1,66 @@
-# Copyright 2018 The Fuchsia Authors. All rights reserved.
+# Copyright 2019 The Fuchsia Authors. All rights reserved.
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-copy("tink_subtle_copyfiles") {
-  outputs = [
-    "$target_gen_dir/../include/tink/subtle/{{source_file_part}}",
-  ]
-  sources = [
-    "aes_ctr_boringssl.h",
-    "aes_eax_boringssl.h",
-    "aes_gcm_boringssl.h",
-    "common_enums.h",
-    "ec_util.h",
-    "ecdsa_sign_boringssl.h",
-    "ecdsa_verify_boringssl.h",
-    "ecies_hkdf_recipient_kem_boringssl.h",
-    "ecies_hkdf_sender_kem_boringssl.h",
-    "encrypt_then_authenticate.h",
-    "hkdf.h",
-    "hmac_boringssl.h",
-    "ind_cpa_cipher.h",
-    "random.h",
-    "rsa_ssa_pss_verify_boringssl.h",
-    "subtle_util_boringssl.h",
-    "wycheproof_util.h",
-  ]
-}
-
-source_set("subtle") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_subtle_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":aes_gcm_boringssl",
-    ":common_enums",
-    ":encrypt_then_authenticate",
-    ":hkdf",
-    ":hmac_boringssl",
-    ":random",
-    "//third_party/tink/cc:aead",
-    "//third_party/tink/cc:hybrid_decrypt",
-    "//third_party/tink/cc:hybrid_encrypt",
-    "//third_party/tink/cc:mac",
-    "//third_party/tink/cc:public_key_sign",
-    "//third_party/tink/cc:public_key_verify",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
-  ]
-  sources = [
-    "aes_gcm_boringssl.h",
-    "common_enums.h",
-    "encrypt_then_authenticate.h",
-    "hkdf.h",
-    "hmac_boringssl.h",
-    "ind_cpa_cipher.h",
-    "random.h",
-  ]
-  testonly = false
-}
-
+# CC Library : ind_cpa_cipher
 source_set("ind_cpa_cipher") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_ind_cpa_cipher_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "ind_cpa_cipher.h" ]
   public_deps = [
     "//third_party/tink/cc/util:statusor",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
-  sources = [
-    "ind_cpa_cipher.h",
-  ]
-  testonly = false
+  public_configs = [ "//third_party/tink:tink_config" ]
 }
 
+# CC Library : ecies_hkdf_recipient_kem_boringssl
 source_set("ecies_hkdf_recipient_kem_boringssl") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_ecies_hkdf_recipient_kem_boringssl_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":common_enums",
-    ":hkdf",
-    ":subtle_util_boringssl",
-    "//third_party/tink/cc/util:errors",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/memory",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
-  ]
+  configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ecies_hkdf_recipient_kem_boringssl.cc",
     "ecies_hkdf_recipient_kem_boringssl.h",
   ]
-  testonly = false
-}
-
-source_set("ecies_hkdf_sender_kem_boringssl") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_ecies_hkdf_sender_kem_boringssl_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
   public_deps = [
     ":common_enums",
     ":hkdf",
     ":subtle_util_boringssl",
+    "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/memory",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : ecies_hkdf_sender_kem_boringssl
+source_set("ecies_hkdf_sender_kem_boringssl") {
+  configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ecies_hkdf_sender_kem_boringssl.cc",
     "ecies_hkdf_sender_kem_boringssl.h",
   ]
-  testonly = false
-}
-
-source_set("ec_util") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_ec_util_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
   public_deps = [
     ":common_enums",
+    ":hkdf",
     ":subtle_util_boringssl",
-    "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : ec_util
+source_set("ec_util") {
+  configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ec_util.cc",
     "ec_util.h",
   ]
-  testonly = false
-}
-
-source_set("hkdf") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_hkdf_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
   public_deps = [
     ":common_enums",
     ":subtle_util_boringssl",
@@ -178,154 +68,57 @@ source_set("hkdf") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : hkdf
+source_set("hkdf") {
+  configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hkdf.cc",
     "hkdf.h",
   ]
-  testonly = false
-}
-
-source_set("hmac_boringssl") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_hmac_boringssl_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
   public_deps = [
     ":common_enums",
     ":subtle_util_boringssl",
-    "//third_party/tink/cc:mac",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : hmac_boringssl
+source_set("hmac_boringssl") {
+  configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hmac_boringssl.cc",
     "hmac_boringssl.h",
   ]
-  testonly = false
-}
-
-source_set("ecdsa_sign_boringssl") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_ecdsa_sign_boringssl_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
   public_deps = [
     ":common_enums",
     ":subtle_util_boringssl",
-    "//third_party/tink/cc:public_key_sign",
+    "//third_party/tink/cc:mac",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
-  sources = [
-    "ecdsa_sign_boringssl.cc",
-    "ecdsa_sign_boringssl.h",
-  ]
-  testonly = false
+  public_configs = [ "//third_party/tink:tink_config" ]
 }
 
-source_set("ecdsa_verify_boringssl") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_ecdsa_verify_boringssl_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":common_enums",
-    ":subtle_util_boringssl",
-    "//third_party/tink/cc:public_key_verify",
-    "//third_party/tink/cc/util:errors",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
-  ]
-  sources = [
-    "ecdsa_verify_boringssl.cc",
-    "ecdsa_verify_boringssl.h",
-  ]
-  testonly = false
-}
-
-source_set("rsa_ssa_pss_verify_boringssl") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_rsa_ssa_pss_verify_boringssl_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":common_enums",
-    ":subtle_util_boringssl",
-    "//third_party/tink/cc:public_key_verify",
-    "//third_party/tink/cc/util:errors",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
-  ]
-  sources = [
-    "rsa_ssa_pss_verify_boringssl.cc",
-    "rsa_ssa_pss_verify_boringssl.h",
-  ]
-  testonly = false
-}
-
+# CC Library : aes_gcm_boringssl
 source_set("aes_gcm_boringssl") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_aes_gcm_boringssl_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":random",
-    ":subtle_util_boringssl",
-    "//third_party/tink/cc:aead",
-    "//third_party/tink/cc/util:errors",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
-  ]
+  configs -= [ "//build/config:no_rtti" ]
   sources = [
     "aes_gcm_boringssl.cc",
     "aes_gcm_boringssl.h",
   ]
-  testonly = false
-}
-
-source_set("aes_eax_boringssl") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_aes_eax_boringssl_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
   public_deps = [
     ":random",
     ":subtle_util_boringssl",
@@ -334,50 +127,58 @@ source_set("aes_eax_boringssl") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : aes_eax_boringssl
+source_set("aes_eax_boringssl") {
+  configs -= [ "//build/config:no_rtti" ]
   sources = [
     "aes_eax_boringssl.cc",
     "aes_eax_boringssl.h",
   ]
-  testonly = false
-}
-
-source_set("encrypt_then_authenticate") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_encrypt_then_authenticate_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
   public_deps = [
-    ":aes_ctr_boringssl",
-    ":ind_cpa_cipher",
+    ":random",
     ":subtle_util_boringssl",
     "//third_party/tink/cc:aead",
-    "//third_party/tink/cc:mac",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : encrypt_then_authenticate
+source_set("encrypt_then_authenticate") {
+  configs -= [ "//build/config:no_rtti" ]
   sources = [
     "encrypt_then_authenticate.cc",
     "encrypt_then_authenticate.h",
   ]
-  testonly = false
+  public_deps = [
+    ":aes_ctr_boringssl",
+    ":ind_cpa_cipher",
+    ":subtle_util_boringssl",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:mac",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/strings:strings",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
 }
 
+# CC Library : aes_ctr_boringssl
 source_set("aes_ctr_boringssl") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_aes_ctr_boringssl_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "aes_ctr_boringssl.cc",
+    "aes_ctr_boringssl.h",
   ]
   public_deps = [
     ":ind_cpa_cipher",
@@ -387,60 +188,59 @@ source_set("aes_ctr_boringssl") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
-  sources = [
-    "aes_ctr_boringssl.cc",
-    "aes_ctr_boringssl.h",
-  ]
-  testonly = false
+  public_configs = [ "//third_party/tink:tink_config" ]
 }
 
+# CC Library : random
 source_set("random") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_random_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    "//third_party/boringssl:crypto",
-    ":tink_subtle_copyfiles",
-  ]
+  configs -= [ "//build/config:no_rtti" ]
   sources = [
     "random.cc",
     "random.h",
   ]
-  testonly = false
+  public_deps = [ "//third_party/boringssl:crypto" ]
+  public_configs = [ "//third_party/tink:tink_config" ]
 }
 
-source_set("common_enums") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_common_enums_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
+# CC Library : xchacha20_poly1305_boringssl
+source_set("xchacha20_poly1305_boringssl") {
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "xchacha20_poly1305_boringssl.cc",
+    "xchacha20_poly1305_boringssl.h",
   ]
   public_deps = [
-    ":tink_subtle_copyfiles",
+    ":common_enums",
+    ":random",
+    ":subtle_util_boringssl",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : common_enums
+source_set("common_enums") {
+  configs -= [ "//build/config:no_rtti" ]
   sources = [
     "common_enums.cc",
     "common_enums.h",
   ]
-  testonly = false
+  public_configs = [ "//third_party/tink:tink_config" ]
 }
 
+# CC Library : subtle_util_boringssl
 source_set("subtle_util_boringssl") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_subtle_util_boringssl_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "subtle_util_boringssl.cc",
+    "subtle_util_boringssl.h",
   ]
   public_deps = [
     ":common_enums",
@@ -448,392 +248,8 @@ source_set("subtle_util_boringssl") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/strings",
-    ":tink_subtle_copyfiles",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
-  sources = [
-    "subtle_util_boringssl.cc",
-    "subtle_util_boringssl.h",
-  ]
-  testonly = false
-}
-
-source_set("wycheproof_util") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_wycheproof_util_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":common_enums",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/abseil-cpp/absl/strings",
-    "//third_party/rapidjson",
-    ":tink_subtle_copyfiles",
-  ]
-  sources = [
-    "wycheproof_util.cc",
-    "wycheproof_util.h",
-  ]
-  testonly = false
-}
-
-executable("ecies_hkdf_recipient_kem_boringssl_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_ecies_hkdf_recipient_kem_boringssl_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":common_enums",
-    ":ecies_hkdf_recipient_kem_boringssl",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "ecies_hkdf_recipient_kem_boringssl_test.cc",
-  ]
-  testonly = true
-}
-
-executable("ecies_hkdf_sender_kem_boringssl_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_ecies_hkdf_sender_kem_boringssl_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":common_enums",
-    ":ecies_hkdf_recipient_kem_boringssl",
-    ":ecies_hkdf_sender_kem_boringssl",
-    ":subtle_util_boringssl",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "ecies_hkdf_sender_kem_boringssl_test.cc",
-  ]
-  testonly = true
-}
-
-executable("ec_util_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_ec_util_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":ec_util",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "ec_util_test.cc",
-  ]
-  testonly = true
-}
-
-executable("hkdf_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_hkdf_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":common_enums",
-    ":hkdf",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "hkdf_test.cc",
-  ]
-  testonly = true
-}
-
-executable("hmac_boringssl_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_hmac_boringssl_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":common_enums",
-    ":hmac_boringssl",
-    "//third_party/tink/cc:mac",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "hmac_boringssl_test.cc",
-  ]
-  testonly = true
-}
-
-executable("aes_gcm_boringssl_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_aes_gcm_boringssl_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":aes_gcm_boringssl",
-    ":wycheproof_util",
-    "//third_party/tink/cc:aead",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/abseil-cpp/absl/strings",
-    "//third_party/googletest:gtest_main",
-    "//third_party/rapidjson",
-  ]
-  sources = [
-    "aes_gcm_boringssl_test.cc",
-  ]
-  testonly = true
-}
-
-executable("aes_eax_boringssl_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_aes_eax_boringssl_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":aes_eax_boringssl",
-    ":common_enums",
-    ":wycheproof_util",
-    "//third_party/tink/cc:aead",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/abseil-cpp/absl/strings",
-    "//third_party/googletest:gtest_main",
-    "//third_party/rapidjson",
-  ]
-  sources = [
-    "aes_eax_boringssl_test.cc",
-  ]
-  testonly = true
-}
-
-executable("encrypt_then_authenticate_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_encrypt_then_authenticate_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":aes_ctr_boringssl",
-    ":common_enums",
-    ":encrypt_then_authenticate",
-    ":hmac_boringssl",
-    ":random",
-    "//third_party/tink/cc:aead",
-    "//third_party/tink/cc:mac",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "encrypt_then_authenticate_test.cc",
-  ]
-  testonly = true
-}
-
-executable("aes_ctr_boringssl_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_aes_ctr_boringssl_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":aes_ctr_boringssl",
-    ":random",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "aes_ctr_boringssl_test.cc",
-  ]
-  testonly = true
-}
-
-executable("ecdsa_sign_boringssl_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_ecdsa_sign_boringssl_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":common_enums",
-    ":ec_util",
-    ":ecdsa_sign_boringssl",
-    ":ecdsa_verify_boringssl",
-    "//third_party/tink/cc:public_key_sign",
-    "//third_party/tink/cc:public_key_verify",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "ecdsa_sign_boringssl_test.cc",
-  ]
-  testonly = true
-}
-
-executable("ecdsa_verify_boringssl_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_ecdsa_verify_boringssl_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":common_enums",
-    ":ecdsa_sign_boringssl",
-    ":ecdsa_verify_boringssl",
-    ":wycheproof_util",
-    "//third_party/tink/cc:public_key_sign",
-    "//third_party/tink/cc:public_key_verify",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/abseil-cpp/absl/strings",
-    "//third_party/googletest:gtest_main",
-    "//third_party/rapidjson",
-  ]
-  sources = [
-    "ecdsa_verify_boringssl_test.cc",
-  ]
-  testonly = true
-}
-
-executable("rsa_ssa_pss_verify_boringssl_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_rsa_ssa_pss_verify_boringssl_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":common_enums",
-    ":rsa_ssa_pss_verify_boringssl",
-    ":wycheproof_util",
-    "//third_party/tink/cc:public_key_sign",
-    "//third_party/tink/cc:public_key_verify",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/abseil-cpp/absl/strings",
-    "//third_party/googletest:gtest_main",
-    "//third_party/rapidjson",
-  ]
-  sources = [
-    "rsa_ssa_pss_verify_boringssl_test.cc",
-  ]
-  testonly = true
-}
-
-executable("random_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_random_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":random",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "random_test.cc",
-  ]
-  testonly = true
-}
-
-executable("common_enums_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_common_enums_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":common_enums",
-    "//third_party/googletest:gtest_main",
-  ]
-  sources = [
-    "common_enums_test.cc",
-  ]
-  testonly = true
-}
-
-executable("subtle_util_boringssl_test") {
-  configs -= [
-    "//build/config:no_rtti",
-  ]
-  output_name = "tink_subtle_subtle_util_boringssl_test_unittest"
-  public_configs = [
-    "//third_party/tink/cc:tink_config",
-  ]
-  public_deps = [
-    ":ec_util",
-    ":subtle_util_boringssl",
-    ":wycheproof_util",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:test_matchers",
-    "//third_party/tink/cc/util:test_util",
-    "//third_party/boringssl:crypto",
-    "//third_party/abseil-cpp/absl/strings",
-    "//third_party/googletest:gtest_main",
-    "//third_party/rapidjson",
-  ]
-  sources = [
-    "subtle_util_boringssl_test.cc",
-  ]
-  testonly = true
+  public_configs = [ "//third_party/tink:tink_config" ]
 }
 
