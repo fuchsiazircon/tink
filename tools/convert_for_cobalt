@@ -628,9 +628,6 @@ class CMakeWriter(BuildFileWriter):
       self.WriteFunction('add_subdirectory', subdir)
     self.nl()
 
-    if not self._build_file.HasProto():
-      return
-
   def WriteTarget(self, target):
     # Skip cc_proto_lib targets.
     if isinstance(target, CcProtoLibTarget):
@@ -689,6 +686,16 @@ class CMakeWriter(BuildFileWriter):
       return self._target_prefix + '_' + target.GetCMakeDep()
     return dep.GetCMakeDep()
 
+class GnWriter(BuildFileWriter):
+  def WriteHeader(self):
+    super(GnWriter, self).WriteHeader()
+    if not self._build_file.HasProto():
+      return
+
+    self.emitnl('import("//third_party/protobuf/proto_library.gni")')
+
+  def GetBuildFilePath(self, build_file):
+    return os.path.join(self._rootdir, build_file.dirpath, 'BUILD.gn')
 
 def main(args):
   script_path = os.path.abspath(args[0])
@@ -717,8 +724,11 @@ def main(args):
   build_files = CreateBuildFiles(targets)
   cmake_writer = CMakeWriter(
       rootdir=tink_path, target_prefix='tink', build_graph=graph, max_line=80)
+  gn_writer = GnWriter(
+      rootdir=tink_path, build_graph=graph, max_line=80)
   for f in build_files:
     cmake_writer.WriteBuildFile(f)
+    gn_writer.WriteBuildFile(f)
 
 
 if __name__ == '__main__':
