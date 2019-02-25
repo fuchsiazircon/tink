@@ -12,12 +12,14 @@ add_subdirectory(subtle)
 add_subdirectory(util)
 
 # CC Library : aead
+# CC Library : aead
 add_library(tink_cc_aead aead.h)
 set_target_properties(tink_cc_aead PROPERTIES LINKER_LANGUAGE CXX)
 tink_export_hdrs(aead.h)
 add_dependencies(tink_cc_aead tink_cc_util_statusor)
 target_link_libraries(tink_cc_aead tink_cc_util_statusor absl::strings)
 
+# CC Library : deterministic_aead
 # CC Library : deterministic_aead
 add_library(tink_cc_deterministic_aead deterministic_aead.h)
 set_target_properties(tink_cc_deterministic_aead PROPERTIES LINKER_LANGUAGE CXX)
@@ -30,6 +32,7 @@ target_link_libraries(
 )
 
 # CC Library : hybrid_decrypt
+# CC Library : hybrid_decrypt
 add_library(tink_cc_hybrid_decrypt hybrid_decrypt.h)
 set_target_properties(tink_cc_hybrid_decrypt PROPERTIES LINKER_LANGUAGE CXX)
 tink_export_hdrs(hybrid_decrypt.h)
@@ -41,6 +44,7 @@ target_link_libraries(
 )
 
 # CC Library : hybrid_encrypt
+# CC Library : hybrid_encrypt
 add_library(tink_cc_hybrid_encrypt hybrid_encrypt.h)
 set_target_properties(tink_cc_hybrid_encrypt PROPERTIES LINKER_LANGUAGE CXX)
 tink_export_hdrs(hybrid_encrypt.h)
@@ -51,6 +55,7 @@ target_link_libraries(
   absl::strings
 )
 
+# CC Library : mac
 # CC Library : mac
 add_library(tink_cc_mac mac.h)
 set_target_properties(tink_cc_mac PROPERTIES LINKER_LANGUAGE CXX)
@@ -64,6 +69,7 @@ target_link_libraries(
 )
 
 # CC Library : public_key_sign
+# CC Library : public_key_sign
 add_library(tink_cc_public_key_sign public_key_sign.h)
 set_target_properties(tink_cc_public_key_sign PROPERTIES LINKER_LANGUAGE CXX)
 tink_export_hdrs(public_key_sign.h)
@@ -75,6 +81,7 @@ target_link_libraries(
 )
 
 # CC Library : public_key_verify
+# CC Library : public_key_verify
 add_library(tink_cc_public_key_verify public_key_verify.h)
 set_target_properties(tink_cc_public_key_verify PROPERTIES LINKER_LANGUAGE CXX)
 tink_export_hdrs(public_key_verify.h)
@@ -85,6 +92,7 @@ target_link_libraries(
   absl::strings
 )
 
+# CC Library : keyset_reader
 # CC Library : keyset_reader
 add_library(tink_cc_keyset_reader keyset_reader.h)
 set_target_properties(tink_cc_keyset_reader PROPERTIES LINKER_LANGUAGE CXX)
@@ -101,6 +109,7 @@ target_link_libraries(
 )
 
 # CC Library : keyset_writer
+# CC Library : keyset_writer
 add_library(tink_cc_keyset_writer keyset_writer.h)
 set_target_properties(tink_cc_keyset_writer PROPERTIES LINKER_LANGUAGE CXX)
 tink_export_hdrs(keyset_writer.h)
@@ -112,6 +121,7 @@ target_link_libraries(
 )
 
 # CC Library : catalogue
+# CC Library : catalogue
 add_library(tink_cc_catalogue catalogue.h)
 set_target_properties(tink_cc_catalogue PROPERTIES LINKER_LANGUAGE CXX)
 tink_export_hdrs(catalogue.h)
@@ -122,6 +132,7 @@ target_link_libraries(
   tink_cc_util_statusor
 )
 
+# CC Library : config
 # CC Library : config
 add_library(tink_cc_config config.h core/config.cc)
 tink_export_hdrs(config.h)
@@ -176,6 +187,7 @@ target_link_libraries(
 )
 
 # CC Library : crypto_format
+# CC Library : crypto_format
 add_library(tink_cc_crypto_format crypto_format.h core/crypto_format.cc)
 tink_export_hdrs(crypto_format.h)
 add_dependencies(
@@ -191,6 +203,7 @@ target_link_libraries(
   tink_proto_tink_lib
 )
 
+# CC Library : primitive_set
 # CC Library : primitive_set
 add_library(tink_cc_primitive_set primitive_set.h primitive_set.h)
 tink_export_hdrs(primitive_set.h)
@@ -212,6 +225,7 @@ target_link_libraries(
 )
 
 # CC Library : primitive_wrapper
+# CC Library : primitive_wrapper
 add_library(tink_cc_primitive_wrapper primitive_wrapper.h)
 set_target_properties(tink_cc_primitive_wrapper PROPERTIES LINKER_LANGUAGE CXX)
 tink_export_hdrs(primitive_wrapper.h)
@@ -226,6 +240,7 @@ target_link_libraries(
   tink_cc_util_statusor
 )
 
+# CC Library : registry
 # CC Library : registry
 add_library(tink_cc_registry registry.h)
 set_target_properties(tink_cc_registry PROPERTIES LINKER_LANGUAGE CXX)
@@ -244,6 +259,7 @@ target_link_libraries(
   absl::strings
 )
 
+# CC Library : keyset_handle
 # CC Library : keyset_handle
 add_library(tink_cc_keyset_handle keyset_handle.h core/keyset_handle.cc)
 tink_export_hdrs(keyset_handle.h)
@@ -272,6 +288,7 @@ target_link_libraries(
 )
 
 # CC Library : cleartext_keyset_handle
+# CC Library : cleartext_keyset_handle
 add_library(
   tink_cc_cleartext_keyset_handle
   cleartext_keyset_handle.h
@@ -295,6 +312,7 @@ target_link_libraries(
   tink_proto_tink_lib
 )
 
+# CC Library : key_manager
 # CC Library : key_manager
 add_library(tink_cc_key_manager key_manager.h core/key_manager.cc)
 tink_export_hdrs(key_manager.h)

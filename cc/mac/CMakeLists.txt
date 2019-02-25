@@ -4,6 +4,7 @@
 
 
 # CC Library : mac_wrapper
+# CC Library : mac_wrapper
 add_library(tink_cc_mac_mac_wrapper mac_wrapper.h mac_wrapper.cc)
 tink_export_hdrs(mac_wrapper.h)
 add_dependencies(
@@ -30,6 +31,7 @@ target_link_libraries(
 )
 
 # CC Library : mac_config
+# CC Library : mac_config
 add_library(tink_cc_mac_mac_config mac_config.h mac_config.cc)
 tink_export_hdrs(mac_config.h)
 add_dependencies(
@@ -49,6 +51,7 @@ target_link_libraries(
 )
 
 # CC Library : mac_catalogue
+# CC Library : mac_catalogue
 add_library(tink_cc_mac_mac_catalogue mac_catalogue.h mac_catalogue.cc)
 tink_export_hdrs(mac_catalogue.h)
 add_dependencies(
@@ -64,6 +67,7 @@ target_link_libraries(
   tink_cc_util_status
 )
 
+# CC Library : hmac_key_manager
 # CC Library : hmac_key_manager
 add_library(tink_cc_mac_hmac_key_manager hmac_key_manager.h hmac_key_manager.cc)
 tink_export_hdrs(hmac_key_manager.h)

@@ -4,6 +4,7 @@
 
 
 # CC Library : ind_cpa_cipher
+# CC Library : ind_cpa_cipher
 add_library(tink_cc_subtle_ind_cpa_cipher ind_cpa_cipher.h)
 set_target_properties(
   tink_cc_subtle_ind_cpa_cipher
@@ -19,6 +20,7 @@ target_link_libraries(
   absl::strings
 )
 
+# CC Library : ecies_hkdf_recipient_kem_boringssl
 # CC Library : ecies_hkdf_recipient_kem_boringssl
 add_library(
   tink_cc_subtle_ecies_hkdf_recipient_kem_boringssl
@@ -49,6 +51,7 @@ target_link_libraries(
 )
 
 # CC Library : ecies_hkdf_sender_kem_boringssl
+# CC Library : ecies_hkdf_sender_kem_boringssl
 add_library(
   tink_cc_subtle_ecies_hkdf_sender_kem_boringssl
   ecies_hkdf_sender_kem_boringssl.h
@@ -76,6 +79,7 @@ target_link_libraries(
 )
 
 # CC Library : ec_util
+# CC Library : ec_util
 add_library(tink_cc_subtle_ec_util ec_util.h ec_util.cc)
 tink_export_hdrs(ec_util.h)
 add_dependencies(
@@ -98,6 +102,7 @@ target_link_libraries(
 )
 
 # CC Library : hkdf
+# CC Library : hkdf
 add_library(tink_cc_subtle_hkdf hkdf.h hkdf.cc)
 tink_export_hdrs(hkdf.h)
 add_dependencies(
@@ -119,6 +124,7 @@ target_link_libraries(
   absl::strings
 )
 
+# CC Library : hmac_boringssl
 # CC Library : hmac_boringssl
 add_library(tink_cc_subtle_hmac_boringssl hmac_boringssl.h hmac_boringssl.cc)
 tink_export_hdrs(hmac_boringssl.h)
@@ -143,6 +149,7 @@ target_link_libraries(
   absl::strings
 )
 
+# CC Library : aes_gcm_boringssl
 # CC Library : aes_gcm_boringssl
 add_library(
   tink_cc_subtle_aes_gcm_boringssl
@@ -172,6 +179,7 @@ target_link_libraries(
 )
 
 # CC Library : aes_eax_boringssl
+# CC Library : aes_eax_boringssl
 add_library(
   tink_cc_subtle_aes_eax_boringssl
   aes_eax_boringssl.h
@@ -199,6 +207,7 @@ target_link_libraries(
   absl::strings
 )
 
+# CC Library : encrypt_then_authenticate
 # CC Library : encrypt_then_authenticate
 add_library(
   tink_cc_subtle_encrypt_then_authenticate
@@ -231,6 +240,7 @@ target_link_libraries(
 )
 
 # CC Library : aes_ctr_boringssl
+# CC Library : aes_ctr_boringssl
 add_library(
   tink_cc_subtle_aes_ctr_boringssl
   aes_ctr_boringssl.h
@@ -259,10 +269,12 @@ target_link_libraries(
 )
 
 # CC Library : random
+# CC Library : random
 add_library(tink_cc_subtle_random random.h random.cc)
 tink_export_hdrs(random.h)
 target_link_libraries(tink_cc_subtle_random crypto)
 
+# CC Library : xchacha20_poly1305_boringssl
 # CC Library : xchacha20_poly1305_boringssl
 add_library(
   tink_cc_subtle_xchacha20_poly1305_boringssl
@@ -294,9 +306,11 @@ target_link_libraries(
 )
 
 # CC Library : common_enums
+# CC Library : common_enums
 add_library(tink_cc_subtle_common_enums common_enums.h common_enums.cc)
 tink_export_hdrs(common_enums.h)
 
+# CC Library : subtle_util_boringssl
 # CC Library : subtle_util_boringssl
 add_library(
   tink_cc_subtle_subtle_util_boringssl

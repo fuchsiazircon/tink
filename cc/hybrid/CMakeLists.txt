@@ -4,6 +4,7 @@
 
 
 # CC Library : hybrid_config
+# CC Library : hybrid_config
 add_library(tink_cc_hybrid_hybrid_config hybrid_config.h hybrid_config.cc)
 tink_export_hdrs(hybrid_config.h)
 add_dependencies(
@@ -26,6 +27,7 @@ target_link_libraries(
   absl::memory
 )
 
+# CC Library : hybrid_decrypt_wrapper
 # CC Library : hybrid_decrypt_wrapper
 add_library(
   tink_cc_hybrid_hybrid_decrypt_wrapper
@@ -58,6 +60,7 @@ target_link_libraries(
 )
 
 # CC Library : hybrid_encrypt_wrapper
+# CC Library : hybrid_encrypt_wrapper
 add_library(
   tink_cc_hybrid_hybrid_encrypt_wrapper
   hybrid_encrypt_wrapper.h
@@ -89,6 +92,7 @@ target_link_libraries(
 )
 
 # CC Library : hybrid_decrypt_catalogue
+# CC Library : hybrid_decrypt_catalogue
 add_library(
   tink_cc_hybrid_hybrid_decrypt_catalogue
   hybrid_decrypt_catalogue.h
@@ -114,6 +118,7 @@ target_link_libraries(
   tink_cc_util_statusor
 )
 
+# CC Library : hybrid_decrypt_factory
 # CC Library : hybrid_decrypt_factory
 add_library(
   tink_cc_hybrid_hybrid_decrypt_factory
@@ -146,6 +151,7 @@ target_link_libraries(
 )
 
 # CC Library : hybrid_encrypt_catalogue
+# CC Library : hybrid_encrypt_catalogue
 add_library(
   tink_cc_hybrid_hybrid_encrypt_catalogue
   hybrid_encrypt_catalogue.h
@@ -171,6 +177,7 @@ target_link_libraries(
   tink_cc_util_statusor
 )
 
+# CC Library : hybrid_encrypt_factory
 # CC Library : hybrid_encrypt_factory
 add_library(
   tink_cc_hybrid_hybrid_encrypt_factory
@@ -203,6 +210,7 @@ target_link_libraries(
 )
 
 # CC Library : hybrid_key_templates
+# CC Library : hybrid_key_templates
 add_library(
   tink_cc_hybrid_hybrid_key_templates
   hybrid_key_templates.h
@@ -225,6 +233,7 @@ target_link_libraries(
   absl::strings
 )
 
+# CC Library : ecies_aead_hkdf_dem_helper
 # CC Library : ecies_aead_hkdf_dem_helper
 add_library(
   tink_cc_hybrid_ecies_aead_hkdf_dem_helper
@@ -261,6 +270,7 @@ target_link_libraries(
 )
 
 # CC Library : ecies_aead_hkdf_hybrid_decrypt
+# CC Library : ecies_aead_hkdf_hybrid_decrypt
 add_library(
   tink_cc_hybrid_ecies_aead_hkdf_hybrid_decrypt
   ecies_aead_hkdf_hybrid_decrypt.h
@@ -294,6 +304,7 @@ target_link_libraries(
   tink_proto_tink_lib
 )
 
+# CC Library : ecies_aead_hkdf_hybrid_encrypt
 # CC Library : ecies_aead_hkdf_hybrid_encrypt
 add_library(
   tink_cc_hybrid_ecies_aead_hkdf_hybrid_encrypt
@@ -332,6 +343,7 @@ target_link_libraries(
   tink_proto_tink_lib
 )
 
+# CC Library : ecies_aead_hkdf_private_key_manager
 # CC Library : ecies_aead_hkdf_private_key_manager
 add_library(
   tink_cc_hybrid_ecies_aead_hkdf_private_key_manager
@@ -376,6 +388,7 @@ target_link_libraries(
   absl::strings
 )
 
+# CC Library : ecies_aead_hkdf_public_key_manager
 # CC Library : ecies_aead_hkdf_public_key_manager
 add_library(
   tink_cc_hybrid_ecies_aead_hkdf_public_key_manager

@@ -4,6 +4,7 @@
 
 
 # CC Library : public_key_verify_wrapper
+# CC Library : public_key_verify_wrapper
 add_library(
   tink_cc_signature_public_key_verify_wrapper
   public_key_verify_wrapper.h
@@ -34,6 +35,7 @@ target_link_libraries(
   absl::strings
 )
 
+# CC Library : public_key_sign_wrapper
 # CC Library : public_key_sign_wrapper
 add_library(
   tink_cc_signature_public_key_sign_wrapper

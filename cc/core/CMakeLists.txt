@@ -4,6 +4,7 @@
 
 
 # CC Library : registry_impl
+# CC Library : registry_impl
 add_library(tink_cc_core_registry_impl registry_impl.h registry_impl.cc)
 tink_export_hdrs(registry_impl.h)
 add_dependencies(
@@ -36,6 +37,7 @@ target_link_libraries(
   absl::synchronization
 )
 
+# CC Library : key_manager_base
 # CC Library : key_manager_base
 add_library(tink_cc_core_key_manager_base key_manager_base.h)
 set_target_properties(

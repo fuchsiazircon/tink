@@ -4,6 +4,7 @@
 
 
 # CC Library : aead_wrapper
+# CC Library : aead_wrapper
 add_library(tink_cc_aead_aead_wrapper aead_wrapper.h aead_wrapper.cc)
 tink_export_hdrs(aead_wrapper.h)
 add_dependencies(
@@ -33,6 +34,7 @@ target_link_libraries(
 )
 
 # CC Library : aead_catalogue
+# CC Library : aead_catalogue
 add_library(tink_cc_aead_aead_catalogue aead_catalogue.h aead_catalogue.cc)
 tink_export_hdrs(aead_catalogue.h)
 add_dependencies(
@@ -59,6 +61,7 @@ target_link_libraries(
 )
 
 # CC Library : aead_config
+# CC Library : aead_config
 add_library(tink_cc_aead_aead_config aead_config.h aead_config.cc)
 tink_export_hdrs(aead_config.h)
 add_dependencies(
@@ -81,6 +84,7 @@ target_link_libraries(
   absl::memory
 )
 
+# CC Library : aead_key_templates
 # CC Library : aead_key_templates
 add_library(
   tink_cc_aead_aead_key_templates
@@ -107,6 +111,7 @@ target_link_libraries(
   tink_proto_xchacha20_poly1305_lib
 )
 
+# CC Library : aes_eax_key_manager
 # CC Library : aes_eax_key_manager
 add_library(
   tink_cc_aead_aes_eax_key_manager
@@ -149,6 +154,7 @@ target_link_libraries(
 )
 
 # CC Library : aes_gcm_key_manager
+# CC Library : aes_gcm_key_manager
 add_library(
   tink_cc_aead_aes_gcm_key_manager
   aes_gcm_key_manager.h
@@ -189,6 +195,7 @@ target_link_libraries(
   absl::base
 )
 
+# CC Library : aes_ctr_hmac_aead_key_manager
 # CC Library : aes_ctr_hmac_aead_key_manager
 add_library(
   tink_cc_aead_aes_ctr_hmac_aead_key_manager
@@ -240,6 +247,7 @@ target_link_libraries(
   absl::base
 )
 
+# CC Library : xchacha20_poly1305_key_manager
 # CC Library : xchacha20_poly1305_key_manager
 add_library(
   tink_cc_aead_xchacha20_poly1305_key_manager

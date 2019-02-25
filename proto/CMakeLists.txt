@@ -4,12 +4,15 @@
 
 
 # Proto Library : common_proto
+# Proto Library : common_proto
 tink_make_protobuf_cpp_lib(
   tink_proto_common_lib
   TINK_PROTO_COMMON_LIB_PROTO_HDRS
   common
 )
 
+# CC Proto Library : common_cc_proto
+# Proto Library : tink_proto
 # Proto Library : tink_proto
 tink_make_protobuf_cpp_lib(
   tink_proto_tink_lib
@@ -19,6 +22,8 @@ tink_make_protobuf_cpp_lib(
 add_dependencies(tink_proto_tink_lib tink_proto_common_lib)
 target_link_libraries(tink_proto_tink_lib tink_proto_common_lib)
 
+# CC Proto Library : tink_cc_proto
+# Proto Library : config_proto
 # Proto Library : config_proto
 tink_make_protobuf_cpp_lib(
   tink_proto_config_lib
@@ -26,6 +31,8 @@ tink_make_protobuf_cpp_lib(
   config
 )
 
+# CC Proto Library : config_cc_proto
+# Proto Library : ecdsa_proto
 # Proto Library : ecdsa_proto
 tink_make_protobuf_cpp_lib(
   tink_proto_ecdsa_lib
@@ -35,6 +42,8 @@ tink_make_protobuf_cpp_lib(
 add_dependencies(tink_proto_ecdsa_lib tink_proto_common_lib)
 target_link_libraries(tink_proto_ecdsa_lib tink_proto_common_lib)
 
+# CC Proto Library : ecdsa_cc_proto
+# Proto Library : hmac_proto
 # Proto Library : hmac_proto
 tink_make_protobuf_cpp_lib(
   tink_proto_hmac_lib
@@ -44,6 +53,8 @@ tink_make_protobuf_cpp_lib(
 add_dependencies(tink_proto_hmac_lib tink_proto_common_lib)
 target_link_libraries(tink_proto_hmac_lib tink_proto_common_lib)
 
+# CC Proto Library : hmac_cc_proto
+# Proto Library : aes_ctr_proto
 # Proto Library : aes_ctr_proto
 tink_make_protobuf_cpp_lib(
   tink_proto_aes_ctr_lib
@@ -51,6 +62,7 @@ tink_make_protobuf_cpp_lib(
   aes_ctr
 )
 
+# Proto Library : aes_ctr_hmac_aead_proto
 # Proto Library : aes_ctr_hmac_aead_proto
 tink_make_protobuf_cpp_lib(
   tink_proto_aes_ctr_hmac_aead_lib
@@ -68,6 +80,8 @@ target_link_libraries(
   tink_proto_hmac_lib
 )
 
+# CC Proto Library : aes_ctr_hmac_aead_cc_proto
+# Proto Library : aes_gcm_proto
 # Proto Library : aes_gcm_proto
 tink_make_protobuf_cpp_lib(
   tink_proto_aes_gcm_lib
@@ -75,6 +89,8 @@ tink_make_protobuf_cpp_lib(
   aes_gcm
 )
 
+# CC Proto Library : aes_gcm_cc_proto
+# Proto Library : aes_eax_proto
 # Proto Library : aes_eax_proto
 tink_make_protobuf_cpp_lib(
   tink_proto_aes_eax_lib
@@ -82,6 +98,8 @@ tink_make_protobuf_cpp_lib(
   aes_eax
 )
 
+# CC Proto Library : aes_eax_cc_proto
+# Proto Library : ecies_aead_hkdf_proto
 # Proto Library : ecies_aead_hkdf_proto
 tink_make_protobuf_cpp_lib(
   tink_proto_ecies_aead_hkdf_lib
@@ -99,6 +117,8 @@ target_link_libraries(
   tink_proto_tink_lib
 )
 
+# CC Proto Library : ecies_aead_hkdf_cc_proto
+# Proto Library : xchacha20_poly1305_proto
 # Proto Library : xchacha20_poly1305_proto
 tink_make_protobuf_cpp_lib(
   tink_proto_xchacha20_poly1305_lib
@@ -106,6 +126,8 @@ tink_make_protobuf_cpp_lib(
   xchacha20_poly1305
 )
 
+# CC Proto Library : xchacha20_poly1305_cc_proto
+# Proto Library : empty_proto
 # Proto Library : empty_proto
 tink_make_protobuf_cpp_lib(
   tink_proto_empty_lib
@@ -113,3 +135,4 @@ tink_make_protobuf_cpp_lib(
   empty
 )
 
+# CC Proto Library : empty_cc_proto
