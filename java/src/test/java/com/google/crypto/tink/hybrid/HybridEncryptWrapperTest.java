@@ -69,7 +69,7 @@ public class HybridEncryptWrapperTest {
         TestUtil.createKey(
             TestUtil.createKeyData(
                 primaryPrivProto,
-                EciesAeadHkdfPrivateKeyManager.TYPE_URL,
+                new EciesAeadHkdfPrivateKeyManager().getKeyType(),
                 KeyData.KeyMaterialType.ASYMMETRIC_PRIVATE),
             8,
             KeyStatusType.ENABLED,
@@ -78,7 +78,7 @@ public class HybridEncryptWrapperTest {
         TestUtil.createKey(
             TestUtil.createKeyData(
                 primaryPrivProto.getPublicKey(),
-                EciesAeadHkdfPublicKeyManager.TYPE_URL,
+                new EciesAeadHkdfPublicKeyManager().getKeyType(),
                 KeyData.KeyMaterialType.ASYMMETRIC_PUBLIC),
             42,
             KeyStatusType.ENABLED,
@@ -92,7 +92,7 @@ public class HybridEncryptWrapperTest {
         TestUtil.createKey(
             TestUtil.createKeyData(
                 rawPrivProto,
-                EciesAeadHkdfPrivateKeyManager.TYPE_URL,
+                new EciesAeadHkdfPrivateKeyManager().getKeyType(),
                 KeyData.KeyMaterialType.ASYMMETRIC_PRIVATE),
             11,
             KeyStatusType.ENABLED,
@@ -101,7 +101,7 @@ public class HybridEncryptWrapperTest {
         TestUtil.createKey(
             TestUtil.createKeyData(
                 rawPrivProto.getPublicKey(),
-                EciesAeadHkdfPublicKeyManager.TYPE_URL,
+                new EciesAeadHkdfPublicKeyManager().getKeyType(),
                 KeyData.KeyMaterialType.ASYMMETRIC_PUBLIC),
             43,
             KeyStatusType.ENABLED,
@@ -111,9 +111,11 @@ public class HybridEncryptWrapperTest {
     KeysetHandle keysetHandlePriv =
         TestUtil.createKeysetHandle(TestUtil.createKeyset(primaryPriv, rawPriv));
     HybridEncrypt hybridEncrypt =
-        new HybridEncryptWrapper().wrap(Registry.getPrimitives(keysetHandlePub));
+        new HybridEncryptWrapper()
+            .wrap(Registry.getPrimitives(keysetHandlePub, HybridEncrypt.class));
     HybridDecrypt hybridDecrypt =
-        new HybridDecryptWrapper().wrap(Registry.getPrimitives(keysetHandlePriv));
+        new HybridDecryptWrapper()
+            .wrap(Registry.getPrimitives(keysetHandlePriv, HybridDecrypt.class));
     byte[] plaintext = Random.randBytes(20);
     byte[] contextInfo = Random.randBytes(20);
     byte[] ciphertext = hybridEncrypt.encrypt(plaintext, contextInfo);

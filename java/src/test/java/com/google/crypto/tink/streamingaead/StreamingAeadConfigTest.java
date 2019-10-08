@@ -17,12 +17,10 @@
 package com.google.crypto.tink.streamingaead;
 
 import static com.google.common.truth.Truth.assertThat;
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 import com.google.crypto.tink.Registry;
-import com.google.crypto.tink.TestUtil;
-import com.google.crypto.tink.proto.RegistryConfig;
+import com.google.crypto.tink.StreamingAead;
 import java.security.GeneralSecurityException;
 import org.junit.FixMethodOrder;
 import org.junit.Test;
@@ -57,7 +55,7 @@ public class StreamingAeadConfigTest {
     }
     String typeUrl = "type.googleapis.com/google.crypto.tink.AesCtrHmacStreamingKey";
     try {
-      Registry.getKeyManager(typeUrl);
+      Registry.getUntypedKeyManager(typeUrl);
       fail("Expected GeneralSecurityException");
     } catch (GeneralSecurityException e) {
       assertThat(e.toString()).contains("No key manager found");
@@ -66,57 +64,10 @@ public class StreamingAeadConfigTest {
     // Initialize the config.
     StreamingAeadConfig.register();
 
-    // Now the catalogues should be present.
-    Registry.getCatalogue("TinkStreamingAead");
-
     // After registration the key manager should be present.
-    Registry.getKeyManager(typeUrl);
+    Registry.getKeyManager(typeUrl, StreamingAead.class);
 
     // Running init() manually again should succeed.
     StreamingAeadConfig.register();
-  }
-
-  @Test
-  public void testConfigContents_1_1_0() throws Exception {
-    RegistryConfig config = StreamingAeadConfig.TINK_1_1_0;
-    assertEquals(2, config.getEntryCount());
-    assertEquals("TINK_STREAMINGAEAD_1_1_0", config.getConfigName());
-
-    TestUtil.verifyConfigEntry(
-        config.getEntry(0),
-        "TinkStreamingAead",
-        "StreamingAead",
-        "type.googleapis.com/google.crypto.tink.AesCtrHmacStreamingKey",
-        true,
-        0);
-    TestUtil.verifyConfigEntry(
-        config.getEntry(1),
-        "TinkStreamingAead",
-        "StreamingAead",
-        "type.googleapis.com/google.crypto.tink.AesGcmHkdfStreamingKey",
-        true,
-        0);
-  }
-
-  @Test
-  public void testConfigContents_LATEST() throws Exception {
-    RegistryConfig config = StreamingAeadConfig.LATEST;
-    assertEquals(2, config.getEntryCount());
-    assertEquals("TINK_STREAMINGAEAD", config.getConfigName());
-
-    TestUtil.verifyConfigEntry(
-        config.getEntry(0),
-        "TinkStreamingAead",
-        "StreamingAead",
-        "type.googleapis.com/google.crypto.tink.AesCtrHmacStreamingKey",
-        true,
-        0);
-    TestUtil.verifyConfigEntry(
-        config.getEntry(1),
-        "TinkStreamingAead",
-        "StreamingAead",
-        "type.googleapis.com/google.crypto.tink.AesGcmHkdfStreamingKey",
-        true,
-        0);
   }
 }

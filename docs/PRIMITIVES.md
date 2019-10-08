@@ -5,14 +5,75 @@ so-called _primitives_, which provide an abstract representation of the provided
 functionality.  Currently Tink supports the following cryptographic operations
 via the corresponding primitives:
 
-- authenticated encryption with associated data (primitive: AEAD)
-- message authentication codes (primitive: MAC),
-- digital signatures (primitives: PublicKeySign and PublicKeyVerify)
-- hybrid encryption (primitives: HybridEncrypt and HybridDecrypt).
+-   authenticated encryption with associated data (primitive: AEAD)
+-   *streaming* authenticated encryption with associated data (primitive:
+    StreamingAead)
+-   *deterministic* authenticated encryption with associated data (primitive:
+    DeterministicAead)
+-   message authentication codes (primitive: MAC),
+-   digital signatures (primitives: PublicKeySign and PublicKeyVerify)
+-   hybrid encryption (primitives: HybridEncrypt and HybridDecrypt).
 
-This document describes the main properties of Tink’s primitives.
+The tables in the section below summarise the current implementations of
+primitives available in the corresponding languages, and the subsequent sections
+describe the main properties of Tink primitives.
 
-General properties of all primitives:
+## Supported primitives and their implementations
+
+**Primitive**      | **Java** | **C++** | **ObjC** | **Go**
+------------------ | -------- | ------- | -------- | ------
+AEAD               | yes      | yes     | yes      | yes
+Streaming AEAD     | yes      | yes     | no       | no
+Deterministic AEAD | yes      | yes     | yes      | yes
+MAC                | yes      | yes     | yes      | yes
+Digital Signatures | yes      | yes     | yes      | yes
+Hybrid Encryption  | yes      | yes     | yes      | yes
+
+In development: JavaScript and Python.
+
+### Java
+
+Primitive          | Java Implementations
+------------------ | ---------------------------------------------------------------------------------
+AEAD               | AES-EAX, AES-GCM, AES-CTR-HMAC, KMS Envelope, CHACHA20-POLY1305, XCHACHA-POLY1305
+Streaming AEAD     | AES-GCM-HKDF-STREAMING, AES-CTR-HMAC-STREAMING
+Deterministic AEAD | AES-SIV
+MAC                | HMAC-SHA2
+Digital Signatures | ECDSA over NIST curves, Ed25519, RSA-SSA-PKCS1, RSA-SSA-PSS
+Hybrid Encryption  | ECIES with AEAD and HKDF
+
+### C++
+
+Primitive          | C++ Implementations
+------------------ | ----------------------------------------------------------------
+AEAD               | AES-GCM, AES-CTR-HMAC, AES-EAX, KMS Envelope, XCHACHA20-POLY1305
+Streaming AEAD     | AES-GCM-HKDF-STREAMING, AES-CTR-HMAC-STREAMING
+Deterministic AEAD | AES-SIV
+MAC                | HMAC-SHA2, AES-CMAC
+Digital Signatures | ECDSA over NIST curves, Ed25519, RSA-SSA-PKCS1, RSA-SSA-PSS
+Hybrid Encryption  | ECIES with AEAD and HKDF
+
+### Objective-C
+
+Primitive          | Objective-C Implementations
+------------------ | -----------------------------------------------------------
+AEAD               | AES-GCM, AES-CTR-HMAC, AES-EAX, XCHACHA20-POLY1305
+Deterministic AEAD | AES-SIV
+MAC                | HMAC-SHA2
+Digital Signatures | ECDSA over NIST curves, Ed25519, RSA-SSA-PKCS1, RSA-SSA-PSS
+Hybrid Encryption  | ECIES with AEAD and HKDF
+
+### Golang
+
+Primitive          | Golang Implementations
+------------------ | ----------------------------------------------------------
+AEAD               | AES-GCM, AES-CTR-HMAC, CHACHA20-PLOY1305, XCHACHA-POLY1305
+Deterministic AEAD | AES-SIV
+MAC                | HMAC-SHA2
+Digital Signatures | ECDSA over NIST curves, Ed25519
+Hybrid Encryption  | ECIES with AEAD and HKDF
+
+## General properties of all primitives:
 
 - stateless (hence thread-safe)
 - copy-safe (for the parameters)
@@ -22,12 +83,17 @@ General properties of all primitives:
 
 AEAD primitive (Authenticated Encryption with Associated Data) provides
 functionality of symmetric authenticated encryption. Implementations of this
-primitive are secure against adaptive chosen ciphertext attacks.  When
-encrypting a plaintext one can optionally provide _associated data_ that should
-be authenticated but not encrypted. That is, the encryption with associated data
-ensures authenticity (ie. who the sender is) and integrity (ie. data has not
-been tampered with) of that data, but not its secrecy
-(see [RFC 5116](https://tools.ietf.org/html/rfc5116)).
+primitive are secure against adaptive chosen ciphertext attacks.
+
+When encrypting a plaintext one can optionally provide _associated data_ that
+should be authenticated but not encrypted. That is, the encryption with
+associated data ensures authenticity (ie. who the sender is) and integrity (ie.
+data has not been tampered with) of that data, but not its secrecy (see
+[RFC 5116](https://tools.ietf.org/html/rfc5116)). This is often used for binding
+encryptions to a context. For example, in a banking database the contents of a
+row (e.g. bank account balance) can be encrypted using the customer's id as
+_associated data_. This would prevent swapping encrypted data between customers'
+records.
 
 Minimal properties:
 

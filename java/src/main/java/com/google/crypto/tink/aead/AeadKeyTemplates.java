@@ -134,7 +134,7 @@ public final class AeadKeyTemplates {
    */
   public static final KeyTemplate CHACHA20_POLY1305 =
       KeyTemplate.newBuilder()
-          .setTypeUrl(ChaCha20Poly1305KeyManager.TYPE_URL)
+          .setTypeUrl(new ChaCha20Poly1305KeyManager().getKeyType())
           .setOutputPrefixType(OutputPrefixType.TINK)
           .build();
 
@@ -146,7 +146,7 @@ public final class AeadKeyTemplates {
    */
   public static final KeyTemplate XCHACHA20_POLY1305 =
       KeyTemplate.newBuilder()
-          .setTypeUrl(XChaCha20Poly1305KeyManager.TYPE_URL)
+          .setTypeUrl(new XChaCha20Poly1305KeyManager().getKeyType())
           .setOutputPrefixType(OutputPrefixType.TINK)
           .build();
 
@@ -160,7 +160,7 @@ public final class AeadKeyTemplates {
         .build();
     return KeyTemplate.newBuilder()
         .setValue(format.toByteString())
-        .setTypeUrl(AesGcmKeyManager.TYPE_URL)
+        .setTypeUrl(new AesGcmKeyManager().getKeyType())
         .setOutputPrefixType(OutputPrefixType.TINK)
         .build();
   }
@@ -176,7 +176,7 @@ public final class AeadKeyTemplates {
         .build();
     return KeyTemplate.newBuilder()
         .setValue(format.toByteString())
-        .setTypeUrl(AesEaxKeyManager.TYPE_URL)
+        .setTypeUrl(new AesEaxKeyManager().getKeyType())
         .setOutputPrefixType(OutputPrefixType.TINK)
         .build();
   }
@@ -202,7 +202,7 @@ public final class AeadKeyTemplates {
         .build();
     return KeyTemplate.newBuilder()
         .setValue(format.toByteString())
-        .setTypeUrl(AesCtrHmacAeadKeyManager.TYPE_URL)
+        .setTypeUrl(new AesCtrHmacAeadKeyManager().getKeyType())
         .setOutputPrefixType(OutputPrefixType.TINK)
         .build();
   }
@@ -217,7 +217,7 @@ public final class AeadKeyTemplates {
         .build();
     return KeyTemplate.newBuilder()
         .setValue(format.toByteString())
-        .setTypeUrl(KmsAeadKeyManager.TYPE_URL)
+        .setTypeUrl(new KmsAeadKeyManager().getKeyType())
         .setOutputPrefixType(OutputPrefixType.TINK)
         .build();
   }
@@ -235,7 +235,7 @@ public final class AeadKeyTemplates {
         .build();
     return KeyTemplate.newBuilder()
         .setValue(format.toByteString())
-        .setTypeUrl(KmsEnvelopeAeadKeyManager.TYPE_URL)
+        .setTypeUrl(new KmsEnvelopeAeadKeyManager().getKeyType())
         .setOutputPrefixType(OutputPrefixType.TINK)
         .build();
   }

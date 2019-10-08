@@ -13,17 +13,6 @@ source_set("aead") {
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
-# CC Library : deterministic_aead
-source_set("deterministic_aead") {
-  configs -= [ "//build/config:no_rtti" ]
-  sources = [ "deterministic_aead.h" ]
-  public_deps = [
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/abseil-cpp/absl/strings:strings",
-  ]
-  public_configs = [ "//third_party/tink:tink_config" ]
-}
-
 # CC Library : hybrid_decrypt
 source_set("hybrid_decrypt") {
   configs -= [ "//build/config:no_rtti" ]
@@ -58,28 +47,6 @@ source_set("mac") {
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
-# CC Library : public_key_sign
-source_set("public_key_sign") {
-  configs -= [ "//build/config:no_rtti" ]
-  sources = [ "public_key_sign.h" ]
-  public_deps = [
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/abseil-cpp/absl/strings:strings",
-  ]
-  public_configs = [ "//third_party/tink:tink_config" ]
-}
-
-# CC Library : public_key_verify
-source_set("public_key_verify") {
-  configs -= [ "//build/config:no_rtti" ]
-  sources = [ "public_key_verify.h" ]
-  public_deps = [
-    "//third_party/tink/cc/util:status",
-    "//third_party/abseil-cpp/absl/strings:strings",
-  ]
-  public_configs = [ "//third_party/tink:tink_config" ]
-}
-
 # CC Library : keyset_reader
 source_set("keyset_reader") {
   configs -= [ "//build/config:no_rtti" ]
@@ -109,40 +76,7 @@ source_set("catalogue") {
   public_deps = [
     ":key_manager",
     "//third_party/tink/cc/util:statusor",
-  ]
-  public_configs = [ "//third_party/tink:tink_config" ]
-}
-
-# CC Library : config
-source_set("config") {
-  configs -= [ "//build/config:no_rtti" ]
-  sources = [
-    "config.h",
-    "core/config.cc",
-  ]
-  public_deps = [
-    ":aead",
-    ":catalogue",
-    ":deterministic_aead",
-    ":hybrid_decrypt",
-    ":hybrid_encrypt",
-    ":key_manager",
-    ":mac",
-    ":public_key_sign",
-    ":public_key_verify",
-    ":registry",
-    "//third_party/tink/cc/aead:aead_wrapper",
-    "//third_party/tink/cc/daead:deterministic_aead_wrapper",
-    "//third_party/tink/cc/hybrid:hybrid_decrypt_wrapper",
-    "//third_party/tink/cc/hybrid:hybrid_encrypt_wrapper",
-    "//third_party/tink/cc/mac:mac_wrapper",
-    "//third_party/tink/cc/signature:public_key_sign_wrapper",
-    "//third_party/tink/cc/signature:public_key_verify_wrapper",
-    "//third_party/tink/cc/util:errors",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/proto:config_proto",
-    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/base:core_headers",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -257,6 +191,37 @@ source_set("key_manager") {
     "//third_party/tink/proto:tink_proto",
     "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/strings:strings",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : kms_client
+source_set("kms_client") {
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "kms_client.h" ]
+  public_deps = [
+    ":aead",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/strings:strings",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : kms_clients
+source_set("kms_clients") {
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "core/kms_clients.cc",
+    "kms_clients.h",
+  ]
+  public_deps = [
+    ":kms_client",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/base:base",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/synchronization:synchronization",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }

@@ -38,6 +38,8 @@ TEST_F(EnumsTest, testEllipticCurveType) {
             Enums::SubtleToProto(subtle::EllipticCurveType::NIST_P384));
   EXPECT_EQ(pb::EllipticCurveType::NIST_P521,
             Enums::SubtleToProto(subtle::EllipticCurveType::NIST_P521));
+  EXPECT_EQ(pb::EllipticCurveType::CURVE25519,
+            Enums::SubtleToProto(subtle::EllipticCurveType::CURVE25519));
   EXPECT_EQ(pb::EllipticCurveType::UNKNOWN_CURVE,
             Enums::SubtleToProto(subtle::EllipticCurveType::UNKNOWN_CURVE));
   EXPECT_EQ(pb::EllipticCurveType::UNKNOWN_CURVE,
@@ -49,6 +51,8 @@ TEST_F(EnumsTest, testEllipticCurveType) {
             Enums::ProtoToSubtle(pb::EllipticCurveType::NIST_P384));
   EXPECT_EQ(subtle::EllipticCurveType::NIST_P521,
             Enums::ProtoToSubtle(pb::EllipticCurveType::NIST_P521));
+  EXPECT_EQ(subtle::EllipticCurveType::CURVE25519,
+            Enums::ProtoToSubtle(pb::EllipticCurveType::CURVE25519));
   EXPECT_EQ(subtle::EllipticCurveType::UNKNOWN_CURVE,
             Enums::ProtoToSubtle(pb::EllipticCurveType::UNKNOWN_CURVE));
   EXPECT_EQ(subtle::EllipticCurveType::UNKNOWN_CURVE,
@@ -65,7 +69,7 @@ TEST_F(EnumsTest, testEllipticCurveType) {
       count++;
     }
   }
-  EXPECT_EQ(4, count);
+  EXPECT_EQ(5, count);
 }
 
 TEST_F(EnumsTest, testHashType) {
@@ -73,6 +77,8 @@ TEST_F(EnumsTest, testHashType) {
             Enums::SubtleToProto(subtle::HashType::SHA1));
   EXPECT_EQ(pb::HashType::SHA256,
             Enums::SubtleToProto(subtle::HashType::SHA256));
+  EXPECT_EQ(pb::HashType::SHA384,
+            Enums::SubtleToProto(subtle::HashType::SHA384));
   EXPECT_EQ(pb::HashType::SHA512,
             Enums::SubtleToProto(subtle::HashType::SHA512));
   EXPECT_EQ(pb::HashType::UNKNOWN_HASH,
@@ -84,6 +90,8 @@ TEST_F(EnumsTest, testHashType) {
             Enums::ProtoToSubtle(pb::HashType::SHA1));
   EXPECT_EQ(subtle::HashType::SHA256,
             Enums::ProtoToSubtle(pb::HashType::SHA256));
+  EXPECT_EQ(subtle::HashType::SHA384,
+            Enums::ProtoToSubtle(pb::HashType::SHA384));
   EXPECT_EQ(subtle::HashType::SHA512,
             Enums::ProtoToSubtle(pb::HashType::SHA512));
   EXPECT_EQ(subtle::HashType::UNKNOWN_HASH,
@@ -102,7 +110,7 @@ TEST_F(EnumsTest, testHashType) {
       count++;
     }
   }
-  EXPECT_EQ(4, count);
+  EXPECT_EQ(5, count);
 }
 
 TEST_F(EnumsTest, testEcPointFormat) {
@@ -218,6 +226,7 @@ TEST_F(EnumsTest, testHashName) {
 
   EXPECT_EQ(pb::HashType::SHA1, Enums::Hash("SHA1"));
   EXPECT_EQ(pb::HashType::SHA256, Enums::Hash("SHA256"));
+  EXPECT_EQ(pb::HashType::SHA384, Enums::Hash("SHA384"));
   EXPECT_EQ(pb::HashType::SHA512, Enums::Hash("SHA512"));
   EXPECT_EQ(pb::HashType::UNKNOWN_HASH, Enums::Hash("Other string"));
   EXPECT_EQ(pb::HashType::UNKNOWN_HASH, Enums::Hash("UNKNOWN_HASH"));
@@ -232,7 +241,7 @@ TEST_F(EnumsTest, testHashName) {
       count++;
     }
   }
-  EXPECT_EQ(4, count);
+  EXPECT_EQ(5, count);
 }
 
 TEST_F(EnumsTest, testKeyMaterialName) {

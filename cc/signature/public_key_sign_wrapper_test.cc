@@ -21,11 +21,14 @@
 #include "tink/public_key_sign.h"
 #include "tink/util/status.h"
 #include "tink/util/test_util.h"
+#include "tink/util/test_matchers.h"
 
-using crypto::tink::test::DummyPublicKeySign;
-using crypto::tink::test::DummyPublicKeyVerify;
-using google::crypto::tink::OutputPrefixType;
-using google::crypto::tink::Keyset;
+using ::crypto::tink::test::DummyPublicKeySign;
+using ::crypto::tink::test::DummyPublicKeyVerify;
+using ::crypto::tink::test::IsOk;
+using ::google::crypto::tink::Keyset;
+using ::google::crypto::tink::KeyStatusType;
+using ::google::crypto::tink::OutputPrefixType;
 
 namespace crypto {
 namespace tink {
@@ -67,16 +70,19 @@ TEST_F(PublicKeySignSetWrapperTest, testBasic) {
     key = keyset.add_key();
     key->set_output_prefix_type(OutputPrefixType::TINK);
     key->set_key_id(key_id_0);
+    key->set_status(KeyStatusType::ENABLED);
 
     uint32_t key_id_1 = 726329;
     key = keyset.add_key();
     key->set_output_prefix_type(OutputPrefixType::LEGACY);
     key->set_key_id(key_id_1);
+    key->set_status(KeyStatusType::ENABLED);
 
     uint32_t key_id_2 = 7213743;
     key = keyset.add_key();
     key->set_output_prefix_type(OutputPrefixType::RAW);
     key->set_key_id(key_id_2);
+    key->set_status(KeyStatusType::ENABLED);
 
     std::string signature_name_0 = "signature_0";
     std::string signature_name_1 = "signature_1";
@@ -101,7 +107,7 @@ TEST_F(PublicKeySignSetWrapperTest, testBasic) {
     ASSERT_TRUE(entry_result.ok());
 
     // The last key is the primary.
-    pk_sign_set->set_primary(entry_result.ValueOrDie());
+    ASSERT_THAT(pk_sign_set->set_primary(entry_result.ValueOrDie()), IsOk());
 
     // Wrap pk_sign_set and test the resulting PublicKeySign.
     auto pk_sign_result = PublicKeySignWrapper().Wrap(std::move(pk_sign_set));
@@ -124,6 +130,7 @@ TEST_F(PublicKeySignSetWrapperTest, testLegacySignatures) {
     uint32_t key_id = 1234543;
     key.set_output_prefix_type(OutputPrefixType::LEGACY);
     key.set_key_id(key_id);
+    key.set_status(KeyStatusType::ENABLED);
     std::string signature_name = "SomeLegacySignatures";
 
     std::unique_ptr<PrimitiveSet<PublicKeySign>> pk_sign_set(
@@ -133,7 +140,7 @@ TEST_F(PublicKeySignSetWrapperTest, testLegacySignatures) {
         new DummyPublicKeySign(signature_name));
     auto entry_result = pk_sign_set->AddPrimitive(std::move(pk_sign), key);
     ASSERT_TRUE(entry_result.ok());
-    pk_sign_set->set_primary(entry_result.ValueOrDie());
+    ASSERT_THAT(pk_sign_set->set_primary(entry_result.ValueOrDie()), IsOk());
 
     // Wrap pk_sign_set and test the resulting PublicKeySign.
     auto pk_sign_result = PublicKeySignWrapper().Wrap(std::move(pk_sign_set));

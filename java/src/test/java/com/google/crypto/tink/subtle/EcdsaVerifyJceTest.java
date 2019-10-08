@@ -51,8 +51,6 @@ public class EcdsaVerifyJceTest {
         "../wycheproof/testvectors/ecdsa_secp384r1_sha512_test.json", EcdsaEncoding.DER);
     testWycheproofVectors(
         "../wycheproof/testvectors/ecdsa_secp521r1_sha512_test.json", EcdsaEncoding.DER);
-    testWycheproofVectors(
-        "../wycheproof/testvectors/ecdsa_webcrypto_test.json", EcdsaEncoding.IEEE_P1363);
   }
 
   private static void testWycheproofVectors(String fileName, EcdsaEncoding encoding)
@@ -137,7 +135,7 @@ public class EcdsaVerifyJceTest {
       fail("Unsafe hash, should have thrown exception.");
     } catch (GeneralSecurityException e) {
       // Expected.
-      TestUtil.assertExceptionContains(e, "SHA1 is not safe");
+      TestUtil.assertExceptionContains(e, "Unsupported hash: SHA1");
     }
   }
 

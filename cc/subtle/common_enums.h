@@ -29,6 +29,7 @@ enum EllipticCurveType {
   NIST_P256 = 2,
   NIST_P384 = 3,
   NIST_P521 = 4,
+  CURVE25519 = 5,
 };
 
 enum EcPointFormat {
@@ -43,6 +44,7 @@ enum EcPointFormat {
 enum HashType {
   UNKNOWN_HASH = 0,
   SHA1 = 1,  // SHA1 for digital signature is deprecated but HMAC-SHA1 is fine.
+  SHA384 = 2,
   SHA256 = 3,
   SHA512 = 4,
 };

@@ -15,17 +15,20 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "tink/hybrid/hybrid_decrypt_wrapper.h"
+
+#include "gtest/gtest.h"
 #include "tink/hybrid_decrypt.h"
 #include "tink/primitive_set.h"
 #include "tink/util/status.h"
+#include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
-#include "gtest/gtest.h"
 
-using crypto::tink::test::DummyHybridDecrypt;
-using crypto::tink::test::DummyHybridEncrypt;
-using google::crypto::tink::OutputPrefixType;
-using google::crypto::tink::Keyset;
-
+using ::crypto::tink::test::DummyHybridDecrypt;
+using ::crypto::tink::test::DummyHybridEncrypt;
+using ::google::crypto::tink::Keyset;
+using ::google::crypto::tink::KeyStatusType;
+using ::google::crypto::tink::OutputPrefixType;
+using ::crypto::tink::test::IsOk;
 
 namespace crypto {
 namespace tink {
@@ -70,16 +73,19 @@ TEST_F(HybridDecryptSetWrapperTest, Basic) {
     key = keyset.add_key();
     key->set_output_prefix_type(OutputPrefixType::RAW);
     key->set_key_id(key_id_0);
+    key->set_status(KeyStatusType::ENABLED);
 
     uint32_t key_id_1 = 726329;
     key = keyset.add_key();
     key->set_output_prefix_type(OutputPrefixType::LEGACY);
     key->set_key_id(key_id_1);
+    key->set_status(KeyStatusType::ENABLED);
 
     uint32_t key_id_2 = 7213743;
     key = keyset.add_key();
     key->set_output_prefix_type(OutputPrefixType::TINK);
     key->set_key_id(key_id_2);
+    key->set_status(KeyStatusType::ENABLED);
 
     std::string hybrid_name_0 = "hybrid_0";
     std::string hybrid_name_1 = "hybrid_1";
@@ -101,7 +107,8 @@ TEST_F(HybridDecryptSetWrapperTest, Basic) {
         std::move(hybrid_decrypt), keyset.key(2));
     ASSERT_TRUE(entry_result.ok());
     // The last key is the primary.
-    hybrid_decrypt_set->set_primary(entry_result.ValueOrDie());
+    ASSERT_THAT(hybrid_decrypt_set->set_primary(entry_result.ValueOrDie()),
+                IsOk());
 
     // Wrap hybrid_decrypt_set and test the resulting HybridDecrypt.
     auto hybrid_decrypt_result = HybridDecryptWrapper().Wrap(

@@ -23,9 +23,11 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import com.google.crypto.tink.TestUtil.DummyAead;
 import com.google.crypto.tink.aead.AeadKeyTemplates;
 import com.google.crypto.tink.config.TinkConfig;
 import com.google.crypto.tink.mac.MacKeyTemplates;
+import com.google.crypto.tink.proto.AesGcmKey;
 import com.google.crypto.tink.proto.EcdsaPrivateKey;
 import com.google.crypto.tink.proto.KeyData;
 import com.google.crypto.tink.proto.KeyStatusType;
@@ -195,8 +197,20 @@ public class KeysetHandleTest {
                 KeyStatusType.ENABLED,
                 OutputPrefixType.TINK));
     KeysetHandle handle = KeysetHandle.fromKeyset(keyset);
-    // The TestKeyManager accepts AES128_GCM keys, but creates a DummyAead which always fails.
-    Aead aead = handle.getPrimitive(new KeyManagerBaseTest.TestKeyManager(), Aead.class);
+    // A key manager which accepts AES_GCM keys, but which creates a DummyAead primitive which
+    // always fails.
+    KeyManager<Aead> manager =
+        new KeyManagerImpl<>(
+            new KeyTypeManagerTest.TestKeyTypeManager(
+                new KeyTypeManagerTest.TestKeyTypeManager.PrimitiveFactory<Aead, AesGcmKey>(
+                    Aead.class) {
+                  @Override
+                  public Aead getPrimitive(AesGcmKey key) {
+                    return new DummyAead();
+                  }
+                }),
+            Aead.class);
+    Aead aead = handle.getPrimitive(manager, Aead.class);
     try {
       aead.encrypt(new byte[0], new byte[0]);
       fail("Expected GeneralSecurityException");
@@ -236,7 +250,7 @@ public class KeysetHandleTest {
   }
 
   @Test
-  public void readNoSecretFailForTypeSymmetric() throws Exception {
+  public void readNoSecretFailWithTypeSymmetric() throws Exception {
     String keyValue = "01234567890123456";
     Keyset keyset =
         TestUtil.createKeyset(
@@ -249,7 +263,8 @@ public class KeysetHandleTest {
       KeysetHandle unused = KeysetHandle.readNoSecret(keyset.toByteArray());
       fail("Expected GeneralSecurityException");
     } catch (GeneralSecurityException e) {
-      assertExceptionContains(e, "keyset contains secret key material");
+      assertExceptionContains(e, "keyset contains key material of type");
+      assertExceptionContains(e, " type.googleapis.com/google.crypto.tink.HmacKey");
     }
 
     try {
@@ -257,19 +272,19 @@ public class KeysetHandleTest {
           KeysetHandle.readNoSecret(BinaryKeysetReader.withBytes(keyset.toByteArray()));
       fail("Expected GeneralSecurityException");
     } catch (GeneralSecurityException e) {
-      assertExceptionContains(e, "keyset contains secret key material");
+      assertExceptionContains(e, "keyset contains key material");
     }
   }
 
   @Test
-  public void readNoSecretForTypeAssymmetricPrivate() throws Exception {
+  public void readNoSecretFailWithTypeAsymmetricPrivate() throws Exception {
     Keyset keyset = KeysetHandle.generateNew(SignatureKeyTemplates.ECDSA_P256).getKeyset();
 
     try {
       KeysetHandle unused = KeysetHandle.readNoSecret(keyset.toByteArray());
       fail("Expected GeneralSecurityException");
     } catch (GeneralSecurityException e) {
-      assertExceptionContains(e, "keyset contains secret key material");
+      assertExceptionContains(e, "keyset contains key material");
     }
 
     try {
@@ -277,7 +292,7 @@ public class KeysetHandleTest {
           KeysetHandle.readNoSecret(BinaryKeysetReader.withBytes(keyset.toByteArray()));
       fail("Expected GeneralSecurityException");
     } catch (GeneralSecurityException e) {
-      assertExceptionContains(e, "keyset contains secret key material");
+      assertExceptionContains(e, "keyset contains key material");
     }
   }
 
@@ -299,6 +314,51 @@ public class KeysetHandleTest {
       fail("Expected GeneralSecurityException");
     } catch (GeneralSecurityException e) {
       assertExceptionContains(e, "invalid");
+    }
+  }
+
+  @Test
+  public void writeNoSecretShouldWork() throws Exception {
+    KeysetHandle privateHandle = KeysetHandle.generateNew(SignatureKeyTemplates.ECDSA_P256);
+    KeysetHandle publicHandle = privateHandle.getPublicKeysetHandle();
+    ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+    KeysetWriter writer = BinaryKeysetWriter.withOutputStream(outputStream);
+    Keyset keyset = publicHandle.getKeyset();
+    publicHandle.writeNoSecret(writer);
+    ByteArrayInputStream inputStream = new ByteArrayInputStream(outputStream.toByteArray());
+    KeysetReader reader = BinaryKeysetReader.withInputStream(inputStream);
+    Keyset keyset2 = KeysetHandle.readNoSecret(reader).getKeyset();
+    assertEquals(keyset, keyset2);
+  }
+
+  @Test
+  public void writeNoSecretFailWithTypeSymmetric() throws Exception {
+    String keyValue = "01234567890123456";
+    Keyset keyset =
+        TestUtil.createKeyset(
+            TestUtil.createKey(
+                TestUtil.createHmacKeyData(keyValue.getBytes("UTF-8"), 16),
+                42,
+                KeyStatusType.ENABLED,
+                OutputPrefixType.TINK));
+    KeysetHandle handle = KeysetHandle.fromKeyset(keyset);
+    try {
+      handle.writeNoSecret(null /* writer */);
+      fail("Expected GeneralSecurityException");
+    } catch (GeneralSecurityException e) {
+      assertExceptionContains(e, "keyset contains key material");
+    }
+  }
+
+  @Test
+  public void writeNoSecretFailWithTypeAsymmetricPrivate() throws Exception {
+    KeysetHandle handle = KeysetHandle.generateNew(SignatureKeyTemplates.ECDSA_P256);
+
+    try {
+      handle.writeNoSecret(null /* writer */);
+      fail("Expected GeneralSecurityException");
+    } catch (GeneralSecurityException e) {
+      assertExceptionContains(e, "keyset contains key material");
     }
   }
 }

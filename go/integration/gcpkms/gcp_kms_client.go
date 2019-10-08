@@ -14,6 +14,52 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+// Package gcpkms provides integration with the GCP Cloud KMS.
+// Tink APIs work with GCP and AWS KMS.
+// GCP Example below:
+//
+// package main
+//
+// import (
+//     "github.com/google/tink/go/aead"
+//     "github.com/google/tink/go/core/registry"
+//     "github.com/google/tink/go/integration/gcpkms"
+//     "github.com/google/tink/go/keyset"
+// )
+//
+// const (
+//     keyURI = "gcp-kms://......"
+// )
+//
+// func main() {
+//     gcpclient := gcpkms.NewGCPClient(keyURI)
+//     _, err := gcpclient.LoadCredentials("/mysecurestorage/credentials.json")
+//     if err != nil {
+//         //handle error
+//     }
+//     registry.RegisterKMSClient(gcpclient)
+//
+//     dek := aead.AES128CTRHMACSHA256KeyTemplate()
+//     kh, err := keyset.NewHandle(aead.KMSEnvelopeAEADKeyTemplate(keyURI, dek))
+//     if err != nil {
+//         // handle error
+//     }
+//     a, err := aead.New(kh)
+//     if err != nil {
+//         // handle error
+//     }
+//
+//     ct, err = a.Encrypt([]byte("secret message"), []byte("associated data"))
+//     if err != nil {
+//         // handle error
+//     }
+//
+//     pt, err = a.Decrypt(ct, []byte("associated data"))
+//     if err != nil {
+//         // handle error
+//     }
+// }
+
 package gcpkms
 
 import (
@@ -23,11 +69,11 @@ import (
 	"io/ioutil"
 	"strings"
 
-	"google.golang.org/api/cloudkms/v1"
-	"golang.org/x/oauth2/google"
-	"golang.org/x/oauth2"
-	"github.com/google/tink/go/registry"
+	"github.com/google/tink/go/core/registry"
 	"github.com/google/tink/go/tink"
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
+	"google.golang.org/api/cloudkms/v1"
 )
 
 const (
@@ -68,7 +114,7 @@ func (g *GCPClient) Supported(keyURI string) bool {
 
 // LoadCredentials loads the credentials in credentialPath. If credentialPath is  null, loads the
 // default credentials.
-func (g *GCPClient) LoadCredentials(credentialPath string) (interface{}, error) {
+func (g *GCPClient) LoadCredentials(credentialPath string) (*GCPClient, error) {
 	ctx := context.Background()
 	if len(credentialPath) <= 0 {
 		return nil, errCred
@@ -91,7 +137,7 @@ func (g *GCPClient) LoadCredentials(credentialPath string) (interface{}, error) 
 }
 
 // LoadDefaultCredentials loads with the default credentials.
-func (g *GCPClient) LoadDefaultCredentials() (interface{}, error) {
+func (g *GCPClient) LoadDefaultCredentials() (*GCPClient, error) {
 	ctx := context.Background()
 	client, err := google.DefaultClient(ctx, cloudkms.CloudPlatformScope)
 	if err != nil {

@@ -16,27 +16,22 @@
 
 package com.google.crypto.tink.aead;
 
+import static com.google.common.truth.Truth.assertThat;
 import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 import com.google.crypto.tink.Aead;
-import com.google.crypto.tink.CryptoFormat;
-import com.google.crypto.tink.KeysetHandle;
 import com.google.crypto.tink.TestUtil;
 import com.google.crypto.tink.proto.AesGcmKey;
 import com.google.crypto.tink.proto.AesGcmKeyFormat;
-import com.google.crypto.tink.proto.KeyData;
-import com.google.crypto.tink.proto.KeyStatusType;
-import com.google.crypto.tink.proto.KeyTemplate;
-import com.google.crypto.tink.proto.OutputPrefixType;
+import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
+import com.google.crypto.tink.subtle.AesGcmJce;
 import com.google.crypto.tink.subtle.Bytes;
 import com.google.crypto.tink.subtle.Random;
 import com.google.protobuf.ByteString;
 import java.security.GeneralSecurityException;
 import java.util.Set;
 import java.util.TreeSet;
-import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -44,62 +39,108 @@ import org.junit.runners.JUnit4;
 /** Test for AesGcmJce and its key manager. */
 @RunWith(JUnit4.class)
 public class AesGcmKeyManagerTest {
-  @BeforeClass
-  public static void setUp() throws GeneralSecurityException {
-    AeadConfig.register();
+  private final AesGcmKeyManager manager = new AesGcmKeyManager();
+  private final AesGcmKeyManager.KeyFactory<AesGcmKeyFormat, AesGcmKey> factory =
+      manager.keyFactory();
+
+  @Test
+  public void basics() throws Exception {
+    assertThat(manager.getKeyType()).isEqualTo("type.googleapis.com/google.crypto.tink.AesGcmKey");
+    assertThat(manager.getVersion()).isEqualTo(0);
+    assertThat(manager.keyMaterialType()).isEqualTo(KeyMaterialType.SYMMETRIC);
   }
 
   @Test
-  public void testNewKeyMultipleTimes() throws Exception {
-    AesGcmKeyFormat gcmKeyFormat =
-        AesGcmKeyFormat.newBuilder()
-            .setKeySize(16)
-            .build();
-    ByteString serialized = ByteString.copyFrom(gcmKeyFormat.toByteArray());
-    KeyTemplate keyTemplate =
-        KeyTemplate.newBuilder().setTypeUrl(AesGcmKeyManager.TYPE_URL).setValue(serialized).build();
-    AesGcmKeyManager keyManager = new AesGcmKeyManager();
-    Set<String> keys = new TreeSet<String>();
+  public void validateKeyFormat_empty() throws Exception {
+    try {
+      factory.validateKeyFormat(AesGcmKeyFormat.getDefaultInstance());
+      fail();
+    } catch (GeneralSecurityException e) {
+      // expected.
+    }
+  }
+
+  @Test
+  public void validateKeyFormat_valid() throws Exception {
+    factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(16).build());
+    factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(32).build());
+  }
+
+  @Test
+  public void validateKeyFormat_invalid() throws Exception {
+    try {
+      factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(1).build());
+      fail();
+    } catch (GeneralSecurityException e) {
+      // expected.
+    }
+    try {
+      factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(15).build());
+      fail();
+    } catch (GeneralSecurityException e) {
+      // expected.
+    }
+    try {
+      factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(17).build());
+      fail();
+    } catch (GeneralSecurityException e) {
+      // expected.
+    }
+    try {
+      factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(31).build());
+      fail();
+    } catch (GeneralSecurityException e) {
+      // expected.
+    }
+    try {
+      factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(33).build());
+      fail();
+    } catch (GeneralSecurityException e) {
+      // expected.
+    }
+    try {
+      factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(64).build());
+      fail();
+    } catch (GeneralSecurityException e) {
+      // expected.
+    }
+  }
+
+  @Test
+  public void createKey_16Bytes() throws Exception {
+    AesGcmKey key = factory.createKey(AesGcmKeyFormat.newBuilder().setKeySize(16).build());
+    assertThat(key.getKeyValue()).hasSize(16);
+  }
+
+  @Test
+  public void createKey_32Bytes() throws Exception {
+    AesGcmKey key = factory.createKey(AesGcmKeyFormat.newBuilder().setKeySize(32).build());
+    assertThat(key.getKeyValue()).hasSize(32);
+  }
+
+  @Test
+  public void createKey_multipleTimes() throws Exception {
+    AesGcmKeyFormat format = AesGcmKeyFormat.newBuilder().setKeySize(16).build();
+    Set<String> keys = new TreeSet<>();
     // Calls newKey multiple times and make sure that they generate different keys.
-    int numTests = 27;
-    for (int i = 0; i < numTests / 3; i++) {
-      AesGcmKey key = (AesGcmKey) keyManager.newKey(gcmKeyFormat);
-      keys.add(TestUtil.hexEncode(key.getKeyValue().toByteArray()));
-      assertEquals(16, key.getKeyValue().toByteArray().length);
-
-      key = (AesGcmKey) keyManager.newKey(serialized);
-      keys.add(TestUtil.hexEncode(key.getKeyValue().toByteArray()));
-      assertEquals(16, key.getKeyValue().toByteArray().length);
-
-      KeyData keyData = keyManager.newKeyData(keyTemplate.getValue());
-      key = AesGcmKey.parseFrom(keyData.getValue());
-      keys.add(TestUtil.hexEncode(key.getKeyValue().toByteArray()));
-      assertEquals(16, key.getKeyValue().toByteArray().length);
+    int numTests = 50;
+    for (int i = 0; i < numTests; i++) {
+      keys.add(TestUtil.hexEncode(factory.createKey(format).getKeyValue().toByteArray()));
     }
-    assertEquals(numTests, keys.size());
+    assertThat(keys).hasSize(numTests);
   }
 
   @Test
-  public void testNewKeyWithCorruptedFormat() throws Exception {
-    ByteString serialized = ByteString.copyFrom(new byte[128]);
-    KeyTemplate keyTemplate =
-        KeyTemplate.newBuilder().setTypeUrl(AesGcmKeyManager.TYPE_URL).setValue(serialized).build();
-    AesGcmKeyManager keyManager = new AesGcmKeyManager();
-    try {
-      keyManager.newKey(serialized);
-      fail("Corrupted format, should have thrown exception");
-    } catch (GeneralSecurityException expected) {
-      // Expected
-    }
-    try {
-      keyManager.newKeyData(keyTemplate.getValue());
-      fail("Corrupted format, should have thrown exception");
-    } catch (GeneralSecurityException expected) {
-      // Expected
-    }
-  }
+  public void getPrimitive() throws Exception {
+    AesGcmKey key = factory.createKey(AesGcmKeyFormat.newBuilder().setKeySize(16).build());
+    Aead managerAead = manager.getPrimitive(key, Aead.class);
+    Aead directAead = new AesGcmJce(key.getKeyValue().toByteArray());
 
-  private static final int AES_KEY_SIZE = 16;
+    byte[] plaintext = Random.randBytes(20);
+    byte[] associatedData = Random.randBytes(20);
+    assertThat(directAead.decrypt(managerAead.encrypt(plaintext, associatedData), associatedData))
+        .isEqualTo(plaintext);
+  }
 
   private static class NistTestVector {
     String name;
@@ -297,7 +338,8 @@ public class AesGcmKeyManagerTest {
         // We support only 12-byte IV and 16-byte tag.
         continue;
       }
-      Aead aead = getRawAesGcm(t.keyValue);
+      AesGcmKey key = AesGcmKey.newBuilder().setKeyValue(ByteString.copyFrom(t.keyValue)).build();
+      Aead aead = manager.getPrimitive(key, Aead.class);
       try {
         byte[] ciphertext = Bytes.concat(t.iv, t.ciphertext, t.tag);
         byte[] plaintext = aead.decrypt(ciphertext, t.aad);
@@ -308,49 +350,14 @@ public class AesGcmKeyManagerTest {
     }
   }
 
-  private Aead getRawAesGcm(byte[] keyValue) throws Exception {
-    KeysetHandle keysetHandle =
-        TestUtil.createKeysetHandle(
-            TestUtil.createKeyset(
-                TestUtil.createKey(
-                    TestUtil.createAesGcmKeyData(keyValue),
-                    42,
-                    KeyStatusType.ENABLED,
-                    OutputPrefixType.RAW)));
-    return keysetHandle.getPrimitive(Aead.class);
-  }
-
-  @Test
-  public void testBasic() throws Exception {
-    byte[] keyValue = Random.randBytes(AES_KEY_SIZE);
-    KeysetHandle keysetHandle =
-        TestUtil.createKeysetHandle(
-            TestUtil.createKeyset(
-                TestUtil.createKey(
-                    TestUtil.createAesGcmKeyData(keyValue),
-                    42,
-                    KeyStatusType.ENABLED,
-                    OutputPrefixType.TINK)));
-    TestUtil.runBasicAeadTests(keysetHandle.getPrimitive(Aead.class));
-  }
-
   @Test
   public void testCiphertextSize() throws Exception {
-    byte[] keyValue = Random.randBytes(AES_KEY_SIZE);
-    KeysetHandle keysetHandle =
-        TestUtil.createKeysetHandle(
-            TestUtil.createKeyset(
-                TestUtil.createKey(
-                    TestUtil.createAesGcmKeyData(keyValue),
-                    42,
-                    KeyStatusType.ENABLED,
-                    OutputPrefixType.TINK)));
-    Aead aead = keysetHandle.getPrimitive(Aead.class);
+    AesGcmKey key = factory.createKey(AesGcmKeyFormat.newBuilder().setKeySize(32).build());
+    Aead aead = new AesGcmKeyManager().getPrimitive(key, Aead.class);
     byte[] plaintext = "plaintext".getBytes("UTF-8");
     byte[] associatedData = "associatedData".getBytes("UTF-8");
     byte[] ciphertext = aead.encrypt(plaintext, associatedData);
-    assertEquals(
-        CryptoFormat.NON_RAW_PREFIX_SIZE + 12 /* IV_SIZE */ + plaintext.length + 16 /* TAG_SIZE */,
-        ciphertext.length);
+    assertThat(ciphertext.length)
+        .isEqualTo(12 /* IV_SIZE */ + plaintext.length + 16 /* TAG_SIZE */);
   }
 }

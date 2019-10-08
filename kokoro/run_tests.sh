@@ -21,6 +21,22 @@ set -e
 # Display commands to stderr.
 set -x
 
+readonly PLATFORM="$(uname | tr '[:upper:]' '[:lower:]')"
+
+# Only in Kokoro environments.
+if [[ -n "${KOKORO_ROOT}" ]]; then
+  # TODO(b/73748835): Workaround on Kokoro.
+  rm -f ~/.bazelrc
+
+  # TODO(b/131821833) Use the latest version of Bazel.
+  use_bazel.sh 0.26.1
+
+  if [[ "${PLATFORM}" == 'darwin' ]]; then
+    export DEVELOPER_DIR="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+    export ANDROID_HOME="/Users/kbuilder/Library/Android/sdk"
+  fi
+fi
+
 # Verify required environment variables.
 
 # Required for building Java binaries.
@@ -34,8 +50,6 @@ if [[ -z "${TMP}" ]]; then
   exit 4
 fi
 
-PLATFORM=`uname | tr '[:upper:]' '[:lower:]'`
-
 declare -a DISABLE_SANDBOX_ARGS
 DISABLE_SANDBOX_ARGS=(
   --strategy=GenRule=standalone
@@ -48,15 +62,16 @@ DISABLE_SANDBOX_ARGS=(
 )
 readonly DISABLE_SANDBOX_ARGS
 
-# Workaround b/73748835#comment5 on Kokoro.
-if ! [ -z "${KOKORO_ROOT}" ]; then
-  rm -f ~/.bazelrc
-  # Install the latest version of Bazel.
-  use_bazel.sh latest
-  if [[ "$PLATFORM" == 'darwin' ]]; then
-    export DEVELOPER_DIR="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
-    export ANDROID_HOME="/Users/kbuilder/Library/Android/sdk"
-  fi
+# TODO(b/140615798)
+DISABLE_GRPC_ON_MAC_OS=""
+if [[ "${PLATFORM}" == 'darwin' ]]; then
+  DISABLE_GRPC_ON_MAC_OS="-//cc/integration/gcpkms/..."
+fi
+
+# TODO(b/141297103)
+DISABLE_PYTHON_ON_MAC_OS=""
+if [[ "${PLATFORM}" == 'darwin' ]]; then
+  DISABLE_PYTHON_ON_MAC_OS="-//python/..."
 fi
 
 echo "using bazel binary: $(which bazel)"
@@ -74,19 +89,23 @@ run_linux_tests() {
   # Build all targets, except objc.
   time bazel build "${DISABLE_SANDBOX_ARGS[@]}" \
   -- //... \
+  ${DISABLE_GRPC_ON_MAC_OS} \
+  ${DISABLE_PYTHON_ON_MAC_OS} \
   -//objc/... || ( ls -l ; df -h / ; exit 1 )
 
   # Run all tests, except manual and objc tests.
   time bazel test \
   --strategy=TestRunner=standalone --test_output=all \
   -- //... \
+  ${DISABLE_GRPC_ON_MAC_OS} \
+  ${DISABLE_PYTHON_ON_MAC_OS} \
   -//objc/... || ( ls -l ; df -h / ; exit 1 )
 }
 
 run_macos_tests() {
   # Default values for iOS SDK and Xcode. Can be overriden by another script.
-  : "${IOS_SDK_VERSION:=11.2}"
-  : "${XCODE_VERSION:=9.2}"
+  : "${IOS_SDK_VERSION:=12.2}"
+  : "${XCODE_VERSION:=10.2}"
 
   time bazel fetch ...
 
@@ -122,4 +141,3 @@ run_linux_tests
 if [[ "${PLATFORM}" == 'darwin' ]]; then
   run_macos_tests
 fi
-

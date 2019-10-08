@@ -70,8 +70,8 @@ type testcase struct {
 // Test cases same as the java tests from
 // //third_party/tink/java/src/test/java/com/google/crypto/tink/subtle/EllipticCurvesTest.java
 var (
-	testVectors = []string{"../../../../wycheproof/testvectors/ecdh_test.json",
-		"../../../../wycheproof/testvectors/ecdh_test.json",
+	testVectors = []string{"../../../third_party/wycheproof/testvectors/ecdh_test.json",
+		"../../../third_party/wycheproof/testvectors/ecdh_test.json",
 	}
 	tEC1 = []testEC1{
 		{
@@ -562,7 +562,7 @@ func TestVectors(t *testing.T) {
 		}
 
 		for _, g := range data.TestGroups {
-			curve, err := getCurve(g.Curve)
+			curve, err := GetCurve(g.Curve)
 			if err != nil {
 				t.Logf("unsupported curve: %s", g.Curve)
 				continue
@@ -616,8 +616,8 @@ func TestVectors(t *testing.T) {
 					continue
 				}
 				cShared, err := ComputeSharedSecret(&pubKey.Point, pvtKey)
-				got := strings.TrimLeft(hex.EncodeToString(cShared), "0")
-				want := strings.TrimLeft(test.Shared, "0")
+				got := hex.EncodeToString(cShared)
+				want := test.Shared
 				if test.Result == "invalid" {
 					if err != nil { // shared secret was not computed
 						continue

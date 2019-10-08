@@ -25,7 +25,7 @@
 #import "objc/core/TINKKeysetHandle_Internal.h"
 #import "objc/util/TINKStrings.h"
 
-#include "tink/util/keyset_util.h"
+#include "tink/util/test_keyset_handle.h"
 #include "tink/util/test_util.h"
 #include "proto/tink.pb.h"
 
@@ -58,8 +58,9 @@
       [[TINKKeysetHandle alloc] initCleartextKeysetHandleWithKeysetReader:reader error:&error];
 
   XCTAssertNotNil(handle);
-  XCTAssertTrue(crypto::tink::KeysetUtil::GetKeyset(*handle.ccKeysetHandle).SerializeAsString() ==
-                keyset.SerializeAsString());
+  XCTAssertTrue(
+      crypto::tink::TestKeysetHandle::GetKeyset(*handle.ccKeysetHandle).SerializeAsString() ==
+      keyset.SerializeAsString());
 
   // Trying to use the same reader again must fail.
   error = nil;
@@ -85,5 +86,33 @@
   XCTAssertNil(handle);
   XCTAssertTrue(error.code == crypto::tink::util::error::INVALID_ARGUMENT);
 }
+
+- (void)testSerializeKeyset {
+  google::crypto::tink::Keyset keyset;
+  google::crypto::tink::Keyset::Key key;
+  crypto::tink::test::AddTinkKey("some key type", 42, key,
+                                 google::crypto::tink::KeyStatusType::ENABLED,
+                                 google::crypto::tink::KeyData::SYMMETRIC, &keyset);
+  crypto::tink::test::AddRawKey("some other key type", 711, key,
+                                google::crypto::tink::KeyStatusType::ENABLED,
+                                google::crypto::tink::KeyData::SYMMETRIC, &keyset);
+  keyset.set_primary_key_id(42);
+
+  NSData *serializedKeyset = TINKStringToNSData(keyset.SerializeAsString());
+
+  NSError *error = nil;
+  TINKBinaryKeysetReader *reader =
+      [[TINKBinaryKeysetReader alloc] initWithSerializedKeyset:serializedKeyset error:&error];
+
+  XCTAssertNil(error);
+  XCTAssertNotNil(reader);
+
+  TINKKeysetHandle *handle =
+      [[TINKKeysetHandle alloc] initCleartextKeysetHandleWithKeysetReader:reader error:&error];
+
+  XCTAssertNotNil(handle);
+  XCTAssertTrue([serializedKeyset isEqualToData:handle.serializedKeyset]);
+}
+
 
 @end
