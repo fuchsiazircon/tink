@@ -34,8 +34,7 @@ namespace subtle {
 
 namespace {
 
-
-// Writes 'contents' the specified 'output_stream', which must be non-null.
+// Writes 'contents' to the specified 'output_stream', which must be non-null.
 // In case of errors returns the first non-OK status of
 // output_stream->Next()-operation.
 
@@ -44,8 +43,8 @@ util::Status WriteToStream(const std::vector<uint8_t>& contents,
   void* buffer;
   int pos = 0;
   int remaining = contents.size();
-  int available_space;
-  int available_bytes;
+  int available_space = 0;
+  int available_bytes = 0;
   while (remaining > 0) {
     auto next_result = output_stream->Next(&buffer);
     if (!next_result.ok()) return next_result.status();
@@ -81,7 +80,9 @@ StatusOr<std::unique_ptr<OutputStream>> StreamingAeadEncryptingStream::New(
   enc_stream->ct_destination_ = std::move(ciphertext_destination);
   int first_segment_size =
       enc_stream->segment_encrypter_->get_plaintext_segment_size() -
-      enc_stream->segment_encrypter_->get_ciphertext_offset();
+      enc_stream->segment_encrypter_->get_ciphertext_offset() -
+      enc_stream->segment_encrypter_->get_header().size();
+
   if (first_segment_size <= 0) {
     return Status(util::error::INTERNAL,
                   "Size of the first segment must be greater than 0.");
@@ -92,6 +93,7 @@ StatusOr<std::unique_ptr<OutputStream>> StreamingAeadEncryptingStream::New(
   enc_stream->is_first_segment_ = true;
   enc_stream->count_backedup_ = first_segment_size;
   enc_stream->pt_buffer_offset_ = 0;
+  enc_stream->status_ = Status::OK;
   return {std::move(enc_stream)};
 }
 
@@ -102,8 +104,8 @@ StatusOr<int> StreamingAeadEncryptingStream::Next(void** data) {
   if (is_first_segment_) {
     is_first_segment_ = false;
     count_backedup_ = 0;
-    status_ = WriteToStream(segment_encrypter_->get_header(),
-                            ct_destination_.get());
+    status_ =
+        WriteToStream(segment_encrypter_->get_header(), ct_destination_.get());
     if (!status_.ok()) return status_;
     *data = pt_buffer_.data();
     position_ = pt_buffer_.size();
@@ -113,7 +115,7 @@ StatusOr<int> StreamingAeadEncryptingStream::Next(void** data) {
   // If some space was backed up, return it first.
   if (count_backedup_ > 0) {
     position_ += count_backedup_;
-    pt_buffer_offset_ = pt_buffer_.size() - pt_buffer_offset_ - count_backedup_;
+    pt_buffer_offset_ = pt_buffer_.size() - count_backedup_;
     int backedup = count_backedup_;
     count_backedup_ = 0;
     *data = pt_buffer_.data() + pt_buffer_offset_;
@@ -156,8 +158,8 @@ void StreamingAeadEncryptingStream::BackUp(int count) {
 Status StreamingAeadEncryptingStream::Close() {
   if (!status_.ok()) return status_;
   if (is_first_segment_) {  // Next() was never called.
-    status_ = WriteToStream(segment_encrypter_->get_header(),
-                            ct_destination_.get());
+    status_ =
+        WriteToStream(segment_encrypter_->get_header(), ct_destination_.get());
     if (!status_.ok()) return status_;
   }
 
@@ -172,14 +174,14 @@ Status StreamingAeadEncryptingStream::Close() {
   if (pt_last_segment != &pt_to_encrypt_ && (!pt_to_encrypt_.empty())) {
     // Before writing the last segment we must encrypt pt_to_encrypt_.
     status_ = segment_encrypter_->EncryptSegment(
-      pt_to_encrypt_, /* is_last_segment = */ false, &ct_buffer_);
+        pt_to_encrypt_, /* is_last_segment = */ false, &ct_buffer_);
     if (!status_.ok()) {
-      ct_destination_->Close();
+      ct_destination_->Close().IgnoreError();
       return status_;
     }
     status_ = WriteToStream(ct_buffer_, ct_destination_.get());
     if (!status_.ok()) {
-      ct_destination_->Close();
+      ct_destination_->Close().IgnoreError();
       return status_;
     }
   }
@@ -188,21 +190,19 @@ Status StreamingAeadEncryptingStream::Close() {
   status_ = segment_encrypter_->EncryptSegment(
       *pt_last_segment, /* is_last_segment = */ true, &ct_buffer_);
   if (!status_.ok()) {
-    ct_destination_->Close();
+    ct_destination_->Close().IgnoreError();
     return status_;
   }
   status_ = WriteToStream(ct_buffer_, ct_destination_.get());
   if (!status_.ok()) {
-    ct_destination_->Close();
+    ct_destination_->Close().IgnoreError();
     return status_;
   }
   status_ = Status(util::error::FAILED_PRECONDITION, "Stream closed");
   return ct_destination_->Close();
 }
 
-int64_t StreamingAeadEncryptingStream::Position() const {
-  return position_;
-}
+int64_t StreamingAeadEncryptingStream::Position() const { return position_; }
 
 }  // namespace subtle
 }  // namespace tink

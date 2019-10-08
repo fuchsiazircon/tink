@@ -18,6 +18,7 @@ package com.google.crypto.tink.hybrid;
 import com.google.crypto.tink.HybridEncrypt;
 import com.google.crypto.tink.PrimitiveSet;
 import com.google.crypto.tink.PrimitiveWrapper;
+import com.google.crypto.tink.Registry;
 import com.google.crypto.tink.subtle.Bytes;
 import java.security.GeneralSecurityException;
 
@@ -28,7 +29,7 @@ import java.security.GeneralSecurityException;
  * it uses the primary key in the keyset, and prepends to the ciphertext a certain prefix associated
  * with the primary key.
  */
-public final class HybridEncryptWrapper implements PrimitiveWrapper<HybridEncrypt> {
+class HybridEncryptWrapper implements PrimitiveWrapper<HybridEncrypt> {
   private static class WrappedHybridEncrypt implements HybridEncrypt {
     final PrimitiveSet<HybridEncrypt> primitives;
 
@@ -53,5 +54,15 @@ public final class HybridEncryptWrapper implements PrimitiveWrapper<HybridEncryp
   @Override
   public Class<HybridEncrypt> getPrimitiveClass() {
     return HybridEncrypt.class;
+  }
+
+  /**
+   * Register the wrapper within the registry.
+   *
+   * <p>This is required for calls to {@link Keyset.getPrimitive} with a {@link HybridEncrypt}
+   * argument.
+   */
+  public static void register() throws GeneralSecurityException {
+    Registry.registerPrimitiveWrapper(new HybridEncryptWrapper());
   }
 }

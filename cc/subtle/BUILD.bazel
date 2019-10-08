@@ -1,6 +1,6 @@
 package(default_visibility = ["//tools/build_defs:internal_pkg"])
 
-licenses(["notice"])  # Apache 2.0
+licenses(["notice"])
 
 PUBLIC_APIS = [
     "common_enums.h",
@@ -155,6 +155,24 @@ cc_library(
 )
 
 cc_library(
+    name = "aes_cmac_boringssl",
+    srcs = ["aes_cmac_boringssl.cc"],
+    hdrs = ["aes_cmac_boringssl.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        ":common_enums",
+        ":subtle_util_boringssl",
+        "//cc:mac",
+        "//cc/util:errors",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "@boringssl//:crypto",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+cc_library(
     name = "hmac_boringssl",
     srcs = ["hmac_boringssl.cc"],
     hdrs = ["hmac_boringssl.h"],
@@ -288,12 +306,104 @@ cc_library(
     strip_include_prefix = "/cc",
     deps = [
         ":random",
+        ":subtle_util",
         ":subtle_util_boringssl",
         "//cc:aead",
         "//cc/util:errors",
         "//cc/util:status",
         "//cc/util:statusor",
         "@boringssl//:crypto",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+cc_library(
+    name = "aes_gcm_hkdf_stream_segment_decrypter",
+    srcs = ["aes_gcm_hkdf_stream_segment_decrypter.cc"],
+    hdrs = ["aes_gcm_hkdf_stream_segment_decrypter.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        ":aes_gcm_hkdf_stream_segment_encrypter",
+        ":common_enums",
+        ":hkdf",
+        ":random",
+        ":stream_segment_decrypter",
+        ":subtle_util_boringssl",
+        "//cc/util:errors",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "@boringssl//:crypto",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+cc_library(
+    name = "aes_gcm_hkdf_stream_segment_encrypter",
+    srcs = ["aes_gcm_hkdf_stream_segment_encrypter.cc"],
+    hdrs = ["aes_gcm_hkdf_stream_segment_encrypter.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        ":random",
+        ":stream_segment_encrypter",
+        ":subtle_util_boringssl",
+        "//cc/util:errors",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "@boringssl//:crypto",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+cc_library(
+    name = "aes_gcm_hkdf_streaming",
+    srcs = ["aes_gcm_hkdf_streaming.cc"],
+    hdrs = ["aes_gcm_hkdf_streaming.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        ":aes_gcm_hkdf_stream_segment_decrypter",
+        ":aes_gcm_hkdf_stream_segment_encrypter",
+        ":common_enums",
+        ":hkdf",
+        ":nonce_based_streaming_aead",
+        ":random",
+        ":stream_segment_decrypter",
+        ":stream_segment_encrypter",
+        ":subtle_util_boringssl",
+        "//cc:input_stream",
+        "//cc:output_stream",
+        "//cc/util:errors",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "@boringssl//:crypto",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+cc_library(
+    name = "aes_ctr_hmac_streaming",
+    srcs = ["aes_ctr_hmac_streaming.cc"],
+    hdrs = ["aes_ctr_hmac_streaming.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        ":common_enums",
+        ":hkdf",
+        ":hmac_boringssl",
+        ":nonce_based_streaming_aead",
+        ":random",
+        ":stream_segment_decrypter",
+        ":stream_segment_encrypter",
+        ":subtle_util",
+        ":subtle_util_boringssl",
+        "//cc:mac",
+        "//cc/util:errors",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "@boringssl//:crypto",
+        "@com_google_absl//absl/memory",
         "@com_google_absl//absl/strings",
     ],
 )
@@ -344,6 +454,7 @@ cc_library(
     deps = [
         ":ind_cpa_cipher",
         ":random",
+        ":subtle_util",
         ":subtle_util_boringssl",
         "//cc/util:errors",
         "//cc/util:status",
@@ -405,15 +516,13 @@ cc_library(
 
 cc_library(
     name = "aes_gcm_siv_boringssl",
-    srcs = [
-        "aes_gcm_siv_boringssl.cc",
-    ],
+    srcs = ["aes_gcm_siv_boringssl.cc"],
     hdrs = ["aes_gcm_siv_boringssl.h"],
     include_prefix = "tink",
     strip_include_prefix = "/cc",
     deps = [
         ":random",
-        ":subtle_util_boringssl",
+        ":subtle_util",
         "//cc:aead",
         "//cc/util:errors",
         "//cc/util:status",
@@ -427,6 +536,15 @@ cc_library(
     name = "common_enums",
     srcs = ["common_enums.cc"],
     hdrs = ["common_enums.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = ["@com_google_absl//absl/strings"],
+)
+
+cc_library(
+    name = "subtle_util",
+    srcs = ["subtle_util.cc"],
+    hdrs = ["subtle_util.h"],
     include_prefix = "tink",
     strip_include_prefix = "/cc",
 )
@@ -443,6 +561,7 @@ cc_library(
         "//cc/util:status",
         "//cc/util:statusor",
         "@boringssl//:crypto",
+        "@com_google_absl//absl/memory",
         "@com_google_absl//absl/strings",
     ],
 )
@@ -463,12 +582,37 @@ cc_library(
 )
 
 cc_library(
+    name = "stream_segment_decrypter",
+    hdrs = ["stream_segment_decrypter.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        "//cc/util:status",
+    ],
+)
+
+cc_library(
     name = "stream_segment_encrypter",
     hdrs = ["stream_segment_encrypter.h"],
     include_prefix = "tink",
     strip_include_prefix = "/cc",
     deps = [
         "//cc/util:status",
+    ],
+)
+
+cc_library(
+    name = "streaming_aead_decrypting_stream",
+    srcs = ["streaming_aead_decrypting_stream.cc"],
+    hdrs = ["streaming_aead_decrypting_stream.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        ":stream_segment_decrypter",
+        "//cc:input_stream",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "@com_google_absl//absl/memory",
     ],
 )
 
@@ -493,13 +637,106 @@ cc_library(
     include_prefix = "tink",
     strip_include_prefix = "/cc",
     deps = [
+        ":decrypting_random_access_stream",
+        ":stream_segment_decrypter",
         ":stream_segment_encrypter",
+        ":streaming_aead_decrypting_stream",
         ":streaming_aead_encrypting_stream",
         "//cc:input_stream",
         "//cc:output_stream",
+        "//cc:random_access_stream",
         "//cc:streaming_aead",
         "//cc/util:statusor",
         "@com_google_absl//absl/strings",
+    ],
+)
+
+cc_library(
+    name = "test_util",
+    testonly = 1,
+    srcs = ["test_util.cc"],
+    hdrs = ["test_util.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        ":nonce_based_streaming_aead",
+        ":stream_segment_decrypter",
+        ":stream_segment_encrypter",
+        "//cc:input_stream",
+        "//cc:output_stream",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "@com_google_absl//absl/memory",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+cc_library(
+    name = "aead_test_util",
+    testonly = 1,
+    srcs = ["aead_test_util.cc"],
+    hdrs = ["aead_test_util.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        ":test_util",
+        "//cc:aead",
+        "//cc/util:status",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+cc_library(
+    name = "streaming_aead_test_util",
+    testonly = 1,
+    srcs = ["streaming_aead_test_util.cc"],
+    hdrs = ["streaming_aead_test_util.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        ":test_util",
+        "//cc:random_access_stream",
+        "//cc:streaming_aead",
+        "//cc/util:buffer",
+        "//cc/util:file_random_access_stream",
+        "//cc/util:istream_input_stream",
+        "//cc/util:ostream_output_stream",
+        "//cc/util:status",
+        "//cc/util:test_util",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
+cc_library(
+    name = "hybrid_test_util",
+    testonly = 1,
+    srcs = ["hybrid_test_util.cc"],
+    hdrs = ["hybrid_test_util.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        "//cc:hybrid_decrypt",
+        "//cc:hybrid_encrypt",
+        "//cc/util:status",
+    ],
+)
+
+cc_library(
+    name = "decrypting_random_access_stream",
+    srcs = ["decrypting_random_access_stream.cc"],
+    hdrs = ["decrypting_random_access_stream.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        ":stream_segment_decrypter",
+        "//cc:random_access_stream",
+        "//cc/util:buffer",
+        "//cc/util:errors",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "@com_google_absl//absl/base:core_headers",
+        "@com_google_absl//absl/memory",
+        "@com_google_absl//absl/synchronization",
     ],
 )
 
@@ -567,6 +804,22 @@ cc_test(
 )
 
 cc_test(
+    name = "aes_cmac_boringssl_test",
+    size = "small",
+    srcs = ["aes_cmac_boringssl_test.cc"],
+    copts = ["-Iexternal/gtest/include"],
+    deps = [
+        ":aes_cmac_boringssl",
+        ":common_enums",
+        "//cc:mac",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "//cc/util:test_util",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "hmac_boringssl_test",
     size = "small",
     srcs = ["hmac_boringssl_test.cc"],
@@ -600,6 +853,87 @@ cc_test(
         "@com_google_absl//absl/strings",
         "@com_google_googletest//:gtest_main",
         "@rapidjson",
+    ],
+)
+
+cc_test(
+    name = "aes_gcm_hkdf_stream_segment_decrypter_test",
+    size = "small",
+    srcs = ["aes_gcm_hkdf_stream_segment_decrypter_test.cc"],
+    deps = [
+        ":aes_gcm_hkdf_stream_segment_decrypter",
+        ":aes_gcm_hkdf_stream_segment_encrypter",
+        ":common_enums",
+        ":hkdf",
+        ":random",
+        ":stream_segment_decrypter",
+        ":stream_segment_encrypter",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "//cc/util:test_util",
+        "@com_google_absl//absl/memory",
+        "@com_google_absl//absl/strings",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "aes_gcm_hkdf_stream_segment_encrypter_test",
+    size = "small",
+    srcs = ["aes_gcm_hkdf_stream_segment_encrypter_test.cc"],
+    deps = [
+        ":aes_gcm_hkdf_stream_segment_encrypter",
+        ":random",
+        ":stream_segment_encrypter",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "//cc/util:test_util",
+        "@com_google_absl//absl/memory",
+        "@com_google_absl//absl/strings",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "aes_gcm_hkdf_streaming_test",
+    size = "small",
+    srcs = ["aes_gcm_hkdf_streaming_test.cc"],
+    deps = [
+        ":aes_gcm_hkdf_streaming",
+        ":common_enums",
+        ":random",
+        ":streaming_aead_test_util",
+        ":test_util",
+        "//cc:output_stream",
+        "//cc/util:istream_input_stream",
+        "//cc/util:ostream_output_stream",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "//cc/util:test_matchers",
+        "//cc/util:test_util",
+        "@com_google_absl//absl/strings",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "aes_ctr_hmac_streaming_test",
+    size = "small",
+    srcs = ["aes_ctr_hmac_streaming_test.cc"],
+    deps = [
+        ":aes_ctr_hmac_streaming",
+        ":common_enums",
+        ":random",
+        ":stream_segment_decrypter",
+        ":stream_segment_encrypter",
+        ":streaming_aead_test_util",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "//cc/util:test_matchers",
+        "//cc/util:test_util",
+        "@com_google_absl//absl/memory",
+        "@com_google_absl//absl/strings",
+        "@com_google_googletest//:gtest_main",
     ],
 )
 
@@ -894,6 +1228,16 @@ cc_test(
 )
 
 cc_test(
+    name = "subtle_util_test",
+    size = "small",
+    srcs = ["subtle_util_test.cc"],
+    deps = [
+        ":subtle_util",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "subtle_util_boringssl_test",
     size = "small",
     srcs = ["subtle_util_boringssl_test.cc"],
@@ -935,6 +1279,27 @@ cc_test(
 )
 
 cc_test(
+    name = "streaming_aead_decrypting_stream_test",
+    size = "medium",
+    srcs = ["streaming_aead_decrypting_stream_test.cc"],
+    copts = ["-Iexternal/gtest/include"],
+    linkopts = ["-lpthread"],
+    deps = [
+        ":random",
+        ":stream_segment_decrypter",
+        ":streaming_aead_decrypting_stream",
+        ":test_util",
+        "//cc:input_stream",
+        "//cc/util:istream_input_stream",
+        "//cc/util:status",
+        "//cc/util:statusor",
+        "@com_google_absl//absl/memory",
+        "@com_google_absl//absl/strings",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "streaming_aead_encrypting_stream_test",
     size = "medium",
     srcs = ["streaming_aead_encrypting_stream_test.cc"],
@@ -944,10 +1309,65 @@ cc_test(
         ":random",
         ":stream_segment_encrypter",
         ":streaming_aead_encrypting_stream",
+        ":test_util",
         "//cc:output_stream",
         "//cc/util:ostream_output_stream",
         "//cc/util:status",
         "//cc/util:statusor",
+        "@com_google_absl//absl/memory",
+        "@com_google_absl//absl/strings",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "aead_test_util_test",
+    srcs = ["aead_test_util_test.cc"],
+    deps = [
+        ":aead_test_util",
+        "//cc/util:test_matchers",
+        "//cc/util:test_util",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "streaming_aead_test_util_test",
+    srcs = ["streaming_aead_test_util_test.cc"],
+    deps = [
+        ":streaming_aead_test_util",
+        "//cc/util:test_matchers",
+        "//cc/util:test_util",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "hybrid_test_util_test",
+    srcs = ["hybrid_test_util_test.cc"],
+    deps = [
+        ":hybrid_test_util",
+        "//cc/util:test_matchers",
+        "//cc/util:test_util",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "decrypting_random_access_stream_test",
+    srcs = ["decrypting_random_access_stream_test.cc"],
+    deps = [
+        ":decrypting_random_access_stream",
+        "//cc:output_stream",
+        "//cc:random_access_stream",
+        "//cc:streaming_aead",
+        "//cc/subtle:random",
+        "//cc/subtle:test_util",
+        "//cc/util:file_random_access_stream",
+        "//cc/util:ostream_output_stream",
+        "//cc/util:status",
+        "//cc/util:test_matchers",
+        "//cc/util:test_util",
         "@com_google_absl//absl/memory",
         "@com_google_absl//absl/strings",
         "@com_google_googletest//:gtest_main",

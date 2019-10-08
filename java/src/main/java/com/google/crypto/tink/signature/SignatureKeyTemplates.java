@@ -42,7 +42,8 @@ import java.security.spec.RSAKeyGenParameterSpec;
  * <pre>{@code
  * Config.register(SignatureConfig.TINK_1_1_0);
  * KeysetHandle handle = KeysetHandle.generateNew(SignatureKeyTemplates.ECDSA_P256);
- * PublicKeySign signer = PublicKeySignFactory.getPrimitive(handle);
+ * PublicKeySign signer = handle.getPrimitive(PublicKeySign.class);
+ * PublicKeyVerify verifier = handle.getPublicKeyset().getPrimitive(PublicKeyVerify.class);
  * }</pre>
  *
  * @since 1.0.0
@@ -140,7 +141,7 @@ public final class SignatureKeyTemplates {
    */
   public static final KeyTemplate ED25519 =
       KeyTemplate.newBuilder()
-          .setTypeUrl(Ed25519PrivateKeyManager.TYPE_URL)
+          .setTypeUrl(new Ed25519PrivateKeyManager().getKeyType())
           .setOutputPrefixType(OutputPrefixType.TINK)
           .build();
 
@@ -159,7 +160,7 @@ public final class SignatureKeyTemplates {
     EcdsaKeyFormat format = EcdsaKeyFormat.newBuilder().setParams(params).build();
     return KeyTemplate.newBuilder()
         .setValue(format.toByteString())
-        .setTypeUrl(EcdsaSignKeyManager.TYPE_URL)
+        .setTypeUrl(new EcdsaSignKeyManager().getKeyType())
         .setOutputPrefixType(OutputPrefixType.TINK)
         .build();
   }
@@ -205,7 +206,7 @@ public final class SignatureKeyTemplates {
             .build();
     return KeyTemplate.newBuilder()
         .setValue(format.toByteString())
-        .setTypeUrl(RsaSsaPkcs1SignKeyManager.TYPE_URL)
+        .setTypeUrl(new RsaSsaPkcs1SignKeyManager().getKeyType())
         .setOutputPrefixType(OutputPrefixType.TINK)
         .build();
   }
@@ -266,7 +267,7 @@ public final class SignatureKeyTemplates {
             .build();
     return KeyTemplate.newBuilder()
         .setValue(format.toByteString())
-        .setTypeUrl(RsaSsaPssSignKeyManager.TYPE_URL)
+        .setTypeUrl(new RsaSsaPssSignKeyManager().getKeyType())
         .setOutputPrefixType(OutputPrefixType.TINK)
         .build();
   }

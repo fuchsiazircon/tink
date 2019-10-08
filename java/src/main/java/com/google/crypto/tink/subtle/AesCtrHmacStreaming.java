@@ -29,10 +29,10 @@ import javax.crypto.spec.SecretKeySpec;
 /**
  * Streaming encryption using AES-CTR and HMAC.
  *
- * <p>Each ciphertext uses a new AES-CTR key and HMAC key that ared derived from the key derivation
+ * <p>Each ciphertext uses a new AES-CTR key and HMAC key that are derived from the key derivation
  * key, a randomly chosen salt of the same size as the key and a nonce prefix using HKDF.
  *
- * <p>The the format of a ciphertext is header || segment_0 || segment_1 || ... || segment_k. The
+ * <p>The format of a ciphertext is header || segment_0 || segment_1 || ... || segment_k. The
  * header has size this.getHeaderLength(). Its format is headerLength || salt || prefix. where
  * headerLength is 1 byte determining the size of the header, salt is a salt used in the key
  * derivation and prefix is the prefix of the nonce. In principle headerLength is redundant
@@ -193,7 +193,7 @@ public final class AesCtrHmacStreaming extends NonceBasedStreamingAead {
   }
 
   /**
-   * Returns the expected size of the ciphertext for a given plaintext The returned value includes
+   * Returns the expected size of the ciphertext for a given plaintext. The returned value includes
    * the header and offset.
    */
   public long expectedCiphertextSize(long plaintextSize) {
@@ -219,11 +219,12 @@ public final class AesCtrHmacStreaming extends NonceBasedStreamingAead {
     return Random.randBytes(keySizeInBytes);
   }
 
-  private byte[] nonceForSegment(byte[] prefix, int segmentNr, boolean last) {
+  private byte[] nonceForSegment(byte[] prefix, long segmentNr, boolean last)
+      throws GeneralSecurityException {
     ByteBuffer nonce = ByteBuffer.allocate(NONCE_SIZE_IN_BYTES);
     nonce.order(ByteOrder.BIG_ENDIAN);
     nonce.put(prefix);
-    nonce.putInt(segmentNr);
+    SubtleUtil.putAsUnsigedInt(nonce, segmentNr);
     nonce.put((byte) (last ? 1 : 0));
     nonce.putInt(0);
     return nonce.array();
@@ -259,7 +260,7 @@ public final class AesCtrHmacStreaming extends NonceBasedStreamingAead {
     private final Mac mac;
     private final byte[] noncePrefix;
     private ByteBuffer header;
-    private int encryptedSegments = 0;
+    private long encryptedSegments = 0;
 
     public AesCtrHmacStreamEncrypter(byte[] aad) throws GeneralSecurityException {
       cipher = cipherInstance();
@@ -327,12 +328,6 @@ public final class AesCtrHmacStreaming extends NonceBasedStreamingAead {
       mac.update(ctCopy);
       byte[] tag = mac.doFinal();
       ciphertext.put(tag, 0, tagSizeInBytes);
-    }
-
-    @Override
-    // TODO(b/74250492): So far this is unused.
-    public synchronized int getEncryptedSegments() {
-      return encryptedSegments;
     }
   }
 

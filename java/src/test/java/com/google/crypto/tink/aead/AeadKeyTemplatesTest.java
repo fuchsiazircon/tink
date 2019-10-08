@@ -37,7 +37,7 @@ public class AeadKeyTemplatesTest {
   @Test
   public void testAES128_GCM() throws Exception {
     KeyTemplate template = AeadKeyTemplates.AES128_GCM;
-    assertEquals(AesGcmKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new AesGcmKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     AesGcmKeyFormat format = AesGcmKeyFormat.parseFrom(template.getValue());
     assertEquals(16, format.getKeySize());
@@ -46,7 +46,7 @@ public class AeadKeyTemplatesTest {
   @Test
   public void testAES256_GCM() throws Exception {
     KeyTemplate template = AeadKeyTemplates.AES256_GCM;
-    assertEquals(AesGcmKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new AesGcmKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     AesGcmKeyFormat format = AesGcmKeyFormat.parseFrom(template.getValue());
     assertEquals(32, format.getKeySize());
@@ -58,7 +58,7 @@ public class AeadKeyTemplatesTest {
     // to test that the function correctly puts them in the resulting template.
     int keySize = 42;
     KeyTemplate template = AeadKeyTemplates.createAesGcmKeyTemplate(keySize);
-    assertEquals(AesGcmKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new AesGcmKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
 
     AesGcmKeyFormat format = AesGcmKeyFormat.parseFrom(template.getValue());
@@ -68,7 +68,7 @@ public class AeadKeyTemplatesTest {
   @Test
   public void testAES128_EAX() throws Exception {
     KeyTemplate template = AeadKeyTemplates.AES128_EAX;
-    assertEquals(AesEaxKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new AesEaxKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     AesEaxKeyFormat format = AesEaxKeyFormat.parseFrom(template.getValue());
     assertEquals(16, format.getKeySize());
@@ -79,7 +79,7 @@ public class AeadKeyTemplatesTest {
   @Test
   public void testAES256_EAX() throws Exception {
     KeyTemplate template = AeadKeyTemplates.AES256_EAX;
-    assertEquals(AesEaxKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new AesEaxKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     AesEaxKeyFormat format = AesEaxKeyFormat.parseFrom(template.getValue());
     assertEquals(32, format.getKeySize());
@@ -94,7 +94,7 @@ public class AeadKeyTemplatesTest {
     int keySize = 42;
     int ivSize = 72;
     KeyTemplate template = AeadKeyTemplates.createAesEaxKeyTemplate(keySize, ivSize);
-    assertEquals(AesEaxKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new AesEaxKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
 
     AesEaxKeyFormat format = AesEaxKeyFormat.parseFrom(template.getValue());
@@ -106,7 +106,7 @@ public class AeadKeyTemplatesTest {
   @Test
   public void testAES128_CTR_HMAC_SHA256() throws Exception {
     KeyTemplate template = AeadKeyTemplates.AES128_CTR_HMAC_SHA256;
-    assertEquals(AesCtrHmacAeadKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new AesCtrHmacAeadKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     AesCtrHmacAeadKeyFormat format = AesCtrHmacAeadKeyFormat.parseFrom(template.getValue());
 
@@ -125,7 +125,7 @@ public class AeadKeyTemplatesTest {
   @Test
   public void testAES256_CTR_HMAC_SHA256() throws Exception {
     KeyTemplate template = AeadKeyTemplates.AES256_CTR_HMAC_SHA256;
-    assertEquals(AesCtrHmacAeadKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new AesCtrHmacAeadKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     AesCtrHmacAeadKeyFormat format = AesCtrHmacAeadKeyFormat.parseFrom(template.getValue());
 
@@ -152,7 +152,7 @@ public class AeadKeyTemplatesTest {
     HashType hashType = HashType.UNKNOWN_HASH;
     KeyTemplate template = AeadKeyTemplates.createAesCtrHmacAeadKeyTemplate(
         aesKeySize, ivSize, hmacKeySize, tagSize, hashType);
-    assertEquals(AesCtrHmacAeadKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new AesCtrHmacAeadKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     AesCtrHmacAeadKeyFormat format = AesCtrHmacAeadKeyFormat.parseFrom(template.getValue());
 
@@ -171,7 +171,7 @@ public class AeadKeyTemplatesTest {
   @Test
   public void testCHACHA20_POLY1305() throws Exception {
     KeyTemplate template = AeadKeyTemplates.CHACHA20_POLY1305;
-    assertEquals(ChaCha20Poly1305KeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new ChaCha20Poly1305KeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     assertTrue(template.getValue().isEmpty());  // Empty format.
   }
@@ -179,7 +179,7 @@ public class AeadKeyTemplatesTest {
   @Test
   public void testXCHACHA20_POLY1305() throws Exception {
     KeyTemplate template = AeadKeyTemplates.XCHACHA20_POLY1305;
-    assertEquals(XChaCha20Poly1305KeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new XChaCha20Poly1305KeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     assertTrue(template.getValue().isEmpty()); // Empty format.
   }
@@ -190,7 +190,7 @@ public class AeadKeyTemplatesTest {
     // to test that the function correctly puts them in the resulting template.
     String keyUri = "some example URI";
     KeyTemplate template = AeadKeyTemplates.createKmsAeadKeyTemplate(keyUri);
-    assertEquals(KmsAeadKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new KmsAeadKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
 
     KmsAeadKeyFormat format = KmsAeadKeyFormat.parseFrom(template.getValue());
@@ -204,7 +204,7 @@ public class AeadKeyTemplatesTest {
     String kekUri = "some example KEK URI";
     KeyTemplate dekTemplate = AeadKeyTemplates.AES256_GCM;
     KeyTemplate template = AeadKeyTemplates.createKmsEnvelopeAeadKeyTemplate(kekUri, dekTemplate);
-    assertEquals(KmsEnvelopeAeadKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new KmsEnvelopeAeadKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
 
     KmsEnvelopeAeadKeyFormat format = KmsEnvelopeAeadKeyFormat.parseFrom(template.getValue());

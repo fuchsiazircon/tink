@@ -38,7 +38,7 @@ public class SignatureKeyTemplatesTest {
   @Test
   public void testECDSA_P256() throws Exception {
     KeyTemplate template = SignatureKeyTemplates.ECDSA_P256;
-    assertEquals(EcdsaSignKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new EcdsaSignKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     EcdsaKeyFormat format = EcdsaKeyFormat.parseFrom(template.getValue());
 
@@ -51,7 +51,7 @@ public class SignatureKeyTemplatesTest {
   @Test
   public void testECDSA_P256_IEEE_P1363() throws Exception {
     KeyTemplate template = SignatureKeyTemplates.ECDSA_P256_IEEE_P1363;
-    assertEquals(EcdsaSignKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new EcdsaSignKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     EcdsaKeyFormat format = EcdsaKeyFormat.parseFrom(template.getValue());
 
@@ -64,7 +64,7 @@ public class SignatureKeyTemplatesTest {
   @Test
   public void testECDSA_P384() throws Exception {
     KeyTemplate template = SignatureKeyTemplates.ECDSA_P384;
-    assertEquals(EcdsaSignKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new EcdsaSignKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     EcdsaKeyFormat format = EcdsaKeyFormat.parseFrom(template.getValue());
 
@@ -77,7 +77,7 @@ public class SignatureKeyTemplatesTest {
   @Test
   public void testECDSA_P384_IEEE_P1363() throws Exception {
     KeyTemplate template = SignatureKeyTemplates.ECDSA_P384_IEEE_P1363;
-    assertEquals(EcdsaSignKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new EcdsaSignKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     EcdsaKeyFormat format = EcdsaKeyFormat.parseFrom(template.getValue());
 
@@ -90,7 +90,7 @@ public class SignatureKeyTemplatesTest {
   @Test
   public void testECDSA_P521_IEEE_P1363() throws Exception {
     KeyTemplate template = SignatureKeyTemplates.ECDSA_P521_IEEE_P1363;
-    assertEquals(EcdsaSignKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new EcdsaSignKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     EcdsaKeyFormat format = EcdsaKeyFormat.parseFrom(template.getValue());
 
@@ -108,7 +108,7 @@ public class SignatureKeyTemplatesTest {
     EllipticCurveType curve = EllipticCurveType.UNKNOWN_CURVE;
     EcdsaSignatureEncoding encoding = EcdsaSignatureEncoding.IEEE_P1363;
     KeyTemplate template = SignatureKeyTemplates.createEcdsaKeyTemplate(hashType, curve, encoding);
-    assertEquals(EcdsaSignKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new EcdsaSignKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
 
     EcdsaKeyFormat format = EcdsaKeyFormat.parseFrom(template.getValue());
@@ -120,7 +120,7 @@ public class SignatureKeyTemplatesTest {
   @Test
   public void testED25519() throws Exception {
     KeyTemplate template = SignatureKeyTemplates.ED25519;
-    assertEquals(Ed25519PrivateKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new Ed25519PrivateKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     assertTrue(template.getValue().isEmpty()); // Empty format.
   }
@@ -128,7 +128,7 @@ public class SignatureKeyTemplatesTest {
   @Test
   public void testRSA_SSA_PKCS1_3072_SHA256_F4() throws Exception {
     KeyTemplate template = SignatureKeyTemplates.RSA_SSA_PKCS1_3072_SHA256_F4;
-    assertEquals(RsaSsaPkcs1SignKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new RsaSsaPkcs1SignKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     RsaSsaPkcs1KeyFormat format = RsaSsaPkcs1KeyFormat.parseFrom(template.getValue());
 
@@ -142,7 +142,7 @@ public class SignatureKeyTemplatesTest {
   @Test
   public void testRSA_SSA_PKCS1_4096_SHA512_F4() throws Exception {
     KeyTemplate template = SignatureKeyTemplates.RSA_SSA_PKCS1_4096_SHA512_F4;
-    assertEquals(RsaSsaPkcs1SignKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new RsaSsaPkcs1SignKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     RsaSsaPkcs1KeyFormat format = RsaSsaPkcs1KeyFormat.parseFrom(template.getValue());
 
@@ -156,7 +156,7 @@ public class SignatureKeyTemplatesTest {
   @Test
   public void testRSA_SSA_PSS_3072_SHA256_SHA256_32_F4() throws Exception {
     KeyTemplate template = SignatureKeyTemplates.RSA_SSA_PSS_3072_SHA256_SHA256_32_F4;
-    assertEquals(RsaSsaPssSignKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new RsaSsaPssSignKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     RsaSsaPssKeyFormat format = RsaSsaPssKeyFormat.parseFrom(template.getValue());
 
@@ -172,7 +172,7 @@ public class SignatureKeyTemplatesTest {
   @Test
   public void testRSA_SSA_PSS_4096_SHA512_SHA512_64_F4() throws Exception {
     KeyTemplate template = SignatureKeyTemplates.RSA_SSA_PSS_4096_SHA512_SHA512_64_F4;
-    assertEquals(RsaSsaPssSignKeyManager.TYPE_URL, template.getTypeUrl());
+    assertEquals(new RsaSsaPssSignKeyManager().getKeyType(), template.getTypeUrl());
     assertEquals(OutputPrefixType.TINK, template.getOutputPrefixType());
     RsaSsaPssKeyFormat format = RsaSsaPssKeyFormat.parseFrom(template.getValue());
 

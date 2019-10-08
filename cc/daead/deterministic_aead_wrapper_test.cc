@@ -15,16 +15,20 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "tink/daead/deterministic_aead_wrapper.h"
+
 #include "gtest/gtest.h"
 #include "absl/memory/memory.h"
 #include "tink/deterministic_aead.h"
 #include "tink/primitive_set.h"
 #include "tink/util/status.h"
+#include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
 
-using crypto::tink::test::DummyDeterministicAead;
-using google::crypto::tink::Keyset;
-using google::crypto::tink::OutputPrefixType;
+using ::crypto::tink::test::DummyDeterministicAead;
+using ::crypto::tink::test::IsOk;
+using ::google::crypto::tink::Keyset;
+using ::google::crypto::tink::KeyStatusType;
+using ::google::crypto::tink::OutputPrefixType;
 
 namespace crypto {
 namespace tink {
@@ -68,16 +72,19 @@ TEST_F(DeterministicAeadSetWrapperTest, testBasic) {
     key = keyset.add_key();
     key->set_output_prefix_type(OutputPrefixType::TINK);
     key->set_key_id(key_id_0);
+    key->set_status(KeyStatusType::ENABLED);
 
     uint32_t key_id_1 = 726329;
     key = keyset.add_key();
     key->set_output_prefix_type(OutputPrefixType::LEGACY);
     key->set_key_id(key_id_1);
+    key->set_status(KeyStatusType::ENABLED);
 
     uint32_t key_id_2 = 7213743;
     key = keyset.add_key();
     key->set_output_prefix_type(OutputPrefixType::TINK);
     key->set_key_id(key_id_2);
+    key->set_status(KeyStatusType::ENABLED);
 
     std::string daead_name_0 = "daead0";
     std::string daead_name_1 = "daead1";
@@ -96,7 +103,7 @@ TEST_F(DeterministicAeadSetWrapperTest, testBasic) {
     entry_result = daead_set->AddPrimitive(std::move(daead), keyset.key(2));
     ASSERT_TRUE(entry_result.ok());
     // The last key is the primary.
-    daead_set->set_primary(entry_result.ValueOrDie());
+    ASSERT_THAT(daead_set->set_primary(entry_result.ValueOrDie()), IsOk());
 
     // Wrap daead_set and test the resulting DeterministicAead.
     auto daead_result =

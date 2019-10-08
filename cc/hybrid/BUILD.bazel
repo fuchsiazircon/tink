@@ -1,6 +1,6 @@
 package(default_visibility = ["//tools/build_defs:internal_pkg"])
 
-licenses(["notice"])  # Apache 2.0
+licenses(["notice"])
 
 cc_library(
     name = "hybrid_config",
@@ -8,13 +8,18 @@ cc_library(
     hdrs = ["hybrid_config.h"],
     include_prefix = "tink",
     strip_include_prefix = "/cc",
+    visibility = ["//visibility:public"],
     deps = [
-        ":hybrid_decrypt_catalogue",
-        ":hybrid_encrypt_catalogue",
-        "//cc:config",
+        ":ecies_aead_hkdf_private_key_manager",
+        ":ecies_aead_hkdf_public_key_manager",
+        ":hybrid_decrypt_wrapper",
+        ":hybrid_encrypt_wrapper",
+        "//cc:registry",
         "//cc/aead:aead_config",
+        "//cc/config:config_util",
         "//cc/util:status",
         "//proto:config_cc_proto",
+        "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/memory",
     ],
 )
@@ -58,22 +63,6 @@ cc_library(
 )
 
 cc_library(
-    name = "hybrid_decrypt_catalogue",
-    srcs = ["hybrid_decrypt_catalogue.cc"],
-    hdrs = ["hybrid_decrypt_catalogue.h"],
-    include_prefix = "tink",
-    strip_include_prefix = "/cc",
-    deps = [
-        ":ecies_aead_hkdf_private_key_manager",
-        "//cc:catalogue",
-        "//cc:hybrid_decrypt",
-        "//cc:key_manager",
-        "//cc/util:status",
-        "//cc/util:statusor",
-    ],
-)
-
-cc_library(
     name = "hybrid_decrypt_factory",
     srcs = ["hybrid_decrypt_factory.cc"],
     hdrs = ["hybrid_decrypt_factory.h"],
@@ -89,22 +78,6 @@ cc_library(
         "//cc/util:status",
         "//cc/util:statusor",
         "@com_google_absl//absl/base:core_headers",
-    ],
-)
-
-cc_library(
-    name = "hybrid_encrypt_catalogue",
-    srcs = ["hybrid_encrypt_catalogue.cc"],
-    hdrs = ["hybrid_encrypt_catalogue.h"],
-    include_prefix = "tink",
-    strip_include_prefix = "/cc",
-    deps = [
-        ":ecies_aead_hkdf_public_key_manager",
-        "//cc:catalogue",
-        "//cc:hybrid_encrypt",
-        "//cc:key_manager",
-        "//cc/util:status",
-        "//cc/util:statusor",
     ],
 )
 
@@ -133,6 +106,7 @@ cc_library(
     hdrs = ["hybrid_key_templates.h"],
     include_prefix = "tink",
     strip_include_prefix = "/cc",
+    visibility = ["//visibility:public"],
     deps = [
         "//cc/aead:aead_key_templates",
         "//proto:common_cc_proto",
@@ -160,6 +134,7 @@ cc_library(
         "//proto:aes_gcm_cc_proto",
         "//proto:common_cc_proto",
         "//proto:tink_cc_proto",
+        "//proto:xchacha20_poly1305_cc_proto",
         "@com_google_absl//absl/memory",
     ],
 )
@@ -221,10 +196,12 @@ cc_library(
     deps = [
         ":ecies_aead_hkdf_hybrid_decrypt",
         ":ecies_aead_hkdf_public_key_manager",
+        "//cc:core/key_type_manager",
+        "//cc:core/private_key_type_manager",
         "//cc:hybrid_decrypt",
         "//cc:key_manager",
-        "//cc:key_manager_base",
         "//cc/subtle:subtle_util_boringssl",
+        "//cc/util:constants",
         "//cc/util:enums",
         "//cc/util:errors",
         "//cc/util:protobuf_helper",
@@ -250,10 +227,11 @@ cc_library(
     ],
     deps = [
         ":ecies_aead_hkdf_hybrid_encrypt",
+        "//cc:core/key_type_manager",
         "//cc:hybrid_encrypt",
         "//cc:key_manager",
-        "//cc:key_manager_base",
         "//cc:registry",
+        "//cc/util:constants",
         "//cc/util:protobuf_helper",
         "//cc/util:status",
         "//cc/util:statusor",
@@ -273,7 +251,6 @@ cc_test(
     deps = [
         ":hybrid_config",
         ":hybrid_key_templates",
-        "//cc:catalogue",
         "//cc:config",
         "//cc:hybrid_decrypt",
         "//cc:hybrid_encrypt",
@@ -296,6 +273,7 @@ cc_test(
         "//cc:hybrid_decrypt",
         "//cc:primitive_set",
         "//cc/util:status",
+        "//cc/util:test_matchers",
         "//cc/util:test_util",
         "//proto:tink_cc_proto",
         "@com_google_googletest//:gtest_main",
@@ -312,23 +290,9 @@ cc_test(
         "//cc:hybrid_encrypt",
         "//cc:primitive_set",
         "//cc/util:status",
+        "//cc/util:test_matchers",
         "//cc/util:test_util",
         "//proto:tink_cc_proto",
-        "@com_google_googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "hybrid_decrypt_catalogue_test",
-    size = "small",
-    srcs = ["hybrid_decrypt_catalogue_test.cc"],
-    copts = ["-Iexternal/gtest/include"],
-    deps = [
-        ":hybrid_decrypt_catalogue",
-        "//cc:catalogue",
-        "//cc:hybrid_decrypt",
-        "//cc/util:status",
-        "//cc/util:statusor",
         "@com_google_googletest//:gtest_main",
     ],
 )
@@ -346,27 +310,12 @@ cc_test(
         "//cc:hybrid_decrypt",
         "//cc:hybrid_encrypt",
         "//cc:keyset_handle",
-        "//cc/util:keyset_util",
         "//cc/util:status",
+        "//cc/util:test_keyset_handle",
         "//cc/util:test_util",
         "//proto:ecies_aead_hkdf_cc_proto",
         "//proto:tink_cc_proto",
         "@com_google_absl//absl/memory",
-        "@com_google_googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "hybrid_encrypt_catalogue_test",
-    size = "small",
-    srcs = ["hybrid_encrypt_catalogue_test.cc"],
-    copts = ["-Iexternal/gtest/include"],
-    deps = [
-        ":hybrid_encrypt_catalogue",
-        "//cc:catalogue",
-        "//cc:hybrid_encrypt",
-        "//cc/util:status",
-        "//cc/util:statusor",
         "@com_google_googletest//:gtest_main",
     ],
 )
@@ -382,8 +331,8 @@ cc_test(
         "//cc:config",
         "//cc:hybrid_encrypt",
         "//cc:keyset_handle",
-        "//cc/util:keyset_util",
         "//cc/util:status",
+        "//cc/util:test_keyset_handle",
         "//cc/util:test_util",
         "//proto:ecies_aead_hkdf_cc_proto",
         "//proto:tink_cc_proto",
@@ -401,6 +350,7 @@ cc_test(
         ":hybrid_config",
         ":hybrid_key_templates",
         "//cc/aead:aead_key_templates",
+        "//cc/util:test_matchers",
         "//proto:common_cc_proto",
         "//proto:ecies_aead_hkdf_cc_proto",
         "//proto:tink_cc_proto",
@@ -417,7 +367,9 @@ cc_test(
         ":ecies_aead_hkdf_hybrid_decrypt",
         ":ecies_aead_hkdf_hybrid_encrypt",
         "//cc:hybrid_decrypt",
+        "//cc/aead:aes_ctr_hmac_aead_key_manager",
         "//cc/aead:aes_gcm_key_manager",
+        "//cc/aead:xchacha20_poly1305_key_manager",
         "//cc/subtle:random",
         "//cc/subtle:subtle_util_boringssl",
         "//cc/util:enums",
@@ -467,8 +419,10 @@ cc_test(
         "//cc/aead:aead_key_templates",
         "//cc/aead:aes_ctr_hmac_aead_key_manager",
         "//cc/aead:aes_gcm_key_manager",
+        "//cc/subtle:hybrid_test_util",
         "//cc/util:status",
         "//cc/util:statusor",
+        "//cc/util:test_matchers",
         "//cc/util:test_util",
         "//proto:aes_eax_cc_proto",
         "//proto:common_cc_proto",
@@ -484,12 +438,15 @@ cc_test(
     srcs = ["ecies_aead_hkdf_public_key_manager_test.cc"],
     copts = ["-Iexternal/gtest/include"],
     deps = [
+        ":ecies_aead_hkdf_private_key_manager",
         ":ecies_aead_hkdf_public_key_manager",
         "//cc:hybrid_encrypt",
         "//cc:registry",
+        "//cc/aead:aead_key_templates",
         "//cc/aead:aes_gcm_key_manager",
         "//cc/util:status",
         "//cc/util:statusor",
+        "//cc/util:test_matchers",
         "//cc/util:test_util",
         "//proto:aes_eax_cc_proto",
         "//proto:common_cc_proto",

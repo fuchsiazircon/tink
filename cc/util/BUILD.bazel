@@ -1,6 +1,19 @@
 package(default_visibility = ["//tools/build_defs:internal_pkg"])
 
-licenses(["notice"])  # Apache 2.0
+licenses(["notice"])
+
+cc_library(
+    name = "buffer",
+    srcs = ["buffer.cc"],
+    hdrs = ["buffer.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        ":status",
+        ":statusor",
+        "@com_google_absl//absl/memory",
+    ],
+)
 
 cc_library(
     name = "constants",
@@ -46,6 +59,10 @@ cc_library(
     include_prefix = "tink",
     strip_include_prefix = "/cc",
     visibility = ["//visibility:public"],
+    deps = [
+        "@com_google_absl//absl/base:core_headers",
+        "@com_google_absl//absl/strings",
+    ],
 )
 
 cc_library(
@@ -104,6 +121,22 @@ cc_library(
 )
 
 cc_library(
+    name = "file_random_access_stream",
+    srcs = ["file_random_access_stream.cc"],
+    hdrs = ["file_random_access_stream.h"],
+    include_prefix = "tink",
+    strip_include_prefix = "/cc",
+    deps = [
+        ":buffer",
+        ":errors",
+        ":status",
+        ":statusor",
+        "//cc:random_access_stream",
+        "@com_google_absl//absl/memory",
+    ],
+)
+
+cc_library(
     name = "istream_input_stream",
     srcs = ["istream_input_stream.cc"],
     hdrs = ["istream_input_stream.h"],
@@ -141,6 +174,8 @@ cc_library(
     include_prefix = "tink",
     strip_include_prefix = "/cc",
     deps = [
+        ":buffer",
+        ":constants",
         ":enums",
         ":protobuf_helper",
         ":status",
@@ -150,23 +185,32 @@ cc_library(
         "//cc:deterministic_aead",
         "//cc:hybrid_decrypt",
         "//cc:hybrid_encrypt",
-        "//cc:keyset_handle",
         "//cc:input_stream",
+        "//cc:keyset_handle",
+        "//cc:kms_client",
         "//cc:mac",
         "//cc:output_stream",
         "//cc:public_key_sign",
         "//cc:public_key_verify",
+        "//cc:random_access_stream",
         "//cc:streaming_aead",
+        "//cc/aead:aes_ctr_hmac_aead_key_manager",
         "//cc/aead:aes_gcm_key_manager",
+        "//cc/aead:xchacha20_poly1305_key_manager",
+        "//cc/subtle:random",
         "//cc/subtle:subtle_util_boringssl",
+        "//proto:aes_ctr_hmac_aead_cc_proto",
         "//proto:aes_gcm_cc_proto",
         "//proto:common_cc_proto",
         "//proto:ecdsa_cc_proto",
         "//proto:ecies_aead_hkdf_cc_proto",
         "//proto:ed25519_cc_proto",
         "//proto:tink_cc_proto",
+        "//proto:xchacha20_poly1305_cc_proto",
+        "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/memory",
         "@com_google_absl//absl/strings",
+        "@com_google_absl//absl/synchronization",
     ],
 )
 
@@ -184,9 +228,10 @@ cc_library(
 )
 
 cc_library(
-    name = "keyset_util",
-    srcs = ["keyset_util.cc"],
-    hdrs = ["keyset_util.h"],
+    name = "test_keyset_handle",
+    testonly = 1,
+    srcs = ["test_keyset_handle.cc"],
+    hdrs = ["test_keyset_handle.h"],
     include_prefix = "tink",
     strip_include_prefix = "/cc",
     deps = [
@@ -207,6 +252,23 @@ cc_library(
 )
 
 # tests
+
+cc_test(
+    name = "buffer_test",
+    size = "small",
+    srcs = ["buffer_test.cc"],
+    copts = ["-Iexternal/gtest/include"],
+    linkopts = ["-lpthread"],
+    deps = [
+        ":buffer",
+        ":status",
+        ":test_matchers",
+        "//cc/subtle:random",
+        "@com_google_absl//absl/memory",
+        "@com_google_absl//absl/strings",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
 
 cc_test(
     name = "errors_test",
@@ -244,7 +306,6 @@ cc_test(
     deps = [
         ":file_input_stream",
         ":test_util",
-        "//cc/subtle:random",
         "@com_google_absl//absl/memory",
         "@com_google_absl//absl/strings",
         "@com_google_googletest//:gtest_main",
@@ -261,6 +322,22 @@ cc_test(
         ":file_output_stream",
         ":test_util",
         "//cc/subtle:random",
+        "@com_google_absl//absl/memory",
+        "@com_google_absl//absl/strings",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "file_random_access_stream_test",
+    size = "medium",
+    srcs = ["file_random_access_stream_test.cc"],
+    copts = ["-Iexternal/gtest/include"],
+    linkopts = ["-lpthread"],
+    deps = [
+        ":buffer",
+        ":file_random_access_stream",
+        ":test_util",
         "@com_google_absl//absl/memory",
         "@com_google_absl//absl/strings",
         "@com_google_googletest//:gtest_main",
@@ -295,6 +372,28 @@ cc_test(
         "//cc/subtle:random",
         "@com_google_absl//absl/memory",
         "@com_google_absl//absl/strings",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "test_util_test",
+    srcs = ["test_util_test.cc"],
+    deps = [
+        ":test_util",
+        "//cc/subtle:random",
+        "//proto:aes_gcm_cc_proto",
+        "//proto:tink_cc_proto",
+        "@com_google_googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "validation_test",
+    srcs = ["validation_test.cc"],
+    deps = [
+        ":test_matchers",
+        ":validation",
         "@com_google_googletest//:gtest_main",
     ],
 )

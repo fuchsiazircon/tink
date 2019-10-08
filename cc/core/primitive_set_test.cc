@@ -14,20 +14,22 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "tink/primitive_set.h"
+
 #include <thread>  // NOLINT(build/c++11)
 
-#include "tink/primitive_set.h"
+#include "gtest/gtest.h"
 #include "tink/crypto_format.h"
 #include "tink/mac.h"
+#include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
-#include "gtest/gtest.h"
 #include "proto/tink.pb.h"
 
-using crypto::tink::test::DummyMac;
-using google::crypto::tink::Keyset;
-using google::crypto::tink::KeyStatusType;
-using google::crypto::tink::OutputPrefixType;
-
+using ::crypto::tink::test::DummyMac;
+using ::google::crypto::tink::Keyset;
+using ::google::crypto::tink::KeyStatusType;
+using ::google::crypto::tink::OutputPrefixType;
+using ::crypto::tink::test::IsOk;
 
 namespace crypto {
 namespace tink {
@@ -145,13 +147,13 @@ TEST_F(PrimitiveSetTest, Basic) {
   Keyset::Key key_5;
   key_5.set_output_prefix_type(OutputPrefixType::RAW);
   key_5.set_key_id(key_id_5);
-  key_5.set_status(KeyStatusType::DISABLED);
+  key_5.set_status(KeyStatusType::ENABLED);
 
   uint32_t key_id_6 = key_id_1;    // same id as key_1
   Keyset::Key key_6;
   key_6.set_output_prefix_type(OutputPrefixType::TINK);
   key_6.set_key_id(key_id_6);
-  key_6.set_status(KeyStatusType::DISABLED);
+  key_6.set_status(KeyStatusType::ENABLED);
 
   PrimitiveSet<Mac> primitive_set;
   EXPECT_TRUE(primitive_set.get_primary() == nullptr);
@@ -170,7 +172,8 @@ TEST_F(PrimitiveSetTest, Basic) {
 
   add_primitive_result = primitive_set.AddPrimitive(std::move(mac_3), key_3);
   EXPECT_TRUE(add_primitive_result.ok()) << add_primitive_result.status();
-  primitive_set.set_primary(add_primitive_result.ValueOrDie());
+  EXPECT_THAT(primitive_set.set_primary(add_primitive_result.ValueOrDie()),
+              IsOk());
 
   add_primitive_result = primitive_set.AddPrimitive(std::move(mac_4), key_4);
   EXPECT_TRUE(add_primitive_result.ok()) << add_primitive_result.status();
@@ -207,7 +210,7 @@ TEST_F(PrimitiveSetTest, Basic) {
     EXPECT_EQ(OutputPrefixType::RAW, primitives[0]->get_output_prefix_type());
     EXPECT_EQ(DummyMac(mac_name_5).ComputeMac(data).ValueOrDie(),
               primitives[1]->get_primitive().ComputeMac(data).ValueOrDie());
-    EXPECT_EQ(KeyStatusType::DISABLED, primitives[1]->get_status());
+    EXPECT_EQ(KeyStatusType::ENABLED, primitives[1]->get_status());
     EXPECT_EQ(OutputPrefixType::RAW, primitives[1]->get_output_prefix_type());
   }
 
@@ -221,7 +224,7 @@ TEST_F(PrimitiveSetTest, Basic) {
     EXPECT_EQ(OutputPrefixType::TINK, primitives[0]->get_output_prefix_type());
     EXPECT_EQ(DummyMac(mac_name_6).ComputeMac(data).ValueOrDie(),
               primitives[1]->get_primitive().ComputeMac(data).ValueOrDie());
-    EXPECT_EQ(KeyStatusType::DISABLED, primitives[1]->get_status());
+    EXPECT_EQ(KeyStatusType::ENABLED, primitives[1]->get_status());
     EXPECT_EQ(OutputPrefixType::TINK, primitives[1]->get_output_prefix_type());
   }
 
@@ -273,7 +276,8 @@ TEST_F(PrimitiveSetTest, PrimaryKeyWithIdCollisions) {
     auto add_primitive_result =
         primitive_set.AddPrimitive(std::move(mac_1), key_1);
     EXPECT_TRUE(add_primitive_result.ok()) << add_primitive_result.status();
-    primitive_set.set_primary(add_primitive_result.ValueOrDie());
+    ASSERT_THAT(primitive_set.set_primary(add_primitive_result.ValueOrDie()),
+                IsOk());
 
     std::string identifier = "";
     const auto& primitives =
@@ -300,7 +304,8 @@ TEST_F(PrimitiveSetTest, PrimaryKeyWithIdCollisions) {
     auto add_primitive_result =
         primitive_set.AddPrimitive(std::move(mac_1), key_1);
     EXPECT_TRUE(add_primitive_result.ok()) << add_primitive_result.status();
-    primitive_set.set_primary(add_primitive_result.ValueOrDie());
+    ASSERT_THAT(primitive_set.set_primary(add_primitive_result.ValueOrDie()),
+                IsOk());
 
     std::string identifier = CryptoFormat::get_output_prefix(key_1).ValueOrDie();
     const auto& primitives =
@@ -327,7 +332,8 @@ TEST_F(PrimitiveSetTest, PrimaryKeyWithIdCollisions) {
     auto add_primitive_result =
         primitive_set.AddPrimitive(std::move(mac_1), key_1);
     EXPECT_TRUE(add_primitive_result.ok()) << add_primitive_result.status();
-    primitive_set.set_primary(add_primitive_result.ValueOrDie());
+    ASSERT_THAT(primitive_set.set_primary(add_primitive_result.ValueOrDie()),
+                IsOk());
 
     std::string identifier = CryptoFormat::get_output_prefix(key_1).ValueOrDie();
     const auto& primitives =
@@ -343,6 +349,22 @@ TEST_F(PrimitiveSetTest, PrimaryKeyWithIdCollisions) {
   }
 }
 
+TEST_F(PrimitiveSetTest, DisabledKey) {
+  std::string mac_name_1 = "MAC#1";
+  std::unique_ptr<Mac> mac_1(new DummyMac(mac_name_1));
+
+  uint32_t key_id_1 = 1234543;
+  Keyset::Key key_1;
+  key_1.set_output_prefix_type(OutputPrefixType::TINK);
+  key_1.set_key_id(key_id_1);
+  key_1.set_status(KeyStatusType::DISABLED);
+
+  PrimitiveSet<Mac> primitive_set;
+  // Add all the primitives.
+  auto add_primitive_result =
+      primitive_set.AddPrimitive(std::move(mac_1), key_1);
+  EXPECT_FALSE(add_primitive_result.ok());
+}
 
 }  // namespace
 }  // namespace tink

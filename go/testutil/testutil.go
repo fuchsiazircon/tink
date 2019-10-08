@@ -21,19 +21,21 @@ import (
 	"fmt"
 
 	"github.com/golang/protobuf/proto"
-	"golang.org/x/crypto/ed25519"
+	"github.com/google/tink/go/core/registry"
 	"github.com/google/tink/go/keyset"
 	"github.com/google/tink/go/mac"
-	"github.com/google/tink/go/registry"
-	"github.com/google/tink/go/subtle/random"
 	"github.com/google/tink/go/subtle"
+	subtlehybrid "github.com/google/tink/go/subtle/hybrid"
+	"github.com/google/tink/go/subtle/random"
 	"github.com/google/tink/go/tink"
+	"golang.org/x/crypto/ed25519"
 
 	subtedaead "github.com/google/tink/go/subtle/daead"
 	gcmpb "github.com/google/tink/proto/aes_gcm_go_proto"
 	aspb "github.com/google/tink/proto/aes_siv_go_proto"
 	commonpb "github.com/google/tink/proto/common_go_proto"
 	ecdsapb "github.com/google/tink/proto/ecdsa_go_proto"
+	eciespb "github.com/google/tink/proto/ecies_aead_hkdf_go_proto"
 	ed25519pb "github.com/google/tink/proto/ed25519_go_proto"
 	hmacpb "github.com/google/tink/proto/hmac_go_proto"
 	tinkpb "github.com/google/tink/proto/tink_go_proto"
@@ -109,10 +111,7 @@ var _ registry.KMSClient = (*DummyKMSClient)(nil)
 
 // Supported true if this client does support keyURI
 func (d *DummyKMSClient) Supported(keyURI string) bool {
-	if keyURI == "dummy" {
-		return true
-	}
-	return false
+	return keyURI == "dummy"
 }
 
 // LoadCredentials loads the credentials in credentialPath. If credentialPath is null, loads the
@@ -404,4 +403,74 @@ func NewEncryptedKeyset(encryptedKeySet []byte, info *tinkpb.KeysetInfo) *tinkpb
 		EncryptedKeyset: encryptedKeySet,
 		KeysetInfo:      info,
 	}
+}
+
+// GenerateMutations generates different byte mutations for a given byte array.
+func GenerateMutations(src []byte) (all [][]byte) {
+	n := make([]byte, len(src))
+
+	// Flip bits
+	for i := 0; i < len(src); i++ {
+		for j := 0; j < 8; j++ {
+			copy(n, src)
+			n[i] = n[i] ^ (1 << uint8(j))
+			all = append(all, n)
+		}
+	}
+
+	//truncate bytes
+	for i := 0; i < len(src); i++ {
+		copy(n, src[i:])
+		all = append(all, n)
+	}
+
+	//append extra byte
+	m := make([]byte, len(src)+1)
+	copy(m, src)
+	all = append(all, m)
+	return
+}
+
+// eciesAEADHKDFPublicKey returns a EciesAeadHkdfPublicKey with specified parameters.
+func eciesAEADHKDFPublicKey(c commonpb.EllipticCurveType, ht commonpb.HashType, ptfmt commonpb.EcPointFormat, dekT *tinkpb.KeyTemplate, x, y, salt []byte) *eciespb.EciesAeadHkdfPublicKey {
+	return &eciespb.EciesAeadHkdfPublicKey{
+		Version: 0,
+		Params: &eciespb.EciesAeadHkdfParams{
+			KemParams: &eciespb.EciesHkdfKemParams{
+				CurveType:    c,
+				HkdfHashType: ht,
+				HkdfSalt:     salt,
+			},
+			DemParams: &eciespb.EciesAeadDemParams{
+				AeadDem: dekT,
+			},
+			EcPointFormat: ptfmt,
+		},
+		X: x,
+		Y: y,
+	}
+}
+
+// eciesAEADHKDFPrivateKey returns a EciesAeadHkdfPrivateKey with specified parameters
+func eciesAEADHKDFPrivateKey(p *eciespb.EciesAeadHkdfPublicKey, d []byte) *eciespb.EciesAeadHkdfPrivateKey {
+	return &eciespb.EciesAeadHkdfPrivateKey{
+		Version:   0,
+		PublicKey: p,
+		KeyValue:  d,
+	}
+}
+
+// GenerateECIESAEADHKDFPrivateKey generates a new EC key pair and returns the private key proto.
+func GenerateECIESAEADHKDFPrivateKey(c commonpb.EllipticCurveType, ht commonpb.HashType, ptfmt commonpb.EcPointFormat, dekT *tinkpb.KeyTemplate, salt []byte) (*eciespb.EciesAeadHkdfPrivateKey, error) {
+	curve, err := subtlehybrid.GetCurve(c.String())
+	if err != nil {
+		return nil, err
+	}
+	pvt, err := subtlehybrid.GenerateECDHKeyPair(curve)
+	if err != nil {
+		return nil, err
+	}
+	pubKey := eciesAEADHKDFPublicKey(c, ht, ptfmt, dekT, pvt.PublicKey.Point.X.Bytes(), pvt.PublicKey.Point.Y.Bytes(), salt)
+	//fmt.Println(proto.MarshalTextString(pubKey))
+	return eciesAEADHKDFPrivateKey(pubKey, pvt.D.Bytes()), nil
 }

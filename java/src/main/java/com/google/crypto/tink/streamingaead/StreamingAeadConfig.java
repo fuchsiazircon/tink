@@ -16,7 +16,6 @@
 
 package com.google.crypto.tink.streamingaead;
 
-import com.google.crypto.tink.Config;
 import com.google.crypto.tink.Registry;
 import com.google.crypto.tink.proto.RegistryConfig;
 import java.security.GeneralSecurityException;
@@ -38,37 +37,16 @@ import java.security.GeneralSecurityException;
  */
 public final class StreamingAeadConfig {
   public static final String AES_CTR_HMAC_STREAMINGAEAD_TYPE_URL =
-      AesCtrHmacStreamingKeyManager.TYPE_URL;
+      new AesCtrHmacStreamingKeyManager().getKeyType();
   public static final String AES_GCM_HKDF_STREAMINGAEAD_TYPE_URL =
-      AesGcmHkdfStreamingKeyManager.TYPE_URL;
-
-  private static final String CATALOGUE_NAME = "TinkStreamingAead";
-  private static final String PRIMITIVE_NAME = "StreamingAead";
+      new AesGcmHkdfStreamingKeyManager().getKeyType();
 
   /** @deprecated */
   @Deprecated
-  public static final RegistryConfig TINK_1_1_0 =
-      RegistryConfig.newBuilder()
-          .addEntry(
-              Config.getTinkKeyTypeEntry(
-                  CATALOGUE_NAME, PRIMITIVE_NAME, "AesCtrHmacStreamingKey", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(
-                  CATALOGUE_NAME, PRIMITIVE_NAME, "AesGcmHkdfStreamingKey", 0, true))
-          .setConfigName("TINK_STREAMINGAEAD_1_1_0")
-          .build();
+  public static final RegistryConfig TINK_1_1_0 = RegistryConfig.getDefaultInstance();
 
   /** @since 1.2.0 */
-  public static final RegistryConfig LATEST =
-      RegistryConfig.newBuilder()
-          .addEntry(
-              Config.getTinkKeyTypeEntry(
-                  CATALOGUE_NAME, PRIMITIVE_NAME, "AesCtrHmacStreamingKey", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(
-                  CATALOGUE_NAME, PRIMITIVE_NAME, "AesGcmHkdfStreamingKey", 0, true))
-          .setConfigName("TINK_STREAMINGAEAD")
-          .build();
+  public static final RegistryConfig LATEST = RegistryConfig.getDefaultInstance();
 
   static {
     try {
@@ -96,7 +74,8 @@ public final class StreamingAeadConfig {
    * @since 1.2.0
    */
   public static void register() throws GeneralSecurityException {
-    Registry.addCatalogue(CATALOGUE_NAME, new StreamingAeadCatalogue());
-    Config.register(LATEST);
+    AesCtrHmacStreamingKeyManager.register(/* newKeyAllowed = */ true);
+    AesGcmHkdfStreamingKeyManager.register(/* newKeyAllowed = */ true);
+    StreamingAeadWrapper.register();
   }
 }

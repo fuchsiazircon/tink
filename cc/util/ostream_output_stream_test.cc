@@ -19,10 +19,10 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
-#include <vector>
 
 #include "gtest/gtest.h"
 #include "absl/memory/memory.h"
+#include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
 #include "tink/subtle/random.h"
 #include "tink/util/test_util.h"
@@ -48,8 +48,8 @@ util::Status WriteToStream(util::OstreamOutputStream* output_stream,
   void* buffer;
   int pos = 0;
   int remaining = contents.length();
-  int available_space;
-  int available_bytes;
+  int available_space = 0;
+  int available_bytes = 0;
   while (remaining > 0) {
     auto next_result = output_stream->Next(&buffer);
     if (!next_result.ok()) return next_result.status();
@@ -65,36 +65,12 @@ util::Status WriteToStream(util::OstreamOutputStream* output_stream,
   return output_stream->Close();
 }
 
-// Reads the test file specified by 'filename', and returns its contents.
-std::string ReadFile(std::string filename) {
-  std::string full_filename =
-      absl::StrCat(crypto::tink::test::TmpDir(), "/", filename);
-  std::string contents;
-  int buffer_size = 128 * 1024;
-  auto buffer = absl::make_unique<uint8_t[]>(buffer_size);
-  std::ifstream input(full_filename, std::ifstream::binary);
-  while (input.good()) {
-    input.read(reinterpret_cast<char*>(buffer.get()), buffer_size);
-    int read_result = input.gcount();
-    std::clog << "Read " << read_result << " bytes" << std::endl;
-    contents.append(reinterpret_cast<const char*>(buffer.get()), read_result);
-  }
-  if (!input.eof()) {
-    std::clog << "Error reading ostream " << full_filename
-              << " error: " << errno << std::endl;
-    exit(1);
-  }
-  input.close();
-  std::clog << "Read in total " << contents.length() << " bytes" << std::endl;
-  return contents;
-}
-
 class OstreamOutputStreamTest : public ::testing::Test {
 };
 
 TEST_F(OstreamOutputStreamTest, WritingStreams) {
-  std::vector<int> stream_sizes = {0, 10, 100, 1000, 10000, 100000, 1000000};
-  for (auto stream_size : stream_sizes) {
+  for (size_t stream_size : {0, 10, 100, 1000, 10000, 100000, 1000000}) {
+    SCOPED_TRACE(absl::StrCat("stream_size = ", stream_size));
     std::string stream_contents = subtle::Random::GetRandomBytes(stream_size);
     std::string filename = absl::StrCat(stream_size, "_writing_test.bin");
     auto output = GetTestOstream(filename);
@@ -102,17 +78,17 @@ TEST_F(OstreamOutputStreamTest, WritingStreams) {
         std::move(output));
     auto status = WriteToStream(output_stream.get(), stream_contents);
     EXPECT_TRUE(status.ok()) << status;
-    std::string ostream_contents = ReadFile(filename);
+    std::string ostream_contents = test::ReadTestFile(filename);
     EXPECT_EQ(stream_size, ostream_contents.size());
     EXPECT_EQ(stream_contents, ostream_contents);
   }
 }
 
 TEST_F(OstreamOutputStreamTest, CustomBufferSizes) {
-  std::vector<int> buffer_sizes = {1, 10, 100, 1000, 10000, 100000, 1000000};
   int stream_size = 1024 * 1024;
   std::string stream_contents = subtle::Random::GetRandomBytes(stream_size);
-  for (auto buffer_size : buffer_sizes) {
+  for (int buffer_size : {1, 10, 100, 1000, 10000, 100000, 1000000}) {
+    SCOPED_TRACE(absl::StrCat("buffer_size = ", buffer_size));
     std::string filename = absl::StrCat(buffer_size, "_buffer_size_test.bin");
     auto output = GetTestOstream(filename);
     auto output_stream = absl::make_unique<util::OstreamOutputStream>(
@@ -124,7 +100,7 @@ TEST_F(OstreamOutputStreamTest, CustomBufferSizes) {
     output_stream->BackUp(buffer_size);
     auto status = WriteToStream(output_stream.get(), stream_contents);
     EXPECT_TRUE(status.ok()) << status;
-    std::string ostream_contents = ReadFile(filename);
+    std::string ostream_contents = test::ReadTestFile(filename);
     EXPECT_EQ(stream_size, ostream_contents.size());
     EXPECT_EQ(stream_contents, ostream_contents);
   }
@@ -149,11 +125,11 @@ TEST_F(OstreamOutputStreamTest, BackupAndPosition) {
   std::memcpy(buffer, stream_contents.data(), buffer_size);
 
   // BackUp several times, but in total fewer bytes than returned by Next().
-  std::vector<int> backup_sizes = {0, 1, 5, 0, 10, 100, -42, 400, 20, -100};
   int total_backup_size = 0;
-  for (auto backup_size : backup_sizes) {
+  for (int backup_size : {0, 1, 5, 0, 10, 100, -42, 400, 20, -100}) {
+    SCOPED_TRACE(absl::StrCat("backup_size = ", backup_size));
     output_stream->BackUp(backup_size);
-    total_backup_size += std::max(0, backup_size);
+    total_backup_size += std::max(backup_size, 0);
     EXPECT_EQ(buffer_size - total_backup_size, output_stream->Position());
   }
   EXPECT_LT(total_backup_size, next_result.ValueOrDie());
@@ -163,9 +139,9 @@ TEST_F(OstreamOutputStreamTest, BackupAndPosition) {
   EXPECT_TRUE(next_result.ok()) << next_result.status();
 
   // BackUp() some bytes, again fewer than returned by Next().
-  backup_sizes = {0, 72, -94, 37, 82};
   total_backup_size = 0;
-  for (auto backup_size : backup_sizes) {
+  for (int backup_size : {0, 72, -94, 37, 82}) {
+    SCOPED_TRACE(absl::StrCat("backup_size = ", backup_size));
     output_stream->BackUp(backup_size);
     total_backup_size += std::max(0, backup_size);
     EXPECT_EQ(buffer_size - total_backup_size, output_stream->Position());
@@ -185,12 +161,13 @@ TEST_F(OstreamOutputStreamTest, BackupAndPosition) {
   std::memcpy(buffer, stream_contents.data() + buffer_size, buffer_size);
 
   // BackUp a few times, with total over the returned buffer_size.
-  backup_sizes = {0, 72, -100, buffer_size / 2, 200, -25, buffer_size / 2, 42};
   total_backup_size = 0;
-  for (auto backup_size : backup_sizes) {
+  for (int backup_size :
+           {0, 72, -100, buffer_size / 2, 200, -25, buffer_size / 2, 42}) {
+    SCOPED_TRACE(absl::StrCat("backup_size = ", backup_size));
     output_stream->BackUp(backup_size);
     total_backup_size = std::min(buffer_size,
-                                 total_backup_size + std::max(0, backup_size));
+                                 total_backup_size + std::max(backup_size, 0));
     EXPECT_EQ(prev_position + buffer_size - total_backup_size,
               output_stream->Position());
   }
@@ -208,7 +185,7 @@ TEST_F(OstreamOutputStreamTest, BackupAndPosition) {
   auto status = WriteToStream(
       output_stream.get(), stream_contents.substr(output_stream->Position()));
   EXPECT_TRUE(status.ok()) << status;
-  std::string ostream_contents = ReadFile(filename);
+  std::string ostream_contents = test::ReadTestFile(filename);
   EXPECT_EQ(stream_size, ostream_contents.size());
   EXPECT_EQ(stream_contents, ostream_contents);
 }
