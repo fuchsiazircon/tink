@@ -20,6 +20,7 @@ import com.google.crypto.tink.CryptoFormat;
 import com.google.crypto.tink.PrimitiveSet;
 import com.google.crypto.tink.PrimitiveWrapper;
 import com.google.crypto.tink.PublicKeyVerify;
+import com.google.crypto.tink.Registry;
 import com.google.crypto.tink.proto.OutputPrefixType;
 import com.google.crypto.tink.subtle.Bytes;
 import java.security.GeneralSecurityException;
@@ -37,7 +38,7 @@ import java.util.logging.Logger;
  *
  * @since 1.0.0
  */
-public final class PublicKeyVerifyWrapper implements PrimitiveWrapper<PublicKeyVerify> {
+class PublicKeyVerifyWrapper implements PrimitiveWrapper<PublicKeyVerify> {
   private static final Logger logger = Logger.getLogger(PublicKeyVerifyWrapper.class.getName());
 
   private static class WrappedPublicKeyVerify implements PublicKeyVerify {
@@ -99,5 +100,15 @@ public final class PublicKeyVerifyWrapper implements PrimitiveWrapper<PublicKeyV
   @Override
   public Class<PublicKeyVerify> getPrimitiveClass() {
     return PublicKeyVerify.class;
+  }
+
+  /**
+   * Register the wrapper within the registry.
+   *
+   * <p>This is required for calls to {@link Keyset.getPrimitive} with a {@link PublicKeyVerify}
+   * argument.
+   */
+  public static void register() throws GeneralSecurityException {
+    Registry.registerPrimitiveWrapper(new PublicKeyVerifyWrapper());
   }
 }

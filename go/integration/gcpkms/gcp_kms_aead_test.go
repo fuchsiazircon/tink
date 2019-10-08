@@ -24,8 +24,8 @@ import (
 	// context is used to cancel outstanding requests
 	// TEST_SRCDIR to read the roots.pem
 	"github.com/google/tink/go/aead"
+	"github.com/google/tink/go/core/registry"
 	"github.com/google/tink/go/keyset"
-	"github.com/google/tink/go/registry"
 	"github.com/google/tink/go/subtle/random"
 	"github.com/google/tink/go/tink"
 )
@@ -35,19 +35,19 @@ const (
 )
 
 var (
-	// LINT.IfChange
+	// lint placeholder header, please ignore
 	credFile = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "testdata/credential.json"
-	// LINT.ThenChange(//depot/google3/third_party/tink/copybara/go.bara.sky)
+	// lint placeholder footer, please ignore
 )
 
-// LINT.IfChange
+// lint placeholder header, please ignore
 func init() {
 	certPath := os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "roots.pem"
 	flag.Set("cacerts", certPath)
 	os.Setenv("SSL_CERT_FILE", certPath)
 }
 
-// LINT.ThenChange(//depot/google3/third_party/tink/copybara/go.bara.sky)
+// lint placeholder footer, please ignore
 
 func setupKMS(t *testing.T) {
 	t.Helper()
@@ -55,9 +55,8 @@ func setupKMS(t *testing.T) {
 	if err != nil {
 		t.Errorf("error setting up gcp client: %v", err)
 	}
-	_, err = g.LoadCredentials(credFile)
-	if err != nil {
-		t.Errorf("error loading credentials : %v", err)
+	if _, err = g.LoadCredentials(credFile); err != nil {
+		t.Fatalf("error loading credentials : %v", err)
 	}
 	registry.RegisterKMSClient(g)
 }

@@ -26,123 +26,20 @@
 #include "tink/output_stream.h"
 #include "tink/subtle/stream_segment_encrypter.h"
 #include "tink/subtle/random.h"
+#include "tink/subtle/test_util.h"
 #include "tink/util/ostream_output_stream.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 
-using crypto::tink::OutputStream;
-using crypto::tink::util::OstreamOutputStream;
-using crypto::tink::util::Status;
-
 namespace crypto {
 namespace tink {
 namespace subtle {
+
+using crypto::tink::OutputStream;
+using crypto::tink::subtle::test::DummyStreamSegmentEncrypter;
+using crypto::tink::util::OstreamOutputStream;
+
 namespace {
-
-// Writes 'contents' the specified 'output_stream', and closes the stream.
-// Returns the status of output_stream->Close()-operation, or a non-OK status
-// of a prior output_stream->Next()-operation, if any.
-Status WriteToStream(OutputStream* output_stream,
-                     absl::string_view contents) {
-  void* buffer;
-  int pos = 0;
-  int remaining = contents.length();
-  int available_space;
-  int available_bytes;
-  while (remaining > 0) {
-    auto next_result = output_stream->Next(&buffer);
-    if (!next_result.ok()) return next_result.status();
-    available_space = next_result.ValueOrDie();
-    available_bytes = std::min(available_space, remaining);
-    memcpy(buffer, contents.data() + pos, available_bytes);
-    remaining -= available_bytes;
-    pos += available_bytes;
-  }
-  if (available_space > available_bytes) {
-    output_stream->BackUp(available_space - available_bytes);
-  }
-  return output_stream->Close();
-}
-
-// Size of the per-segment tag added upon encryption.
-const int kSegmentTagSize = sizeof(int64_t) + 1;
-
-// Bytes for marking whether a given segment is the last one.
-const char kLastSegment = 'l';
-const char kNotLastSegment = 'n';
-
-
-// A dummy encrypter that "encrypts" by just appending to the plaintext
-// the current segment number and a marker byte indicating whether
-// the segment is last one.
-class DummyStreamSegmentEncrypter : public StreamSegmentEncrypter {
- public:
-  DummyStreamSegmentEncrypter(int pt_segment_size,
-                              int header_size,
-                              int ct_offset) :
-      pt_segment_size_(pt_segment_size),
-      ct_offset_(ct_offset),
-      segment_number_(0) {
-    // Fill the header with 'header_size' copies of letter 'h'
-    header_.resize(0);
-    header_.resize(header_size, static_cast<uint8_t>('h'));
-    generated_output_size_ = header_size;
-  }
-
-  util::Status EncryptSegment(
-      const std::vector<uint8_t>& plaintext,
-      bool is_last_segment,
-      std::vector<uint8_t>* ciphertext_buffer) override {
-    ciphertext_buffer->resize(plaintext.size() + kSegmentTagSize);
-    memcpy(ciphertext_buffer->data(), plaintext.data(), plaintext.size());
-    memcpy(ciphertext_buffer->data() + plaintext.size(),
-           &segment_number_, sizeof(segment_number_));
-    // The last byte of the a ciphertext segment.
-    ciphertext_buffer->back() =
-        is_last_segment ? kLastSegment : kNotLastSegment;
-    generated_output_size_ += ciphertext_buffer->size();
-    IncSegmentNumber();
-    return Status::OK;
-  }
-
-  const std::vector<uint8_t>& get_header() const override {
-    return header_;
-  }
-
-  int64_t get_segment_number() const override {
-    return segment_number_;
-  }
-
-  int get_plaintext_segment_size() const override {
-    return pt_segment_size_;
-  }
-
-  int get_ciphertext_segment_size() const override {
-    return pt_segment_size_ + kSegmentTagSize;
-  }
-
-  int get_ciphertext_offset() const override {
-    return ct_offset_;
-  }
-
-  ~DummyStreamSegmentEncrypter() override {}
-
-  int get_generated_output_size() {
-    return generated_output_size_;
-  }
-
- protected:
-  void IncSegmentNumber() override {
-    segment_number_++;
-  }
-
- private:
-  std::vector<uint8_t> header_;
-  int pt_segment_size_;
-  int ct_offset_;
-  int64_t segment_number_;
-  int64_t generated_output_size_;
-};   // class DummyStreamSegmentEncrypter
 
 // References to objects used for test validation.
 // The objects pointed to are not owned by this structure.
@@ -179,26 +76,26 @@ TEST_F(StreamingAeadEncryptingStreamTest, WritingStreams) {
   std::vector<int> pt_sizes = {0, 10, 100, 1000, 10000, 100000, 1000000};
   std::vector<int> pt_segment_sizes = {64, 100, 128, 1000, 1024};
   std::vector<int> header_sizes = {5, 10, 32};
-  std::vector<int> ct_offset_deltas = {0, 1, 5, 15};
+  std::vector<int> ct_offsets = {0, 1, 5, 15};
   for (auto pt_size : pt_sizes) {
     for (auto pt_segment_size : pt_segment_sizes) {
       for (auto header_size : header_sizes) {
-        for (auto offset_delta : ct_offset_deltas) {
+        for (auto ct_offset : ct_offsets) {
           SCOPED_TRACE(absl::StrCat("pt_size = ", pt_size,
                                     ", pt_segment_size = ", pt_segment_size,
                                     ", header_size = ", header_size,
-                                    ", offset_delta = ", offset_delta));
+                                    ", ct_offset = ", ct_offset));
           // Get an encrypting stream.
           ValidationRefs refs;
           auto enc_stream = GetEncryptingStream(pt_segment_size, header_size,
-              /* ct_offset = */ header_size + offset_delta, &refs);
+              ct_offset, &refs);
 
           // First buffer returned by Next();
           void* buffer;
           auto next_result = enc_stream->Next(&buffer);
           EXPECT_TRUE(next_result.ok()) << next_result.status();
           int buffer_size = next_result.ValueOrDie();
-          EXPECT_EQ(pt_segment_size - header_size - offset_delta, buffer_size);
+          EXPECT_EQ(pt_segment_size - (header_size + ct_offset), buffer_size);
           EXPECT_EQ(buffer_size, enc_stream->Position());
 
           // Backup the entire first buffer.
@@ -207,13 +104,14 @@ TEST_F(StreamingAeadEncryptingStreamTest, WritingStreams) {
 
           // Write plaintext to the stream, and close the stream.
           std::string pt = Random::GetRandomBytes(pt_size);
-          auto status = WriteToStream(enc_stream.get(), pt);
+          auto status = test::WriteToStream(enc_stream.get(), pt);
           EXPECT_TRUE(status.ok()) << status;
           EXPECT_EQ(enc_stream->Position(), pt.size());
           EXPECT_EQ(refs.seg_enc->get_generated_output_size(),
                     refs.ct_buf->str().size());
-          EXPECT_EQ(std::string(header_size, 'h'),
-                    refs.ct_buf->str().substr(0, header_size));
+          auto exp_ciphertext = refs.seg_enc->GenerateCiphertext(pt);
+          EXPECT_EQ(exp_ciphertext.size(), refs.ct_buf->str().size());
+          EXPECT_EQ(exp_ciphertext, refs.ct_buf->str());
 
           // Try closing the stream again.
           status = enc_stream->Close();
@@ -232,17 +130,19 @@ TEST_F(StreamingAeadEncryptingStreamTest, EmptyPlaintext) {
   // Get an encrypting stream.
   ValidationRefs refs;
   auto enc_stream = GetEncryptingStream(
-      pt_segment_size, header_size, /* ct_offset = */ header_size, &refs);
+      pt_segment_size, header_size, /* ct_offset = */ 0, &refs);
 
   // Close the stream.
   auto close_status = enc_stream->Close();
   EXPECT_TRUE(close_status.ok()) << close_status;
   EXPECT_EQ(refs.seg_enc->get_generated_output_size(),
             refs.ct_buf->str().size());
-  // Ciphertext contains only the header and an "empty" first block.
-  EXPECT_EQ(header_size + kSegmentTagSize, refs.ct_buf->str().size());
+  // Ciphertext contains only the header and an "empty" first segment.
+  EXPECT_EQ(header_size + DummyStreamSegmentEncrypter::kSegmentTagSize,
+            refs.ct_buf->str().size());
   // The last segment is marked as such.
-  EXPECT_EQ(kLastSegment, refs.ct_buf->str().back());
+  EXPECT_EQ(DummyStreamSegmentEncrypter::kLastSegment,
+            refs.ct_buf->str().back());
 
   // Try closing the stream again.
   close_status = enc_stream->Close();
@@ -258,26 +158,28 @@ TEST_F(StreamingAeadEncryptingStreamTest, EmptyPlaintextWithBackup) {
   // Get an encrypting stream.
   ValidationRefs refs;
   auto enc_stream = GetEncryptingStream(
-      pt_segment_size, header_size, /* ct_offset = */ header_size, &refs);
+      pt_segment_size, header_size, /* ct_offset = */ 0, &refs);
 
-  // Get the first block.
+  // Get the first segment.
   auto next_result = enc_stream->Next(&buffer);
   int buffer_size = pt_segment_size - header_size;
   EXPECT_TRUE(next_result.ok()) << next_result.status();
   EXPECT_EQ(buffer_size, next_result.ValueOrDie());
   EXPECT_EQ(buffer_size, enc_stream->Position());
 
-  // Backup the entire block, and close the stream.
+  // Backup the entire segment, and close the stream.
   enc_stream->BackUp(buffer_size);
   EXPECT_EQ(0, enc_stream->Position());
   auto close_status = enc_stream->Close();
   EXPECT_TRUE(close_status.ok()) << close_status;
   EXPECT_EQ(refs.seg_enc->get_generated_output_size(),
             refs.ct_buf->str().size());
-  // Ciphertext contains only the header and an "empty" first block.
-  EXPECT_EQ(header_size + kSegmentTagSize, refs.ct_buf->str().size());
+  // Ciphertext contains only the header and an "empty" first segment.
+  EXPECT_EQ(header_size + DummyStreamSegmentEncrypter::kSegmentTagSize,
+            refs.ct_buf->str().size());
   // The last segment is marked as such.
-  EXPECT_EQ(kLastSegment, refs.ct_buf->str().back());
+  EXPECT_EQ(DummyStreamSegmentEncrypter::kLastSegment,
+            refs.ct_buf->str().back());
 
   // Try closing the stream again.
   close_status = enc_stream->Close();
@@ -293,7 +195,7 @@ TEST_F(StreamingAeadEncryptingStreamTest, OneSegmentPlaintext) {
   // Get an encrypting stream.
   ValidationRefs refs;
   auto enc_stream = GetEncryptingStream(
-      pt_segment_size, header_size, /* ct_offset = */ header_size, &refs);
+      pt_segment_size, header_size, /* ct_offset = */ 0, &refs);
 
   // Get the first segment, and close the stream.
   auto next_result = enc_stream->Next(&buffer);
@@ -305,15 +207,64 @@ TEST_F(StreamingAeadEncryptingStreamTest, OneSegmentPlaintext) {
   EXPECT_TRUE(close_status.ok()) << close_status;
   EXPECT_EQ(refs.seg_enc->get_generated_output_size(),
             refs.ct_buf->str().size());
-  // Ciphertext contains only header and a full first block.
-  EXPECT_EQ(pt_segment_size + kSegmentTagSize, refs.ct_buf->str().size());
+  // Ciphertext contains only header and a full first segment.
+  EXPECT_EQ(pt_segment_size + DummyStreamSegmentEncrypter::kSegmentTagSize,
+            refs.ct_buf->str().size());
   // The last segment is marked as such.
-  EXPECT_EQ(kLastSegment, refs.ct_buf->str().back());
+  EXPECT_EQ(DummyStreamSegmentEncrypter::kLastSegment,
+            refs.ct_buf->str().back());
 
   // Try closing the stream again.
   close_status = enc_stream->Close();
   EXPECT_FALSE(close_status.ok());
   EXPECT_EQ(util::error::FAILED_PRECONDITION, close_status.error_code());
+}
+
+TEST_F(StreamingAeadEncryptingStreamTest, NextAfterBackup) {
+  int pt_segment_size = 512;
+  int part1_size = 123;
+  int part2_size = 74;
+  int header_size = 64;
+  void* buffer;
+
+  // Get an encrypting stream.
+  ValidationRefs refs;
+  auto enc_stream = GetEncryptingStream(
+      pt_segment_size, header_size, /* ct_offset = */ 0, &refs);
+
+  // Get the first segment.
+  auto next_result = enc_stream->Next(&buffer);
+  int buffer_size = pt_segment_size - header_size;
+  EXPECT_TRUE(next_result.ok()) << next_result.status();
+  EXPECT_EQ(buffer_size, next_result.ValueOrDie());
+  EXPECT_EQ(buffer_size, enc_stream->Position());
+
+  // Backup so that only part1_size bytes are written.
+  enc_stream->BackUp(buffer_size - part1_size);
+  EXPECT_EQ(part1_size, enc_stream->Position());
+
+  // Get backed up space.
+  void* backedup_buffer;
+  next_result = enc_stream->Next(&backedup_buffer);
+  EXPECT_TRUE(next_result.ok()) << next_result.status();
+  EXPECT_EQ(buffer_size - part1_size, next_result.ValueOrDie());
+  EXPECT_EQ(reinterpret_cast<uint8_t*>(buffer) + part1_size,
+            reinterpret_cast<uint8_t*>(backedup_buffer));
+
+  // Backup so again that (part1_size + part2_size) bytes are written.
+  enc_stream->BackUp(buffer_size - (part1_size + part2_size));
+  EXPECT_EQ(part1_size + part2_size, enc_stream->Position());
+
+  // Get backed up space again.
+  next_result = enc_stream->Next(&backedup_buffer);
+  EXPECT_TRUE(next_result.ok()) << next_result.status();
+  EXPECT_EQ(buffer_size - (part1_size + part2_size), next_result.ValueOrDie());
+  EXPECT_EQ(reinterpret_cast<uint8_t*>(buffer) + part1_size + part2_size,
+            reinterpret_cast<uint8_t*>(backedup_buffer));
+
+  // Close the stream.
+  auto close_status = enc_stream->Close();
+  EXPECT_TRUE(close_status.ok()) << close_status;
 }
 
 TEST_F(StreamingAeadEncryptingStreamTest, OneSegmentPlaintextWithBackup) {
@@ -325,9 +276,9 @@ TEST_F(StreamingAeadEncryptingStreamTest, OneSegmentPlaintextWithBackup) {
   // Get an encrypting stream.
   ValidationRefs refs;
   auto enc_stream = GetEncryptingStream(
-      pt_segment_size, header_size, /* ct_offset = */ header_size, &refs);
+      pt_segment_size, header_size, /* ct_offset = */ 0, &refs);
 
-  // Get the first block.
+  // Get the first segment.
   auto next_result = enc_stream->Next(&buffer);
   int buffer_size = pt_segment_size - header_size;
   EXPECT_TRUE(next_result.ok()) << next_result.status();
@@ -341,10 +292,13 @@ TEST_F(StreamingAeadEncryptingStreamTest, OneSegmentPlaintextWithBackup) {
   EXPECT_TRUE(close_status.ok()) << close_status;
   EXPECT_EQ(refs.seg_enc->get_generated_output_size(),
             refs.ct_buf->str().size());
-  // Ciphertext contains only the header and partial first block.
-  EXPECT_EQ(header_size + pt_size + kSegmentTagSize, refs.ct_buf->str().size());
+  // Ciphertext contains only the header and partial first segment.
+  EXPECT_EQ(
+      header_size + pt_size + DummyStreamSegmentEncrypter::kSegmentTagSize,
+      refs.ct_buf->str().size());
   // The last segment is marked as such.
-  EXPECT_EQ(kLastSegment, refs.ct_buf->str().back());
+  EXPECT_EQ(DummyStreamSegmentEncrypter::kLastSegment,
+            refs.ct_buf->str().back());
 
   // Try closing the stream again.
   close_status = enc_stream->Close();
@@ -360,7 +314,7 @@ TEST_F(StreamingAeadEncryptingStreamTest, ManySegmentsPlaintext) {
   // Get an encrypting stream.
   ValidationRefs refs;
   auto enc_stream = GetEncryptingStream(
-      pt_segment_size, header_size, /* ct_offset = */ header_size, &refs);
+      pt_segment_size, header_size, /* ct_offset = */ 0, &refs);
 
   int seg_count = 5;
   // Get the first segment.
@@ -384,14 +338,17 @@ TEST_F(StreamingAeadEncryptingStreamTest, ManySegmentsPlaintext) {
   EXPECT_EQ(refs.seg_enc->get_generated_output_size(),
             refs.ct_buf->str().size());
   // Ciphertext contains seg_count full segments.
-  int ct_segment_size = pt_segment_size + kSegmentTagSize;
+  int ct_segment_size =
+      pt_segment_size + DummyStreamSegmentEncrypter::kSegmentTagSize;
   EXPECT_EQ(refs.seg_enc->get_ciphertext_segment_size(), ct_segment_size);
   EXPECT_EQ(ct_segment_size * seg_count, refs.ct_buf->str().size());
   // The last segment is marked as such.
-  EXPECT_EQ(kLastSegment, refs.ct_buf->str().back());
+  EXPECT_EQ(DummyStreamSegmentEncrypter::kLastSegment,
+            refs.ct_buf->str().back());
   // The previous segments are marked as not-last ones.
   for (int i = 1; i < seg_count - 1; i++) {
-    EXPECT_EQ(kNotLastSegment, refs.ct_buf->str()[(ct_segment_size * i)-1]);
+    EXPECT_EQ(DummyStreamSegmentEncrypter::kNotLastSegment,
+              refs.ct_buf->str()[(ct_segment_size * i)-1]);
   }
 
   // Try closing the stream again.
@@ -409,7 +366,7 @@ TEST_F(StreamingAeadEncryptingStreamTest, ManySegmentsPlaintextWithBackup) {
   // Get an encrypting stream.
   ValidationRefs refs;
   auto enc_stream = GetEncryptingStream(
-      pt_segment_size, header_size, /* ct_offset = */ header_size, &refs);
+      pt_segment_size, header_size, /* ct_offset = */ 0, &refs);
 
   int seg_count = 5;
   // Get the first segment.
@@ -435,15 +392,18 @@ TEST_F(StreamingAeadEncryptingStreamTest, ManySegmentsPlaintextWithBackup) {
   EXPECT_EQ(refs.seg_enc->get_generated_output_size(),
             refs.ct_buf->str().size());
   // Ciphertext contains seg_count full segments, minus the size of the backup.
-  int ct_segment_size = pt_segment_size + kSegmentTagSize;
+  int ct_segment_size =
+      pt_segment_size + DummyStreamSegmentEncrypter::kSegmentTagSize;
   EXPECT_EQ(refs.seg_enc->get_ciphertext_segment_size(), ct_segment_size);
   EXPECT_EQ(ct_segment_size * seg_count - backup_size,
             refs.ct_buf->str().size());
   // The last segment is marked as such.
-  EXPECT_EQ(kLastSegment, refs.ct_buf->str().back());
+  EXPECT_EQ(DummyStreamSegmentEncrypter::kLastSegment,
+            refs.ct_buf->str().back());
   // The previous segments are marked as not-last ones.
   for (int i = 1; i < seg_count - 1; i++) {
-    EXPECT_EQ(kNotLastSegment, refs.ct_buf->str()[(ct_segment_size * i)-1]);
+    EXPECT_EQ(DummyStreamSegmentEncrypter::kNotLastSegment,
+              refs.ct_buf->str()[(ct_segment_size * i)-1]);
   }
 
   // Try closing the stream again.
@@ -460,7 +420,7 @@ TEST_F(StreamingAeadEncryptingStreamTest, ManySegmentsPlaintextWithFullBackup) {
   // Get an encrypting stream.
   ValidationRefs refs;
   auto enc_stream = GetEncryptingStream(
-      pt_segment_size, header_size, /* ct_offset = */ header_size, &refs);
+      pt_segment_size, header_size, /* ct_offset = */ 0, &refs);
 
   int seg_count = 5;
   // Get the first segment.
@@ -486,14 +446,17 @@ TEST_F(StreamingAeadEncryptingStreamTest, ManySegmentsPlaintextWithFullBackup) {
   EXPECT_EQ(refs.seg_enc->get_generated_output_size(),
             refs.ct_buf->str().size());
   // Ciphertext contains (seg_count - 1) full segments.
-  int ct_segment_size = pt_segment_size + kSegmentTagSize;
+  int ct_segment_size =
+      pt_segment_size + DummyStreamSegmentEncrypter::kSegmentTagSize;
   EXPECT_EQ(refs.seg_enc->get_ciphertext_segment_size(), ct_segment_size);
   EXPECT_EQ(ct_segment_size * (seg_count - 1), refs.ct_buf->str().size());
   // The last segment is marked as such.
-  EXPECT_EQ(kLastSegment, refs.ct_buf->str().back());
+  EXPECT_EQ(DummyStreamSegmentEncrypter::kLastSegment,
+            refs.ct_buf->str().back());
   // The previous segments are marked as not-last ones.
   for (int i = 1; i < seg_count - 1; i++) {
-    EXPECT_EQ(kNotLastSegment, refs.ct_buf->str()[(ct_segment_size * i)-1]);
+    EXPECT_EQ(DummyStreamSegmentEncrypter::kNotLastSegment,
+              refs.ct_buf->str()[(ct_segment_size * i)-1]);
   }
 
   // Try closing the stream again.
@@ -510,7 +473,7 @@ TEST_F(StreamingAeadEncryptingStreamTest, BackupAndPosition) {
   // Get an encrypting stream.
   ValidationRefs refs;
   auto enc_stream = GetEncryptingStream(
-      pt_segment_size, header_size, /* ct_offset = */ header_size, &refs);
+      pt_segment_size, header_size, /* ct_offset = */ 0, &refs);
 
   // The first buffer.
   auto next_result = enc_stream->Next(&buffer);
@@ -529,7 +492,7 @@ TEST_F(StreamingAeadEncryptingStreamTest, BackupAndPosition) {
   }
   EXPECT_LT(total_backup_size, next_result.ValueOrDie());
 
-  // Call Next(), it should succeed (backuped bytes of 1st block).
+  // Call Next(), it should succeed (backuped bytes of 1st segment).
   next_result = enc_stream->Next(&buffer);
   EXPECT_TRUE(next_result.ok()) << next_result.status();
   EXPECT_EQ(total_backup_size, next_result.ValueOrDie());
@@ -545,13 +508,13 @@ TEST_F(StreamingAeadEncryptingStreamTest, BackupAndPosition) {
   }
   EXPECT_LT(total_backup_size, next_result.ValueOrDie());
 
-  // Call Next(), it should succeed  (backuped bytes of 1st block).
+  // Call Next(), it should succeed  (backuped bytes of 1st segment).
   next_result = enc_stream->Next(&buffer);
   EXPECT_TRUE(next_result.ok()) << next_result.status();
   EXPECT_EQ(total_backup_size, next_result.ValueOrDie());
   EXPECT_EQ(buffer_size, enc_stream->Position());
 
-  // Call Next() again, it should return a full block (2nd block).
+  // Call Next() again, it should return a full segment (2nd segment).
   auto prev_position = enc_stream->Position();
   buffer_size = pt_segment_size;
   next_result = enc_stream->Next(&buffer);
@@ -574,14 +537,14 @@ TEST_F(StreamingAeadEncryptingStreamTest, BackupAndPosition) {
   EXPECT_EQ(total_backup_size, buffer_size);
   EXPECT_EQ(prev_position, enc_stream->Position());
 
-  // Call Next() again, it should return a full block (2nd block);
+  // Call Next() again, it should return a full segment (2nd segment);
   next_result = enc_stream->Next(&buffer);
   EXPECT_TRUE(next_result.ok()) << next_result.status();
   EXPECT_EQ(buffer_size, next_result.ValueOrDie());
   EXPECT_EQ(prev_position + buffer_size, enc_stream->Position());
   EXPECT_EQ(2 * pt_segment_size - header_size, enc_stream->Position());
 
-  // Backup the entire block, and close the stream.
+  // Backup the entire segment, and close the stream.
   enc_stream->BackUp(buffer_size);
   EXPECT_EQ(pt_segment_size - header_size, enc_stream->Position());
   auto close_status = enc_stream->Close();
@@ -589,8 +552,9 @@ TEST_F(StreamingAeadEncryptingStreamTest, BackupAndPosition) {
   EXPECT_EQ(refs.seg_enc->get_generated_output_size(),
             refs.ct_buf->str().size());
   // Ciphertext contains 1st segment (with header), and no traces
-  // of the "empty" (backed-up) block.
-  EXPECT_EQ((pt_segment_size + kSegmentTagSize), refs.ct_buf->str().size());
+  // of the "empty" (backed-up) segment.
+  EXPECT_EQ((pt_segment_size + DummyStreamSegmentEncrypter::kSegmentTagSize),
+            refs.ct_buf->str().size());
 
   // Try closing the stream again.
   close_status = enc_stream->Close();

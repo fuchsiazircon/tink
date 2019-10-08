@@ -17,23 +17,30 @@
 #ifndef TINK_UTIL_TEST_UTIL_H_
 #define TINK_UTIL_TEST_UTIL_H_
 
+#include <limits>
 #include <string>
 
+#include "absl/base/thread_annotations.h"
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
+#include "absl/synchronization/mutex.h"
 #include "tink/aead.h"
 #include "tink/deterministic_aead.h"
 #include "tink/hybrid_decrypt.h"
 #include "tink/hybrid_encrypt.h"
 #include "tink/input_stream.h"
 #include "tink/keyset_handle.h"
+#include "tink/kms_client.h"
 #include "tink/mac.h"
 #include "tink/output_stream.h"
+#include "tink/random_access_stream.h"
 #include "tink/public_key_sign.h"
 #include "tink/public_key_verify.h"
 #include "tink/streaming_aead.h"
 #include "tink/subtle/common_enums.h"
+#include "tink/util/buffer.h"
+#include "tink/util/constants.h"
 #include "tink/util/protobuf_helper.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
@@ -50,11 +57,27 @@ namespace test {
 // Various utilities for testing.
 ///////////////////////////////////////////////////////////////////////////////
 
-// Converts a hexadecimal std::string into a std::string of bytes.
+// Creates a new test file with the specified 'filename', writes 'size' random
+// bytes to the file, and returns a file descriptor for reading from the file.
+// A copy of the bytes written to the file is returned in 'file_contents'.
+int GetTestFileDescriptor(
+    absl::string_view filename, int size, std::string* file_contents);
+
+// Creates a new test file with the specified 'filename', with contents from
+// 'file_contents', and returns a file descriptor for reading from the file.
+int GetTestFileDescriptor(
+    absl::string_view filename, absl::string_view file_contents);
+
+// Creates a new test file with the specified 'filename', ready for writing.
+int GetTestFileDescriptor(absl::string_view filename);
+
+// Reads the test file specified by 'filename', and returns its contents.
+std::string ReadTestFile(std::string filename);
+
+  // Converts a hexadecimal std::string into a std::string of bytes.
 // Returns a status if the size of the input is odd or if the input contains
 // characters that are not hexadecimal.
-crypto::tink::util::StatusOr<std::string> HexDecode(
-    absl::string_view hex);
+crypto::tink::util::StatusOr<std::string> HexDecode(absl::string_view hex);
 
 // Converts a hexadecimal std::string into a std::string of bytes.
 // Dies if the input is not a valid hexadecimal std::string.
@@ -68,60 +91,64 @@ std::string TmpDir();
 
 // Adds the given 'keyData' with specified status, key_id, and
 // output_prefix_type to the keyset.
-void AddKeyData(
-    const google::crypto::tink::KeyData& key_data,
-    uint32_t key_id,
-    google::crypto::tink::OutputPrefixType output_prefix,
-    google::crypto::tink::KeyStatusType key_status,
-    google::crypto::tink::Keyset* keyset);
-
+void AddKeyData(const google::crypto::tink::KeyData& key_data, uint32_t key_id,
+                google::crypto::tink::OutputPrefixType output_prefix,
+                google::crypto::tink::KeyStatusType key_status,
+                google::crypto::tink::Keyset* keyset);
 
 // Adds the given 'key' with specified parameters and output_prefix_type=TINK
 // to the specified 'keyset'.
-void AddTinkKey(
-    const std::string& key_type,
-    uint32_t key_id,
-    const portable_proto::MessageLite& key,
-    google::crypto::tink::KeyStatusType key_status,
-    google::crypto::tink::KeyData::KeyMaterialType material_type,
-    google::crypto::tink::Keyset* keyset);
+void AddTinkKey(const std::string& key_type, uint32_t key_id,
+                const portable_proto::MessageLite& key,
+                google::crypto::tink::KeyStatusType key_status,
+                google::crypto::tink::KeyData::KeyMaterialType material_type,
+                google::crypto::tink::Keyset* keyset);
 
 // Adds the given 'key' with specified parameters and output_prefix_type=LEGACY
 // to the specified 'keyset'.
-void AddLegacyKey(
-    const std::string& key_type,
-    uint32_t key_id,
-    const portable_proto::MessageLite& key,
-    google::crypto::tink::KeyStatusType key_status,
-    google::crypto::tink::KeyData::KeyMaterialType material_type,
-    google::crypto::tink::Keyset* keyset);
+void AddLegacyKey(const std::string& key_type, uint32_t key_id,
+                  const portable_proto::MessageLite& key,
+                  google::crypto::tink::KeyStatusType key_status,
+                  google::crypto::tink::KeyData::KeyMaterialType material_type,
+                  google::crypto::tink::Keyset* keyset);
 
 // Adds the given 'key' with specified parameters and output_prefix_type=RAW
 // to the specified 'keyset'.
-void AddRawKey(
-    const std::string& key_type,
-    uint32_t key_id,
-    const portable_proto::MessageLite& key,
-    google::crypto::tink::KeyStatusType key_status,
-    google::crypto::tink::KeyData::KeyMaterialType material_type,
-    google::crypto::tink::Keyset* keyset);
-
+void AddRawKey(const std::string& key_type, uint32_t key_id,
+               const portable_proto::MessageLite& key,
+               google::crypto::tink::KeyStatusType key_status,
+               google::crypto::tink::KeyData::KeyMaterialType material_type,
+               google::crypto::tink::Keyset* keyset);
 
 // Generates a fresh test key for ECIES-AEAD-HKDF for the given curve,
 // using AesGcm with the specified key size as AEAD, and HKDF with 'hash_type'.
 google::crypto::tink::EciesAeadHkdfPrivateKey GetEciesAesGcmHkdfTestKey(
-    subtle::EllipticCurveType curve_type,
-    subtle::EcPointFormat ec_point_format,
-    subtle::HashType hash_type,
-    uint32_t aes_gcm_key_size);
+    subtle::EllipticCurveType curve_type, subtle::EcPointFormat ec_point_format,
+    subtle::HashType hash_type, uint32_t aes_gcm_key_size);
 
 // Generates a fresh test key for ECIES-AEAD-HKDF for the given curve,
 // using AesGcm with the specified key size as AEAD, and HKDF with 'hash_type'.
 google::crypto::tink::EciesAeadHkdfPrivateKey GetEciesAesGcmHkdfTestKey(
     google::crypto::tink::EllipticCurveType curve_type,
     google::crypto::tink::EcPointFormat ec_point_format,
-    google::crypto::tink::HashType hash_type,
-    uint32_t aes_gcm_key_size);
+    google::crypto::tink::HashType hash_type, uint32_t aes_gcm_key_size);
+
+// Generates a fresh test key for ECIES-AEAD-HKDF for the given curve,
+// using XChaCha20Poly1305 as AEAD, and HKDF with 'hash_type'.
+google::crypto::tink::EciesAeadHkdfPrivateKey
+GetEciesXChaCha20Poly1305HkdfTestKey(
+    google::crypto::tink::EllipticCurveType curve_type,
+    google::crypto::tink::EcPointFormat ec_point_format,
+    google::crypto::tink::HashType hash_type);
+
+// Generates a fresh test key for ECIES-AEAD-HKDF for the given curve,
+// using AesCtrHmac with the specified AEAD params, and HKDF with 'hash_type'.
+google::crypto::tink::EciesAeadHkdfPrivateKey GetEciesAesCtrHmacHkdfTestKey(
+    google::crypto::tink::EllipticCurveType curve_type,
+    google::crypto::tink::EcPointFormat ec_point_format,
+    google::crypto::tink::HashType hash_type, uint32_t aes_ctr_key_size,
+    uint32_t aes_ctr_iv_size, google::crypto::tink::HashType hmac_hash_type,
+    uint32_t hmac_tag_size, uint32_t hmac_key_size);
 
 // Generates a fresh test key for EC DSA for the given 'curve_type', 'hash_type'
 // and 'encoding'.
@@ -138,6 +165,18 @@ google::crypto::tink::EcdsaPrivateKey GetEcdsaTestPrivateKey(
 
 // Generates a fresh test key for ED25519.
 google::crypto::tink::Ed25519PrivateKey GetEd25519TestPrivateKey();
+
+// Embeds the given Proto into a KeyData proto.
+template <typename Proto>
+google::crypto::tink::KeyData AsKeyData(
+    const Proto& proto,
+    google::crypto::tink::KeyData::KeyMaterialType key_material_type) {
+  google::crypto::tink::KeyData result;
+  result.set_value(proto.SerializeAsString());
+  result.set_type_url(absl::StrCat(kTypeGoogleapisCom, proto.GetTypeName()));
+  result.set_key_material_type(key_material_type);
+  return result;
+}
 
 // A dummy implementation of Aead-interface.
 // An instance of DummyAead can be identified by a name specified
@@ -198,60 +237,232 @@ class DummyDeterministicAead : public DeterministicAead {
   DummyAead aead_;
 };
 
-// A dummy implementation of StreamingAead-interface.
-// An instance of DummyStreamingAead can be identified by a name specified
-// as a parameter of the constructor.
+// A dummy implementation of StreamingAead-interface.  An instance of
+// DummyStreamingAead can be identified by a name specified as a parameter of
+// the constructor.  This name concatenated with 'associated_data' for a
+// specific stream yields a header of an encrypted stream produced/consumed
+// by DummyStreamingAead.
 class DummyStreamingAead : public StreamingAead {
  public:
   explicit DummyStreamingAead(absl::string_view streaming_aead_name)
       : streaming_aead_name_(streaming_aead_name) {}
 
-  // Writes to 'ciphertext_destination' the name of this instance
-  // followed by 'associated_data', and returns 'ciphertext_destination'
-  // as the encrypting stream.
   crypto::tink::util::StatusOr<std::unique_ptr<crypto::tink::OutputStream>>
   NewEncryptingStream(
       std::unique_ptr<crypto::tink::OutputStream> ciphertext_destination,
       absl::string_view associated_data) override {
-    auto header = absl::StrCat(streaming_aead_name_, associated_data);
-    void* buffer;
-    auto next_result = ciphertext_destination->Next(&buffer);
-    if (!next_result.status().ok()) return next_result.status();
-    if (next_result.ValueOrDie() < header.size()) {
-      return crypto::tink::util::Status(
-          crypto::tink::util::error::INTERNAL, "Buffer too small");
-    }
-    memcpy(buffer, header.data(), header.size());
-    ciphertext_destination->BackUp(next_result.ValueOrDie() - header.size());
-    return std::move(ciphertext_destination);
+    return {absl::make_unique<DummyEncryptingStream>(
+        std::move(ciphertext_destination),
+        absl::StrCat(streaming_aead_name_, associated_data))};
   }
 
-  // Reads a prefix from 'ciphertext_source' and verifies that it starts
-  // with the name of this instance, followed by 'associated_data'.
-  // Returns 'ciphertext_source' as the decrypting stream.
   crypto::tink::util::StatusOr<std::unique_ptr<crypto::tink::InputStream>>
   NewDecryptingStream(
       std::unique_ptr<crypto::tink::InputStream> ciphertext_source,
       absl::string_view associated_data) override {
-    auto header = absl::StrCat(streaming_aead_name_, associated_data);
-    const void* buffer;
-    auto next_result = ciphertext_source->Next(&buffer);
-    if (!next_result.status().ok()) return next_result.status();
-    if (next_result.ValueOrDie() < header.size()) {
-      return crypto::tink::util::Status(
-          crypto::tink::util::error::INTERNAL, "Buffer too small");
-    }
-    if (!memcmp(buffer, header.data(), header.size())) {
-      return crypto::tink::util::Status(
-          crypto::tink::util::error::INVALID_ARGUMENT, "Corrupted header");
-    }
-    ciphertext_source->BackUp(next_result.ValueOrDie() - header.size());
-    return std::move(ciphertext_source);
+    return {absl::make_unique<DummyDecryptingStream>(
+        std::move(ciphertext_source),
+        absl::StrCat(streaming_aead_name_, associated_data))};
   }
+
+  crypto::tink::util::StatusOr<
+      std::unique_ptr<crypto::tink::RandomAccessStream>>
+  NewDecryptingRandomAccessStream(
+      std::unique_ptr<crypto::tink::RandomAccessStream> ciphertext_source,
+      absl::string_view associated_data) override {
+    return {absl::make_unique<DummyDecryptingRandomAccessStream>(
+        std::move(ciphertext_source),
+        absl::StrCat(streaming_aead_name_, associated_data))};
+  }
+
+  // Upon first call to Next() writes to 'ct_dest' the specifed 'header',
+  // and subsequently forwards all methods calls to the corresponding
+  // methods of 'cd_dest'.
+  class DummyEncryptingStream : public crypto::tink::OutputStream {
+   public:
+    DummyEncryptingStream(std::unique_ptr<crypto::tink::OutputStream> ct_dest,
+                          absl::string_view header)
+        : ct_dest_(std::move(ct_dest)), header_(header),
+          after_init_(false), status_(util::OkStatus()) {}
+
+    crypto::tink::util::StatusOr<int> Next(void** data) override {
+      if (!after_init_) {  // Try to initialize.
+        after_init_ = true;
+        auto next_result = ct_dest_->Next(data);
+        if (!next_result.ok()) {
+          status_ = next_result.status();
+          return status_;
+        }
+        if (next_result.ValueOrDie() < header_.size()) {
+          status_ = util::Status(util::error::INTERNAL, "Buffer too small");
+        } else {
+          memcpy(*data, header_.data(), static_cast<int>(header_.size()));
+          ct_dest_->BackUp(next_result.ValueOrDie() - header_.size());
+        }
+      }
+      if (!status_.ok()) return status_;
+      return ct_dest_->Next(data);
+    }
+
+    void BackUp(int count) override {
+      if (after_init_ && status_.ok()) {
+        ct_dest_->BackUp(count);
+      }
+    }
+
+    int64_t Position() const override {
+      if (after_init_ && status_.ok()) {
+        return ct_dest_->Position() - header_.size();
+      } else {
+        return 0;
+      }
+    }
+    util::Status Close() override {
+      if (!after_init_) {  // Call Next() to write the header to ct_dest_.
+        void *buf;
+        auto next_result = Next(&buf);
+        if (next_result.ok()) {
+          BackUp(next_result.ValueOrDie());
+        } else {
+          status_ = next_result.status();
+          return status_;
+        }
+      }
+      return ct_dest_->Close();
+    }
+
+   private:
+    std::unique_ptr<crypto::tink::OutputStream> ct_dest_;
+    std::string header_;
+    bool after_init_;
+    util::Status status_;
+  };  // class DummyEncryptingStream
+
+  // Upon first call to Next() tries to read from 'ct_source' a header
+  // that is expected to be equal to 'expected_header'.  If this
+  // header matching succeeds, all subsequent method calls are forwarded
+  // to the corresponding methods of 'cd_source'.
+  class DummyDecryptingStream : public crypto::tink::InputStream {
+   public:
+    DummyDecryptingStream(std::unique_ptr<crypto::tink::InputStream> ct_source,
+                          absl::string_view expected_header)
+        : ct_source_(std::move(ct_source)), exp_header_(expected_header),
+          after_init_(false), status_(util::OkStatus()) {}
+
+    crypto::tink::util::StatusOr<int> Next(const void** data) override {
+      if (!after_init_) {  // Try to initialize.
+        after_init_ = true;
+        auto next_result = ct_source_->Next(data);
+        if (!next_result.ok()) {
+          status_ = next_result.status();
+          if (status_.error_code() == util::error::OUT_OF_RANGE) {
+            status_ = util::Status(
+                util::error::INVALID_ARGUMENT, "Could not read header");
+          }
+          return status_;
+        }
+        if (next_result.ValueOrDie() < exp_header_.size()) {
+          status_ = util::Status(util::error::INTERNAL, "Buffer too small");
+        } else if (memcmp((*data), exp_header_.data(),
+                          static_cast<int>(exp_header_.size()))) {
+          status_ = util::Status(
+              util::error::INVALID_ARGUMENT, "Corrupted header");
+        }
+        if (status_.ok()) {
+          ct_source_->BackUp(next_result.ValueOrDie() - exp_header_.size());
+        }
+      }
+      if (!status_.ok()) return status_;
+      return ct_source_->Next(data);
+    }
+
+    void BackUp(int count) override {
+      if (after_init_ && status_.ok()) {
+        ct_source_->BackUp(count);
+      }
+    }
+
+    int64_t Position() const override {
+      if (after_init_ && status_.ok()) {
+        return ct_source_->Position() - exp_header_.size();
+      } else {
+        return 0;
+      }
+    }
+
+   private:
+    std::unique_ptr<crypto::tink::InputStream> ct_source_;
+    std::string exp_header_;
+    bool after_init_;
+    util::Status status_;
+  };  // class DummyDecryptingStream
+
+  // Upon first call to PRead() tries to read from 'ct_source' a header
+  // that is expected to be equal to 'expected_header'.  If this
+  // header matching succeeds, all subsequent method calls are forwarded
+  // to the corresponding methods of 'cd_source'.
+  class DummyDecryptingRandomAccessStream :
+      public crypto::tink::RandomAccessStream {
+   public:
+    DummyDecryptingRandomAccessStream(
+        std::unique_ptr<crypto::tink::RandomAccessStream> ct_source,
+        absl::string_view expected_header)
+        : ct_source_(std::move(ct_source)), exp_header_(expected_header),
+          status_(util::Status(util::error::UNAVAILABLE, "not initialized")) {}
+
+    crypto::tink::util::Status PRead(
+        int64_t position, int count,
+        crypto::tink::util::Buffer* dest_buffer) override {
+      {  // Initialize, if not initialized yet.
+        absl::MutexLock lock(&status_mutex_);
+        if (status_.error_code() == util::error::UNAVAILABLE) Initialize();
+        if (!status_.ok()) return status_;
+      }
+      auto status = dest_buffer->set_size(0);
+      if (!status.ok()) return status;
+      return ct_source_->PRead(
+          position + exp_header_.size(), count, dest_buffer);
+    }
+
+    util::StatusOr<int64_t> size() override {
+      {  // Initialize, if not initialized yet.
+        absl::MutexLock lock(&status_mutex_);
+        if (status_.error_code() == util::error::UNAVAILABLE) Initialize();
+        if (!status_.ok()) return status_;
+      }
+      auto ct_size_result = ct_source_->size();
+      if (!ct_size_result.ok()) return ct_size_result.status();
+      auto pt_size = ct_size_result.ValueOrDie() - exp_header_.size();
+      if (pt_size >= 0) return pt_size;
+      return util::Status(util::error::UNAVAILABLE, "size not available");
+    }
+
+   private:
+    void Initialize() ABSL_EXCLUSIVE_LOCKS_REQUIRED(status_mutex_) {
+      auto buf = std::move(
+          util::Buffer::New(exp_header_.size()).ValueOrDie());
+      status_ = ct_source_->PRead(0, exp_header_.size(), buf.get());
+      if (!status_.ok() &&
+          status_.error_code() != util::error::OUT_OF_RANGE) return;
+      if (buf->size() < exp_header_.size()) {
+        status_ = util::Status(
+            util::error::INVALID_ARGUMENT, "Could not read header");
+      } else if (memcmp(buf->get_mem_block(), exp_header_.data(),
+                        static_cast<int>(exp_header_.size()))) {
+        status_ = util::Status(
+            util::error::INVALID_ARGUMENT, "Corrupted header");
+      }
+    }
+
+    std::unique_ptr<crypto::tink::RandomAccessStream> ct_source_;
+    std::string exp_header_;
+    mutable absl::Mutex status_mutex_;
+    util::Status status_ ABSL_GUARDED_BY(status_mutex_);
+  };  // class DummyDecryptingRandomAccessStream
 
  private:
   std::string streaming_aead_name_;
-};
+};  // class DummyStreamingAead
 
 // A dummy implementation of HybridEncrypt-interface.
 // An instance of DummyHybridEncrypt can be identified by a name specified
@@ -322,8 +533,8 @@ class DummyPublicKeyVerify : public PublicKeyVerify {
 
   // Verifies a dummy signature, should be a concatenation of the name
   // of this DummyPublicKeyVerify with the provided 'data'.
-  crypto::tink::util::Status Verify(
-      absl::string_view signature, absl::string_view data) const override {
+  crypto::tink::util::Status Verify(absl::string_view signature,
+                                    absl::string_view data) const override {
     return dummy_aead_.Decrypt(signature, data).status();
   }
 
@@ -346,15 +557,67 @@ class DummyMac : public Mac {
     return dummy_aead_.Encrypt("", data);
   }
 
-  crypto::tink::util::Status VerifyMac(
-      absl::string_view mac,
-      absl::string_view data) const override {
+  crypto::tink::util::Status VerifyMac(absl::string_view mac,
+                                       absl::string_view data) const override {
     return dummy_aead_.Decrypt(mac, data).status();
   }
+
  private:
   DummyAead dummy_aead_;
 };
 
+// A dummy implementation of KeysetWriter-interface.
+class DummyKeysetWriter : public KeysetWriter {
+ public:
+  static crypto::tink::util::StatusOr<std::unique_ptr<DummyKeysetWriter>> New(
+      std::unique_ptr<std::ostream> destination_stream) {
+    std::unique_ptr<DummyKeysetWriter> writer(
+        new DummyKeysetWriter(std::move(destination_stream)));
+    return std::move(writer);
+  }
+
+  crypto::tink::util::Status Write(
+      const google::crypto::tink::Keyset& keyset) override {
+    return crypto::tink::util::Status::OK;
+  }
+
+  crypto::tink::util::Status Write(
+      const google::crypto::tink::EncryptedKeyset& encrypted_keyset) override {
+    return crypto::tink::util::Status::OK;
+  }
+
+ private:
+  explicit DummyKeysetWriter(std::unique_ptr<std::ostream> destination_stream)
+      : destination_stream_(std::move(destination_stream)) {}
+
+  std::unique_ptr<std::ostream> destination_stream_;
+};
+
+// A dummy implementation of KmsClient-interface.
+class DummyKmsClient : public KmsClient {
+ public:
+  DummyKmsClient(absl::string_view uri_prefix, absl::string_view key_uri)
+      : uri_prefix_(uri_prefix), key_uri_(key_uri) {}
+
+  bool DoesSupport(absl::string_view key_uri) const override {
+    if (key_uri.empty()) return false;
+    if (key_uri_.empty()) return StartsWith(key_uri, uri_prefix_);
+    return key_uri == key_uri_;
+  }
+
+  crypto::tink::util::StatusOr<std::unique_ptr<Aead>> GetAead(
+      absl::string_view key_uri) const override {
+    if (!DoesSupport(key_uri)) return crypto::tink::util::Status(
+            util::error::INVALID_ARGUMENT, "key_uri not supported");
+    return {absl::make_unique<DummyAead>(key_uri)};
+  }
+
+  ~DummyKmsClient() override {}
+
+ private:
+  std::string uri_prefix_;
+  std::string key_uri_;
+};
 
 }  // namespace test
 }  // namespace tink

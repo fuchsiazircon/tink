@@ -20,8 +20,8 @@ import (
 
 	"github.com/golang/protobuf/proto"
 
-	"github.com/google/tink/go/primitiveset"
-	"github.com/google/tink/go/registry"
+	"github.com/google/tink/go/core/primitiveset"
+	"github.com/google/tink/go/core/registry"
 	"github.com/google/tink/go/tink"
 	tinkpb "github.com/google/tink/proto/tink_go_proto"
 )
@@ -52,6 +52,9 @@ func NewHandle(kt *tinkpb.KeyTemplate) (*Handle, error) {
 // NewHandleWithNoSecrets creates a new instance of KeysetHandle using the given keyset which does
 // not contain any secret key material.
 func NewHandleWithNoSecrets(ks *tinkpb.Keyset) (*Handle, error) {
+	if ks == nil {
+		return nil, errors.New("keyset.Handle: nil keyset")
+	}
 	h := &Handle{ks}
 	if h.hasSecrets() {
 		// If you need to do this, you have to use func insecurecleartextkeyset.Read() instead.
@@ -110,11 +113,6 @@ func (h *Handle) Public() (*Handle, error) {
 	return &Handle{ks}, nil
 }
 
-// Keyset returns the Keyset managed by this handle.
-func (h *Handle) Keyset() *tinkpb.Keyset {
-	return h.ks
-}
-
 // String returns a string representation of the managed keyset.
 // The result does not contain any sensitive key material.
 func (h *Handle) String() string {
@@ -127,7 +125,7 @@ func (h *Handle) String() string {
 
 // Write encrypts and writes the enclosing keyset.
 func (h *Handle) Write(writer Writer, masterKey tink.AEAD) error {
-	encrypted, err := encrypt(h.Keyset(), masterKey)
+	encrypted, err := encrypt(h.ks, masterKey)
 	if err != nil {
 		return err
 	}
@@ -167,12 +165,11 @@ func (h *Handle) Primitives() (*primitiveset.PrimitiveSet, error) {
 // The returned set is usually later "wrapped" into a class that implements
 // the corresponding Primitive-interface.
 func (h *Handle) PrimitivesWithKeyManager(km registry.KeyManager) (*primitiveset.PrimitiveSet, error) {
-	ks := h.Keyset()
-	if err := Validate(ks); err != nil {
+	if err := Validate(h.ks); err != nil {
 		return nil, fmt.Errorf("registry.PrimitivesWithKeyManager: invalid keyset: %s", err)
 	}
 	primitiveSet := primitiveset.New()
-	for _, key := range ks.Key {
+	for _, key := range h.ks.Key {
 		if key.Status != tinkpb.KeyStatusType_ENABLED {
 			continue
 		}
@@ -190,7 +187,7 @@ func (h *Handle) PrimitivesWithKeyManager(km registry.KeyManager) (*primitiveset
 		if err != nil {
 			return nil, fmt.Errorf("registry.PrimitivesWithKeyManager: cannot add primitive: %s", err)
 		}
-		if key.KeyId == ks.PrimaryKeyId {
+		if key.KeyId == h.ks.PrimaryKeyId {
 			primitiveSet.Primary = entry
 		}
 	}
@@ -205,9 +202,15 @@ func (h *Handle) hasSecrets() bool {
 		if k == nil || k.KeyData == nil {
 			continue
 		}
-		if k.KeyData.KeyMaterialType == tinkpb.KeyData_ASYMMETRIC_PRIVATE || k.KeyData.KeyMaterialType == tinkpb.KeyData_SYMMETRIC {
+		if k.KeyData.KeyMaterialType == tinkpb.KeyData_UNKNOWN_KEYMATERIAL {
 			return true
 		}
+		if k.KeyData.KeyMaterialType == tinkpb.KeyData_ASYMMETRIC_PRIVATE {
+			return true
+		}
+    if k.KeyData.KeyMaterialType == tinkpb.KeyData_SYMMETRIC {
+    	return true
+    }
 	}
 	return false
 }

@@ -16,7 +16,6 @@
 
 package com.google.crypto.tink;
 
-import com.google.crypto.tink.annotations.Alpha;
 import com.google.crypto.tink.proto.EncryptedKeyset;
 import com.google.crypto.tink.proto.KeyData;
 import com.google.crypto.tink.proto.KeyTemplate;
@@ -143,6 +142,20 @@ public final class KeysetHandle {
     return;
   }
 
+  /**
+   * Tries to write to {@code writer} this keyset which must not contain any secret key material.
+   *
+   * <p>This can be used to persist public keysets or envelope encryption keysets. Users that need
+   * to persist cleartext keysets can use {@link CleartextKeysetHandle}.
+   *
+   * @throws GeneralSecurityException if the keyset contains any secret key material
+   */
+  public void writeNoSecret(KeysetWriter writer) throws GeneralSecurityException, IOException {
+    assertNoSecretKeyMaterial(keyset);
+    writer.write(keyset);
+    return;
+  }
+
   /** Encrypts the keyset with the {@link Aead} master key. */
   private static EncryptedKeyset encrypt(Keyset keyset, Aead masterKey)
       throws GeneralSecurityException {
@@ -236,13 +249,16 @@ public final class KeysetHandle {
       if (key.getKeyData().getKeyMaterialType() == KeyData.KeyMaterialType.UNKNOWN_KEYMATERIAL
           || key.getKeyData().getKeyMaterialType() == KeyData.KeyMaterialType.SYMMETRIC
           || key.getKeyData().getKeyMaterialType() == KeyData.KeyMaterialType.ASYMMETRIC_PRIVATE) {
-        throw new GeneralSecurityException("keyset contains secret key material");
+        throw new GeneralSecurityException(
+            String.format(
+                "keyset contains key material of type %s for type url %s",
+                key.getKeyData().getKeyMaterialType(), key.getKeyData().getTypeUrl()));
       }
     }
   }
 
   /**
-   * Validates that an keyset handle contains enough key material to build a keyset on.
+   * Validates that a keyset handle contains enough key material to build a keyset on.
    *
    * @throws GeneralSecurityException
    */
@@ -278,7 +294,6 @@ public final class KeysetHandle {
    * registry to get resources creating the primitive. The given keyManager will take precedence
    * when creating primitives over the globally registered keyManagers.
    */
-  @Alpha
   public <P> P getPrimitive(KeyManager<P> customKeyManager, Class<P> classObject)
       throws GeneralSecurityException {
     if (customKeyManager == null) {

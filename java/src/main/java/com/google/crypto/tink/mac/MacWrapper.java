@@ -20,6 +20,7 @@ import com.google.crypto.tink.CryptoFormat;
 import com.google.crypto.tink.Mac;
 import com.google.crypto.tink.PrimitiveSet;
 import com.google.crypto.tink.PrimitiveWrapper;
+import com.google.crypto.tink.Registry;
 import com.google.crypto.tink.proto.OutputPrefixType;
 import com.google.crypto.tink.subtle.Bytes;
 import java.security.GeneralSecurityException;
@@ -36,7 +37,7 @@ import java.util.logging.Logger;
  * the right key in the set. If the keys associated with the prefix do not validate the tag, the
  * primitive tries all keys with {@link com.google.crypto.tink.proto.OutputPrefixType#RAW}.
  */
-public final class MacWrapper implements PrimitiveWrapper<Mac> {
+class MacWrapper implements PrimitiveWrapper<Mac> {
   private static final Logger logger = Logger.getLogger(MacWrapper.class.getName());
 
   private static class WrappedMac implements Mac {
@@ -100,6 +101,8 @@ public final class MacWrapper implements PrimitiveWrapper<Mac> {
     }
   }
 
+  MacWrapper() {}
+
   @Override
   public Mac wrap(final PrimitiveSet<Mac> primitives) throws GeneralSecurityException {
     return new WrappedMac(primitives);
@@ -108,5 +111,9 @@ public final class MacWrapper implements PrimitiveWrapper<Mac> {
   @Override
   public Class<Mac> getPrimitiveClass() {
     return Mac.class;
+  }
+
+ public static void register() throws GeneralSecurityException {
+    Registry.registerPrimitiveWrapper(new MacWrapper());
   }
 }

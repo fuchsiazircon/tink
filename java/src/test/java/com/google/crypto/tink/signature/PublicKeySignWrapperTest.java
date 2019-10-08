@@ -60,7 +60,7 @@ public class PublicKeySignWrapperTest {
         TestUtil.createKey(
             TestUtil.createKeyData(
                 tinkPrivateKey,
-                EcdsaSignKeyManager.TYPE_URL,
+                new EcdsaSignKeyManager().getKeyType(),
                 KeyData.KeyMaterialType.ASYMMETRIC_PRIVATE),
             1,
             KeyStatusType.ENABLED,
@@ -73,7 +73,7 @@ public class PublicKeySignWrapperTest {
         TestUtil.createKey(
             TestUtil.createKeyData(
                 legacyPrivateKey,
-                EcdsaSignKeyManager.TYPE_URL,
+                new EcdsaSignKeyManager().getKeyType(),
                 KeyData.KeyMaterialType.ASYMMETRIC_PRIVATE),
             2,
             KeyStatusType.ENABLED,
@@ -86,7 +86,7 @@ public class PublicKeySignWrapperTest {
         TestUtil.createKey(
             TestUtil.createKeyData(
                 rawPrivateKey,
-                EcdsaSignKeyManager.TYPE_URL,
+                new EcdsaSignKeyManager().getKeyType(),
                 KeyData.KeyMaterialType.ASYMMETRIC_PRIVATE),
             3,
             KeyStatusType.ENABLED,
@@ -99,7 +99,7 @@ public class PublicKeySignWrapperTest {
         TestUtil.createKey(
             TestUtil.createKeyData(
                 crunchyPrivateKey,
-                EcdsaSignKeyManager.TYPE_URL,
+                new EcdsaSignKeyManager().getKeyType(),
                 KeyData.KeyMaterialType.ASYMMETRIC_PRIVATE),
             4,
             KeyStatusType.ENABLED,
@@ -116,7 +116,9 @@ public class PublicKeySignWrapperTest {
               TestUtil.createKeyset(
                   keys[i], keys[(i + 1) % j], keys[(i + 2) % j], keys[(i + 3) % j]));
       // Signs with the primary private key.
-      PublicKeySign signer = new PublicKeySignWrapper().wrap(Registry.getPrimitives(keysetHandle));
+      PublicKeySign signer =
+          new PublicKeySignWrapper()
+              .wrap(Registry.getPrimitives(keysetHandle, PublicKeySign.class));
       byte[] plaintext = Random.randBytes(1211);
       byte[] sig = signer.sign(plaintext);
       if (keys[i].getOutputPrefixType() != OutputPrefixType.RAW) {
@@ -132,7 +134,7 @@ public class PublicKeySignWrapperTest {
                       TestUtil.createKey(
                           TestUtil.createKeyData(
                               privateKeys[i].getPublicKey(),
-                              EcdsaVerifyKeyManager.TYPE_URL,
+                              new EcdsaVerifyKeyManager().getKeyType(),
                               KeyData.KeyMaterialType.ASYMMETRIC_PUBLIC),
                           keys[i].getKeyId(),
                           KeyStatusType.ENABLED,
@@ -154,7 +156,7 @@ public class PublicKeySignWrapperTest {
                       TestUtil.createKey(
                           TestUtil.createKeyData(
                               randomPrivKey.getPublicKey(),
-                              EcdsaVerifyKeyManager.TYPE_URL,
+                              new EcdsaVerifyKeyManager().getKeyType(),
                               KeyData.KeyMaterialType.ASYMMETRIC_PUBLIC),
                           keys[i].getKeyId(),
                           KeyStatusType.ENABLED,

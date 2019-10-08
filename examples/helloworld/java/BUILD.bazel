@@ -1,6 +1,6 @@
 package(default_visibility = ["//visibility:public"])
 
-licenses(["notice"])  # Apache 2.0
+licenses(["notice"])
 
 java_binary(
     name = "helloworld",
@@ -10,12 +10,12 @@ java_binary(
     main_class = "com.helloworld.HelloWorld",
     runtime_deps = [
         "@com_google_protobuf//:protobuf_java",
-        "@org_json",
+        "@maven//:org_json_json",
     ],
     deps = [
         "//java",
         "//java:cleartext_keyset_handle",
         "//java:subtle",
-        "@args4j//jar",
+        "@maven//:args4j_args4j",
     ],
 )

@@ -57,7 +57,7 @@ public class PublicKeyVerifyWrapperTest {
         TestUtil.createKey(
             TestUtil.createKeyData(
                 tinkPrivateKey.getPublicKey(),
-                EcdsaVerifyKeyManager.TYPE_URL,
+                new EcdsaVerifyKeyManager().getKeyType(),
                 KeyData.KeyMaterialType.ASYMMETRIC_PUBLIC),
             1,
             KeyStatusType.ENABLED,
@@ -70,7 +70,7 @@ public class PublicKeyVerifyWrapperTest {
         TestUtil.createKey(
             TestUtil.createKeyData(
                 legacyPrivateKey.getPublicKey(),
-                EcdsaVerifyKeyManager.TYPE_URL,
+                new EcdsaVerifyKeyManager().getKeyType(),
                 KeyData.KeyMaterialType.ASYMMETRIC_PUBLIC),
             2,
             KeyStatusType.ENABLED,
@@ -83,7 +83,7 @@ public class PublicKeyVerifyWrapperTest {
         TestUtil.createKey(
             TestUtil.createKeyData(
                 rawPrivateKey.getPublicKey(),
-                EcdsaVerifyKeyManager.TYPE_URL,
+                new EcdsaVerifyKeyManager().getKeyType(),
                 KeyData.KeyMaterialType.ASYMMETRIC_PUBLIC),
             3,
             KeyStatusType.ENABLED,
@@ -96,7 +96,7 @@ public class PublicKeyVerifyWrapperTest {
         TestUtil.createKey(
             TestUtil.createKeyData(
                 crunchyPrivateKey.getPublicKey(),
-                EcdsaVerifyKeyManager.TYPE_URL,
+                new EcdsaVerifyKeyManager().getKeyType(),
                 KeyData.KeyMaterialType.ASYMMETRIC_PUBLIC),
             4,
             KeyStatusType.ENABLED,
@@ -113,7 +113,8 @@ public class PublicKeyVerifyWrapperTest {
               TestUtil.createKeyset(
                   keys[i], keys[(i + 1) % j], keys[(i + 2) % j], keys[(i + 3) % j]));
       PublicKeyVerify verifier =
-          new PublicKeyVerifyWrapper().wrap(Registry.getPrimitives(keysetHandle));
+          new PublicKeyVerifyWrapper()
+              .wrap(Registry.getPrimitives(keysetHandle, PublicKeyVerify.class));
       // Signature from any keys in the keyset should be valid.
       for (int k = 0; k < j; k++) {
         PublicKeySign signer =
@@ -123,7 +124,7 @@ public class PublicKeyVerifyWrapperTest {
                         TestUtil.createKey(
                             TestUtil.createKeyData(
                                 privateKeys[k],
-                                EcdsaSignKeyManager.TYPE_URL,
+                                new EcdsaSignKeyManager().getKeyType(),
                                 KeyData.KeyMaterialType.ASYMMETRIC_PRIVATE),
                             keys[k].getKeyId(),
                             KeyStatusType.ENABLED,
@@ -148,7 +149,7 @@ public class PublicKeyVerifyWrapperTest {
                       TestUtil.createKey(
                           TestUtil.createKeyData(
                               randomPrivKey,
-                              EcdsaSignKeyManager.TYPE_URL,
+                              new EcdsaSignKeyManager().getKeyType(),
                               KeyData.KeyMaterialType.ASYMMETRIC_PRIVATE),
                           1,
                           KeyStatusType.ENABLED,

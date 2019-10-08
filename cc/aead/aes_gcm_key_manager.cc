@@ -1,3 +1,4 @@
+<<<<<<< HEAD   (7a5939 Remove CMakeLists files since cobalt migrated away from cmak)
 // Copyright 2017 Google Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -97,3 +98,5 @@ Status AesGcmKeyManager::Validate(const AesGcmKeyFormat& key_format) {
 
 }  // namespace tink
 }  // namespace crypto
+=======
+>>>>>>> BRANCH (c9deb3 Reuse Cipher in AesGcmJce, as suggested in https://github.co)

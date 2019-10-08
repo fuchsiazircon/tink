@@ -132,10 +132,10 @@ public final class EllipticCurves {
       throw new GeneralSecurityException("point is at infinity");
     }
     // Check 0 <= x < p and 0 <= y < p.
-    if (x.signum() == -1 || x.compareTo(p) != -1) {
+    if (x.signum() == -1 || x.compareTo(p) >= 0) {
       throw new GeneralSecurityException("x is out of range");
     }
-    if (y.signum() == -1 || y.compareTo(p) != -1) {
+    if (y.signum() == -1 || y.compareTo(p) >= 0) {
       throw new GeneralSecurityException("y is out of range");
     }
     // Check y^2 == x^3 + a x + b (mod p)
@@ -164,6 +164,21 @@ public final class EllipticCurves {
     checkPointOnCurve(key.getW(), key.getParams().getCurve());
   }
 
+  /** Returns whether {@code spec} is a {@link ECParameterSpec} of one of the NIST curves. */
+  public static boolean isNistEcParameterSpec(ECParameterSpec spec) {
+    return isSameEcParameterSpec(spec, getNistP256Params())
+        || isSameEcParameterSpec(spec, getNistP384Params())
+        || isSameEcParameterSpec(spec, getNistP521Params());
+  }
+
+  /** Returns whether {@code one} is the same {@link ECParameterSpec} as {@code two}. */
+  public static boolean isSameEcParameterSpec(ECParameterSpec one, ECParameterSpec two) {
+    return one.getCurve().equals(two.getCurve())
+        && one.getGenerator().equals(two.getGenerator())
+        && one.getOrder().equals(two.getOrder())
+        && one.getCofactor() == two.getCofactor();
+  }
+
   /**
    * Checks that the public key's params is the same as the private key's params, and the public key
    * is a valid point on the private key's curve.
@@ -182,10 +197,7 @@ public final class EllipticCurves {
     try {
       ECParameterSpec publicKeySpec = publicKey.getParams();
       ECParameterSpec privateKeySpec = privateKey.getParams();
-      if (!publicKeySpec.getCurve().equals(privateKeySpec.getCurve())
-          || !publicKeySpec.getGenerator().equals(privateKeySpec.getGenerator())
-          || !publicKeySpec.getOrder().equals(privateKeySpec.getOrder())
-          || publicKeySpec.getCofactor() != privateKeySpec.getCofactor()) {
+      if (!isSameEcParameterSpec(publicKeySpec, privateKeySpec)) {
         throw new GeneralSecurityException("invalid public key spec");
       }
     } catch (IllegalArgumentException | NullPointerException ex) {
@@ -216,7 +228,7 @@ public final class EllipticCurves {
    * @param curve must be a prime order elliptic curve
    * @return the size of an element in bits
    */
-  private static int fieldSizeInBits(EllipticCurve curve) throws GeneralSecurityException {
+  static int fieldSizeInBits(EllipticCurve curve) throws GeneralSecurityException {
     return getModulus(curve).subtract(BigInteger.ONE).bitLength();
   }
 
@@ -717,7 +729,7 @@ public final class EllipticCurves {
             throw new GeneralSecurityException("invalid format");
           }
           BigInteger x = new BigInteger(1, Arrays.copyOfRange(encoded, 1, encoded.length));
-          if (x.signum() == -1 || x.compareTo(p) != -1) {
+          if (x.signum() == -1 || x.compareTo(p) >= 0) {
             throw new GeneralSecurityException("x is out of range");
           }
           BigInteger y = getY(x, lsb, curve);
@@ -911,7 +923,7 @@ public final class EllipticCurves {
       throws GeneralSecurityException {
     EllipticCurve privateKeyCurve = privateKey.getParams().getCurve();
     BigInteger x = new BigInteger(1, secret);
-    if (x.signum() == -1 || x.compareTo(getModulus(privateKeyCurve)) != -1) {
+    if (x.signum() == -1 || x.compareTo(getModulus(privateKeyCurve)) >= 0) {
       throw new GeneralSecurityException("shared secret is out of range");
     }
     // This will throw if x is not a valid coordinate.
