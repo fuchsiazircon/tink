@@ -900,15 +900,12 @@ def main(args):
   targets = fetcher.FetchAll()
   print('Found {} targets.'.format(len(targets)))
   build_files = CreateBuildFiles(targets)
-  cmake_writer = CMakeWriter(
-      rootdir=tink_path, target_prefix='tink', build_graph=graph, max_line=80)
   gn_writer = GnWriter(
       rootdir=tink_path,
       build_graph=graph,
       max_line=80,
       deps_prefix='//third_party/tink')
   for f in build_files:
-    cmake_writer.WriteBuildFile(f)
     gn_writer.WriteBuildFile(f)
 
 
