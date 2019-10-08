@@ -1,3 +1,5 @@
+package(default_visibility = ["//tools/build_defs:internal_pkg"])  # keep
+
 load("@io_bazel_rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
@@ -11,7 +13,6 @@ go_library(
         "encoding.go",
     ],
     importpath = "github.com/google/tink/go/subtle/signature",
-    visibility = ["//visibility:public"],
     deps = [
         "//go/subtle:go_default_library",
         "//go/tink:go_default_library",
@@ -23,11 +24,11 @@ go_test(
     name = "go_default_test",
     srcs = [
         "ecdsa_signer_verifier_test.go",
-        "ed25519_signer_verifier_test.go",
         "ecdsa_test.go",
+        "ed25519_signer_verifier_test.go",
     ],
     data = [
-        "@wycheproof//testvectors:all",  # keep
+        "//third_party/wycheproof:testvectors",
     ],
     deps = [
         ":go_default_library",

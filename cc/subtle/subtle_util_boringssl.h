@@ -21,6 +21,8 @@
 
 #include "absl/strings/string_view.h"
 #include "openssl/bn.h"
+#include "openssl/cipher.h"
+#include "openssl/curve25519.h"
 #include "openssl/err.h"
 #include "openssl/evp.h"
 #include "tink/subtle/common_enums.h"
@@ -38,6 +40,11 @@ class SubtleUtilBoringSSL {
     std::string pub_x;  // affine coordinates in bigendian representation
     std::string pub_y;
     std::string priv;  // big integer in bigendian represnetation
+  };
+
+  struct X25519Key {
+    uint8_t public_value[X25519_PUBLIC_VALUE_LEN];
+    uint8_t private_key[X25519_PRIVATE_KEY_LEN];
   };
 
   struct Ed25519Key {
@@ -127,6 +134,16 @@ class SubtleUtilBoringSSL {
   static crypto::tink::util::StatusOr<EcKey> GetNewEcKey(
       EllipticCurveType curve_type);
 
+  // Returns a new X25519 key.
+  static std::unique_ptr<X25519Key> GenerateNewX25519Key();
+
+  // Returns a X25519Key matching the specified EcKey.
+  static crypto::tink::util::StatusOr<std::unique_ptr<X25519Key>>
+  X25519KeyFromEcKey(const EcKey &ec_key);
+
+  // Returns an EcKey matching the specified X25519Key.
+  static EcKey EcKeyFromX25519Key(const X25519Key *x25519_key);
+
   // Returns a new ED25519 key.
   static std::unique_ptr<Ed25519Key> GetNewEd25519Key();
 
@@ -136,7 +153,7 @@ class SubtleUtilBoringSSL {
   // The compressed point is encoded as 1-byte || x where x is
   // curve_size_in_bytes big-endian byte array and if the least significant bit
   // of y is 1, the 1st byte is 0x03, otherwise it's 0x02.
-  static crypto::tink::util::StatusOr<EC_POINT *> EcPointDecode(
+  static util::StatusOr<bssl::UniquePtr<EC_POINT>> EcPointDecode(
       EllipticCurveType curve, EcPointFormat format, absl::string_view encoded);
 
   // Returns the encoded public key based on curve type, point format and
@@ -186,6 +203,12 @@ class SubtleUtilBoringSSL {
 
   // Copies the CRT params and dp, dq into the RSA key.
   static util::Status CopyCrtParams(const RsaPrivateKey &key, RSA *rsa);
+
+  // Returns BoringSSL's AES CTR EVP_CIPHER for the key size.
+  static const EVP_CIPHER* GetAesCtrCipherForKeySize(uint32_t size_in_bytes);
+
+  // Returns BoringSSL's AES GCM EVP_AEAD for the key size.
+  static const EVP_AEAD* GetAesGcmAeadForKeySize(uint32_t size_in_bytes);
 };
 
 namespace boringssl {

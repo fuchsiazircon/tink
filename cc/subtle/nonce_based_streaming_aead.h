@@ -20,7 +20,9 @@
 #include "absl/strings/string_view.h"
 #include "tink/input_stream.h"
 #include "tink/output_stream.h"
+#include "tink/random_access_stream.h"
 #include "tink/streaming_aead.h"
+#include "tink/subtle/stream_segment_decrypter.h"
 #include "tink/subtle/stream_segment_encrypter.h"
 #include "tink/util/statusor.h"
 
@@ -46,13 +48,23 @@ class NonceBasedStreamingAead : public StreamingAead {
       std::unique_ptr<crypto::tink::InputStream> ciphertext_source,
       absl::string_view associated_data) override;
 
+  crypto::tink::util::StatusOr<
+      std::unique_ptr<crypto::tink::RandomAccessStream>>
+  NewDecryptingRandomAccessStream(
+      std::unique_ptr<crypto::tink::RandomAccessStream> ciphertext_source,
+      absl::string_view associated_data) override;
+
  protected:
   // -----------------------
   // Methods to be implemented by a subclass of this class.
 
   // Returns a new StreamSegmentEncrypter that uses `associated_data` for AEAD.
-  virtual std::unique_ptr<StreamSegmentEncrypter> NewSegmentEncrypter(
-      absl::string_view associated_data) const = 0;
+  virtual crypto::tink::util::StatusOr<std::unique_ptr<StreamSegmentEncrypter>>
+  NewSegmentEncrypter(absl::string_view associated_data) const = 0;
+
+  // Returns a new StreamSegmentDecrypter that uses `associated_data` for AEAD.
+  virtual crypto::tink::util::StatusOr<std::unique_ptr<StreamSegmentDecrypter>>
+  NewSegmentDecrypter(absl::string_view associated_data) const = 0;
 };
 
 }  // namespace subtle

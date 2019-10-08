@@ -18,9 +18,10 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 
 	"github.com/golang/protobuf/proto"
-	"github.com/google/tink/go/registry"
+	"github.com/google/tink/go/core/registry"
 	"github.com/google/tink/go/tink"
 	tinkpb "github.com/google/tink/proto/tink_go_proto"
 )
@@ -55,7 +56,7 @@ func (a *KMSEnvelopeAEAD) Encrypt(pt, aad []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	encryptedDEK, err := a.remote.Encrypt(dek, []byte{0})
+	encryptedDEK, err := a.remote.Encrypt(dek, []byte{})
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +66,7 @@ func (a *KMSEnvelopeAEAD) Encrypt(pt, aad []byte) ([]byte, error) {
 	}
 	primitive, ok := p.(tink.AEAD)
 	if !ok {
-		return nil, errors.New("failed to convert AEAD primitive")
+		return nil, errors.New("kms_envelope_aead: failed to convert AEAD primitive")
 	}
 
 	payload, err := primitive.Encrypt(pt, aad)
@@ -78,58 +79,63 @@ func (a *KMSEnvelopeAEAD) Encrypt(pt, aad []byte) ([]byte, error) {
 
 // Decrypt implements the tink.AEAD interface for decryption.
 func (a *KMSEnvelopeAEAD) Decrypt(ct, aad []byte) ([]byte, error) {
-	b := bytes.NewBuffer(ct)
-	bLen := b.Len()
-	l := make([]byte, lenDEK)
-	_, err := b.Read(l)
-	ed, err := binary.ReadVarint(bytes.NewReader(l))
-	if err != nil {
-		return nil, errors.New("invalid ciphertext")
-	}
-	if ed <= 0 || ed > int64(len(ct)-lenDEK) {
-		return nil, errors.New("invalid ciphertext")
-	}
-	encryptedDEK := make([]byte, ed)
-	n, err := b.Read(encryptedDEK)
-	if err != nil || int64(n) != ed {
-		return nil, errors.New("invalid ciphertext")
-	}
-	pl := bLen - lenDEK - int(ed)
-	payload := make([]byte, pl)
-	n, err = b.Read(payload)
-	if err != nil || n != pl {
-		return nil, errors.New("invalid ciphertext")
+	// Verify we have enough bytes for the length of the encrypted DEK.
+	if len(ct) <= lenDEK {
+		return nil, errors.New("kms_envelope_aead: invalid ciphertext")
 	}
 
-	dek, err := a.remote.Decrypt(encryptedDEK, []byte{0})
-	if err != nil {
-		return nil, errors.New("decryption failed")
+	// Extract length of encrypted DEK and advance past that length.
+	ed := int(binary.BigEndian.Uint32(ct[:lenDEK]))
+	ct = ct[lenDEK:]
+
+	// Verify we have enough bytes for the encrypted DEK.
+	if ed <= 0 || len(ct) < ed {
+		return nil, errors.New("kms_envelope_aead: invalid ciphertext")
 	}
+
+	// Extract the encrypted DEK and the payload.
+	encryptedDEK := ct[:ed]
+	payload := ct[ed:]
+	ct = nil
+
+	// Decrypt the DEK.
+	dek, err := a.remote.Decrypt(encryptedDEK, []byte{})
+	if err != nil {
+		return nil, err
+	}
+
+	// Get an AEAD primitive corresponding to the DEK.
 	p, err := registry.Primitive(a.dekTemplate.TypeUrl, dek)
 	if err != nil {
-		return nil, errors.New("decryption failed")
+		return nil, fmt.Errorf("kms_envelope_aead: %s", err)
 	}
 	primitive, ok := p.(tink.AEAD)
 	if !ok {
-		return nil, errors.New("failed to convert AEAD primitive")
+		return nil, errors.New("kms_envelope_aead: failed to convert AEAD primitive")
 	}
+
+	// Decrypt the payload.
 	return primitive.Decrypt(payload, aad)
 }
 
 // buildCipherText builds the cipher text by appending the length DEK, encrypted DEK
 // and the encrypted payload.
 func buildCipherText(encryptedDEK, payload []byte) ([]byte, error) {
-	buf := make([]byte, lenDEK)
 	var b bytes.Buffer
-	_ = binary.PutVarint(buf, int64(len(encryptedDEK)))
-	_, err := b.Write(buf)
+
+	// Write the length of the encrypted DEK.
+	lenDEKbuf := make([]byte, lenDEK)
+	binary.BigEndian.PutUint32(lenDEKbuf, uint32(len(encryptedDEK)))
+	_, err := b.Write(lenDEKbuf)
 	if err != nil {
 		return nil, err
 	}
+
 	_, err = b.Write(encryptedDEK)
 	if err != nil {
 		return nil, err
 	}
+
 	_, err = b.Write(payload)
 	if err != nil {
 		return nil, err

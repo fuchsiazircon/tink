@@ -15,16 +15,20 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #include "tink/mac/mac_wrapper.h"
+
+#include "gtest/gtest.h"
 #include "tink/crypto_format.h"
 #include "tink/mac.h"
 #include "tink/primitive_set.h"
 #include "tink/util/status.h"
+#include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
-#include "gtest/gtest.h"
 
 using crypto::tink::test::DummyMac;
-using google::crypto::tink::OutputPrefixType;
 using google::crypto::tink::Keyset;
+using google::crypto::tink::KeyStatusType;
+using google::crypto::tink::OutputPrefixType;
+using ::crypto::tink::test::IsOk;
 
 namespace crypto {
 namespace tink {
@@ -55,16 +59,19 @@ TEST(MacWrapperTest, Basic) {
   key = keyset.add_key();
   key->set_output_prefix_type(OutputPrefixType::TINK);
   key->set_key_id(key_id_0);
+  key->set_status(KeyStatusType::ENABLED);
 
   uint32_t key_id_1 = 726329;
   key = keyset.add_key();
   key->set_output_prefix_type(OutputPrefixType::LEGACY);
   key->set_key_id(key_id_1);
+  key->set_status(KeyStatusType::ENABLED);
 
   uint32_t key_id_2 = 7213743;
   key = keyset.add_key();
   key->set_output_prefix_type(OutputPrefixType::TINK);
   key->set_key_id(key_id_2);
+  key->set_status(KeyStatusType::ENABLED);
 
   std::string mac_name_0 = "mac0";
   std::string mac_name_1 = "mac1";
@@ -80,7 +87,7 @@ TEST(MacWrapperTest, Basic) {
                                        keyset.key(2));
   ASSERT_TRUE(entry_result.ok());
   // The last key is the primary.
-  mac_set->set_primary(entry_result.ValueOrDie());
+  ASSERT_THAT(mac_set->set_primary(entry_result.ValueOrDie()), IsOk());
 
   // Wrap mac_set and test the resulting Mac.
   auto mac_result = MacWrapper().Wrap(std::move(mac_set));
@@ -109,13 +116,14 @@ TEST(MacWrapperTest, testLegacyAuthentication) {
   uint32_t key_id = 1234543;
   key.set_output_prefix_type(OutputPrefixType::LEGACY);
   key.set_key_id(key_id);
+  key.set_status(KeyStatusType::ENABLED);
   std::string mac_name = "SomeLegacyMac";
 
   std::unique_ptr<PrimitiveSet<Mac>> mac_set(new PrimitiveSet<Mac>());
   std::unique_ptr<Mac> mac(new DummyMac(mac_name));
   auto entry_result = mac_set->AddPrimitive(std::move(mac), key);
   ASSERT_TRUE(entry_result.ok());
-  mac_set->set_primary(entry_result.ValueOrDie());
+  ASSERT_THAT(mac_set->set_primary(entry_result.ValueOrDie()), IsOk());
 
   // Wrap mac_set and test the resulting Mac.
   auto mac_result = MacWrapper().Wrap(std::move(mac_set));

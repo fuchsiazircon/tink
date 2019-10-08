@@ -20,6 +20,7 @@ import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.CryptoFormat;
 import com.google.crypto.tink.PrimitiveSet;
 import com.google.crypto.tink.PrimitiveWrapper;
+import com.google.crypto.tink.Registry;
 import com.google.crypto.tink.subtle.Bytes;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
@@ -83,6 +84,8 @@ public class AeadWrapper implements PrimitiveWrapper<Aead> {
     }
   }
 
+  AeadWrapper() {}
+
   @Override
   public Aead wrap(final PrimitiveSet<Aead> pset) throws GeneralSecurityException {
     return new WrappedAead(pset);
@@ -91,5 +94,9 @@ public class AeadWrapper implements PrimitiveWrapper<Aead> {
   @Override
   public Class<Aead> getPrimitiveClass() {
     return Aead.class;
+  }
+
+  public static void register() throws GeneralSecurityException {
+    Registry.registerPrimitiveWrapper(new AeadWrapper());
   }
 }

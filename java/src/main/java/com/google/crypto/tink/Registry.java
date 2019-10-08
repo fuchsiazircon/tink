@@ -23,6 +23,8 @@ import com.google.crypto.tink.proto.Keyset;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.MessageLite;
 import java.security.GeneralSecurityException;
+import java.util.Collections;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.logging.Logger;
@@ -33,17 +35,20 @@ import java.util.logging.Logger;
  * <p>Registry maps catalogue names to instances of {@link Catalogue} and each supported key type to
  * a corresponding {@link KeyManager} object, which "understands" the key type (i.e., the KeyManager
  * can instantiate the primitive corresponding to given key, or can generate new keys of the
- * supported key type). Keeping KeyManagers for all primitives in a single Registry (rather than
+ * supported key type). It holds also a {@link PrimitiveWrapper} for each supported primitive,
+ * so that it can wrap a set of primitives (corresponding to a keyset) into a single primitive.
+ *
+ * <p> Keeping KeyManagers for all primitives in a single Registry (rather than
  * having a separate KeyManager per primitive) enables modular construction of compound primitives
  * from "simple" ones, e.g., AES-CTR-HMAC AEAD encryption uses IND-CPA encryption and a MAC.
  *
  * <p>Registry is initialized at startup, and is later used to instantiate primitives for given keys
  * or keysets. Note that regular users will usually not work directly with Registry, but rather via
- * {@link Config} and primitive factories which in the background register and query the Registry
- * for specific KeyManagers. Registry is public though, to enable configurations with custom
- * catalogues, primitives or KeyManagers.
+ * {@link Config} and {@link KeysetHandle#getPrimitive()}-methods, which in the background register
+ * and query the Registry for specific KeyManagers and PrimitiveWrappers. Registry is public though,
+ * to enable configurations with custom catalogues, primitives or KeyManagers.
  *
- * <p>To initialize the Registry with all key managers in Tink 1.0.0, one can do as follows:
+ * <p>To initialize the Registry with all key managers:
  *
  * <pre>{@code
  * TinkConfig.register();
@@ -68,19 +73,175 @@ import java.util.logging.Logger;
 public final class Registry {
   private static final Logger logger = Logger.getLogger(Registry.class.getName());
 
-  @SuppressWarnings("rawtypes")
-  private static final ConcurrentMap<String, KeyManager> keyManagerMap =
-      new ConcurrentHashMap<String, KeyManager>(); // typeUrl -> KeyManager mapping
+  private static final ConcurrentMap<String, KeyManagerContainer> keyManagerMap =
+      new ConcurrentHashMap<>(); // typeUrl -> KeyManager mapping
 
   private static final ConcurrentMap<String, Boolean> newKeyAllowedMap =
-      new ConcurrentHashMap<String, Boolean>(); // typeUrl -> newKeyAllowed mapping
+      new ConcurrentHashMap<>(); // typeUrl -> newKeyAllowed mapping
 
-  @SuppressWarnings("rawtypes")
-  private static final ConcurrentMap<String, Catalogue> catalogueMap =
-      new ConcurrentHashMap<String, Catalogue>(); //  name -> catalogue mapping
+  private static final ConcurrentMap<String, Catalogue<?>> catalogueMap =
+      new ConcurrentHashMap<>(); //  name -> catalogue mapping
 
   private static final ConcurrentMap<Class<?>, PrimitiveWrapper<?>> primitiveWrapperMap =
-      new ConcurrentHashMap<Class<?>, PrimitiveWrapper<?>>();
+      new ConcurrentHashMap<>();
+
+  /**
+   * A container which either is constructed from a {@link KeyTypeManager} or from a {@link
+   * KeyManager}.
+   */
+  private static interface KeyManagerContainer {
+    /**
+     * Returns the KeyManager for the given primitive or throws if the given primitive is not in
+     * supportedPrimitives.
+     */
+    <P> KeyManager<P> getKeyManager(Class<P> primitiveClass) throws GeneralSecurityException;
+
+    /** Returns some KeyManager from the given one. */
+    KeyManager<?> getUntypedKeyManager();
+
+    /**
+     * The Class object corresponding to the actual KeyTypeManager/KeyManager used to build this
+     * object.
+     */
+    Class<?> getImplementingClass();
+
+    /**
+     * The primitives supported by the underlying {@link KeyTypeManager} resp. {@link KeyManager}.
+     */
+    Set<Class<?>> supportedPrimitives();
+
+    /**
+     * The Class object corresponding to the public key manager when this key manager was registered
+     * as first argument with "registerAsymmetricKeyManagers". Null otherwise.
+     */
+    Class<?> publicKeyManagerClassOrNull();
+  }
+
+  private static <P> KeyManagerContainer createContainerFor(KeyManager<P> keyManager) {
+    final KeyManager<P> localKeyManager = keyManager;
+    return new KeyManagerContainer() {
+      @Override
+      public <Q> KeyManager<Q> getKeyManager(Class<Q> primitiveClass)
+          throws GeneralSecurityException {
+        if (!localKeyManager.getPrimitiveClass().equals(primitiveClass)) {
+          throw new InternalError(
+              "This should never be called, as we always first check supportedPrimitives.");
+        }
+        @SuppressWarnings("unchecked") // We checked equality of the primitiveClass objects.
+        KeyManager<Q> result = (KeyManager<Q>) localKeyManager;
+        return result;
+      }
+
+      @Override
+      public KeyManager<?> getUntypedKeyManager() {
+        return localKeyManager;
+      }
+
+      @Override
+      public Class<?> getImplementingClass() {
+        return localKeyManager.getClass();
+      }
+
+      @Override
+      public Set<Class<?>> supportedPrimitives() {
+        return Collections.<Class<?>>singleton(localKeyManager.getPrimitiveClass());
+      }
+
+      @Override
+      public Class<?> publicKeyManagerClassOrNull() {
+        return null;
+      }
+    };
+  }
+
+  private static <KeyProtoT extends MessageLite> KeyManagerContainer createContainerFor(
+      KeyTypeManager<KeyProtoT> keyManager) {
+    final KeyTypeManager<KeyProtoT> localKeyManager = keyManager;
+    return new KeyManagerContainer() {
+      @Override
+      public <Q> KeyManager<Q> getKeyManager(Class<Q> primitiveClass)
+          throws GeneralSecurityException {
+        try {
+          return new KeyManagerImpl<>(localKeyManager, primitiveClass);
+        } catch (IllegalArgumentException e) {
+          throw new GeneralSecurityException("Primitive type not supported", e);
+        }
+      }
+
+      @Override
+      public KeyManager<?> getUntypedKeyManager() {
+        return new KeyManagerImpl<>(
+            localKeyManager, localKeyManager.firstSupportedPrimitiveClass());
+      }
+
+      @Override
+      public Class<?> getImplementingClass() {
+        return localKeyManager.getClass();
+      }
+
+      @Override
+      public Set<Class<?>> supportedPrimitives() {
+        return localKeyManager.supportedPrimitives();
+      }
+
+      @Override
+      public Class<?> publicKeyManagerClassOrNull() {
+        return null;
+      }
+    };
+  }
+
+  private static <KeyProtoT extends MessageLite, PublicKeyProtoT extends MessageLite>
+      KeyManagerContainer createPrivateKeyContainerFor(
+          final PrivateKeyTypeManager<KeyProtoT, PublicKeyProtoT> privateKeyTypeManager,
+          final KeyTypeManager<PublicKeyProtoT> publicKeyTypeManager) {
+    final PrivateKeyTypeManager<KeyProtoT, PublicKeyProtoT> localPrivateKeyManager =
+        privateKeyTypeManager;
+    final KeyTypeManager<PublicKeyProtoT> localPublicKeyManager = publicKeyTypeManager;
+    return new KeyManagerContainer() {
+      @Override
+      public <Q> KeyManager<Q> getKeyManager(Class<Q> primitiveClass)
+          throws GeneralSecurityException {
+        try {
+          return new PrivateKeyManagerImpl<>(
+              localPrivateKeyManager, localPublicKeyManager, primitiveClass);
+        } catch (IllegalArgumentException e) {
+          throw new GeneralSecurityException("Primitive type not supported", e);
+        }
+      }
+
+      @Override
+      public KeyManager<?> getUntypedKeyManager() {
+        return new PrivateKeyManagerImpl<>(
+            localPrivateKeyManager,
+            localPublicKeyManager,
+            localPrivateKeyManager.firstSupportedPrimitiveClass());
+      }
+
+      @Override
+      public Class<?> getImplementingClass() {
+        return localPrivateKeyManager.getClass();
+      }
+
+      @Override
+      public Set<Class<?>> supportedPrimitives() {
+        return localPrivateKeyManager.supportedPrimitives();
+      }
+
+      @Override
+      public Class<?> publicKeyManagerClassOrNull() {
+        return localPublicKeyManager.getClass();
+      }
+    };
+  }
+
+  private static synchronized KeyManagerContainer getKeyManagerContainerOrThrow(String typeUrl)
+      throws GeneralSecurityException {
+    if (!keyManagerMap.containsKey(typeUrl)) {
+      throw new GeneralSecurityException("No key manager found for key type " + typeUrl);
+    }
+    return keyManagerMap.get(typeUrl);
+  }
 
   /**
    * Resets the registry.
@@ -104,9 +265,11 @@ public final class Registry {
    * throw exception if {@code catalogue} and the existing catalogue aren't instances of the same
    * class, and do nothing if they are.
    *
-   * @throws GeneralSecurityException if there's an existing catalogue is not an instance of the
-   *     same class as {@code catalogue}
+   * @throws GeneralSecurityException if there's an existing catalogue and it is not an instance of
+   *     the same class as {@code catalogue}
+   * @deprecated Catalogues are no longer supported.
    */
+  @Deprecated
   public static synchronized void addCatalogue(String catalogueName, Catalogue<?> catalogue)
       throws GeneralSecurityException {
     if (catalogueName == null) {
@@ -130,8 +293,10 @@ public final class Registry {
   /**
    * Tries to get a catalogue associated with {@code catalogueName}.
    *
-   * @throws GeneralSecurityException if cannot find any catalogue
+   * @deprecated Catalogues are no longer supported.
+   * @throws GeneralSecurityException if no catalogue is found
    */
+  @Deprecated
   public static Catalogue<?> getCatalogue(String catalogueName)
       throws GeneralSecurityException {
     if (catalogueName == null) {
@@ -191,6 +356,31 @@ public final class Registry {
   }
 
   /**
+   * Throws a general security exception iff there is already a key manager registered for typeURL,
+   * and at least one of the following is true:
+   *   * The class implementing the existing key manager differs from the given one.
+   *   * The value of newKeyAllowed currently registered is false, but the input parameter is true.
+   */
+  private static synchronized <P> void ensureKeyManagerInsertable(
+      String typeUrl, Class<?> implementingClass, boolean newKeyAllowed)
+      throws GeneralSecurityException {
+    if (!keyManagerMap.containsKey(typeUrl)) {
+      return;
+    }
+    KeyManagerContainer container = keyManagerMap.get(typeUrl);
+    if (!container.getImplementingClass().equals(implementingClass)) {
+        logger.warning("Attempted overwrite of a registered key manager for key type " + typeUrl);
+      throw new GeneralSecurityException(
+          String.format(
+              "typeUrl (%s) is already registered with %s, cannot be re-registered with %s",
+              typeUrl, container.getImplementingClass().getName(), implementingClass.getName()));
+    }
+    if (newKeyAllowed && !newKeyAllowedMap.get(typeUrl)) {
+      throw new GeneralSecurityException("New keys are already disallowed for key type " + typeUrl);
+    }
+  }
+
+  /**
    * Tries to register {@code manager} for {@code manager.getKeyType()}. If {@code newKeyAllowed} is
    * true, users can generate new keys with this manager using the {@link Registry#newKey} methods.
    *
@@ -202,40 +392,106 @@ public final class Registry {
    *     of the class of {@code manager}, or the registration tries to re-enable the generation
    *     of new keys.
    */
-  @SuppressWarnings("unchecked")
   public static synchronized <P> void registerKeyManager(
       final KeyManager<P> manager, boolean newKeyAllowed) throws GeneralSecurityException {
     if (manager == null) {
       throw new IllegalArgumentException("key manager must be non-null.");
     }
     String typeUrl = manager.getKeyType();
-    if (keyManagerMap.containsKey(typeUrl)) {
-      KeyManager<P> existingManager = getKeyManager(typeUrl);
-      boolean existingNewKeyAllowed = newKeyAllowedMap.get(typeUrl).booleanValue();
-      if (!manager.getClass().equals(existingManager.getClass())
-          // Disallow changing newKeyAllowed from false to true.
-          || ((!existingNewKeyAllowed) && newKeyAllowed)) {
-        logger.warning("Attempted overwrite of a registered key manager for key type " + typeUrl);
-        throw new GeneralSecurityException(
-            String.format(
-                "typeUrl (%s) is already registered with %s, cannot be re-registered with %s",
-                typeUrl, existingManager.getClass().getName(), manager.getClass().getName()));
+    ensureKeyManagerInsertable(typeUrl, manager.getClass(), newKeyAllowed);
+    if (!keyManagerMap.containsKey(typeUrl)) {
+      keyManagerMap.put(typeUrl, createContainerFor(manager));
+    }
+    newKeyAllowedMap.put(typeUrl, Boolean.valueOf(newKeyAllowed));
+  }
+
+  public static synchronized <KeyProtoT extends MessageLite> void registerKeyManager(
+      final KeyTypeManager<KeyProtoT> manager, boolean newKeyAllowed)
+      throws GeneralSecurityException {
+    if (manager == null) {
+      throw new IllegalArgumentException("key manager must be non-null.");
+    }
+    String typeUrl = manager.getKeyType();
+    ensureKeyManagerInsertable(typeUrl, manager.getClass(), newKeyAllowed);
+    if (!keyManagerMap.containsKey(typeUrl)) {
+      keyManagerMap.put(typeUrl, createContainerFor(manager));
+    }
+    newKeyAllowedMap.put(typeUrl, Boolean.valueOf(newKeyAllowed));
+  }
+
+  /**
+   * Tries to register {@code manager} for {@code manager.getKeyType()}. If {@code newKeyAllowed} is
+   * true, users can generate new keys with this manager using the {@link Registry#newKey} methods.
+   *
+   * <p>If there is an existing key manager, throws an exception if {@code manager} and the existing
+   * key manager aren't instances of the same class, or if {@code newKeyAllowed} is true while the
+   * existing key manager could not create new keys. Otherwise registration succeeds.
+   *
+   * @throws GeneralSecurityException if there's an existing key manager is not an instance of the
+   *     class of {@code manager}, or the registration tries to re-enable the generation of new
+   *     keys.
+   */
+  public static synchronized <KeyProtoT extends MessageLite, PublicKeyProtoT extends MessageLite>
+      void registerAsymmetricKeyManagers(
+          final PrivateKeyTypeManager<KeyProtoT, PublicKeyProtoT> privateKeyTypeManager,
+          final KeyTypeManager<PublicKeyProtoT> publicKeyTypeManager,
+          boolean newKeyAllowed)
+          throws GeneralSecurityException {
+    if (privateKeyTypeManager == null || publicKeyTypeManager == null) {
+      throw new IllegalArgumentException("given key managers must be non-null.");
+    }
+    String privateTypeUrl = privateKeyTypeManager.getKeyType();
+    String publicTypeUrl = publicKeyTypeManager.getKeyType();
+    ensureKeyManagerInsertable(privateTypeUrl, privateKeyTypeManager.getClass(), newKeyAllowed);
+    ensureKeyManagerInsertable(publicTypeUrl, publicKeyTypeManager.getClass(), false);
+    if (privateTypeUrl.equals(publicTypeUrl)) {
+      throw new GeneralSecurityException("Private and public key type must be different.");
+    }
+
+    if (keyManagerMap.containsKey(privateTypeUrl)) {
+      Class<?> existingPublicKeyManagerClass =
+          keyManagerMap.get(privateTypeUrl).publicKeyManagerClassOrNull();
+      if (existingPublicKeyManagerClass != null) {
+        if (!existingPublicKeyManagerClass.equals(publicKeyTypeManager.getClass())) {
+          logger.warning(
+              "Attempted overwrite of a registered key manager for key type "
+                  + privateTypeUrl
+                  + " with inconsistent public key type "
+                  + publicTypeUrl);
+          throw new GeneralSecurityException(
+              String.format(
+                  "public key manager corresponding to %s is already registered with %s, cannot"
+                      + " be re-registered with %s",
+                  privateKeyTypeManager.getClass().getName(),
+                  existingPublicKeyManagerClass.getName(),
+                  publicKeyTypeManager.getClass().getName()));
+        }
       }
     }
-    keyManagerMap.put(typeUrl, manager);
-    newKeyAllowedMap.put(typeUrl, Boolean.valueOf(newKeyAllowed));
+
+    if (!keyManagerMap.containsKey(privateTypeUrl)
+        || keyManagerMap.get(privateTypeUrl).publicKeyManagerClassOrNull() == null) {
+      keyManagerMap.put(
+          privateTypeUrl,
+          createPrivateKeyContainerFor(privateKeyTypeManager, publicKeyTypeManager));
+    }
+    newKeyAllowedMap.put(privateTypeUrl, newKeyAllowed);
+    if (!keyManagerMap.containsKey(publicTypeUrl)) {
+      keyManagerMap.put(publicTypeUrl, createContainerFor(publicKeyTypeManager));
+    }
+    newKeyAllowedMap.put(publicTypeUrl, false);
   }
 
   /**
    * Tries to register {@code manager} for the given {@code typeUrl}. Users can generate new keys
    * with this manager using the {@link Registry#newKey} methods.
    *
-   * <p>If there is an existing key manager, throw exception if {@code manager} and the existing
-   * key manager aren't instances of the same class, and do nothing if they are.
+   * <p>Does nothing if there's an existing key manager and it's an instance of the same class as
+   * {@code manager}.
    *
-   * @throws GeneralSecurityException if there's an existing key manager is not an instance of the
-   *     class of {@code manager}
-   * @deprecated use {@link #registerKeyManager(KeyManager<P>)}
+   * @throws GeneralSecurityException if there's an existing key manager and it is not an instance
+   *     of the same class as {@code manager}
+   * @deprecated use {@link #registerKeyManager(KeyManager) registerKeyManager(KeyManager&lt;P&gt;)}
    */
   @Deprecated
   public static synchronized <P> void registerKeyManager(
@@ -247,12 +503,13 @@ public final class Registry {
    * Tries to register {@code manager} for the given {@code typeUrl}. If {@code newKeyAllowed} is
    * true, users can generate new keys with this manager using the {@link Registry#newKey} methods.
    *
-   * <p>If there is an existing key manager, throw exception if {@code manager} and the existing
-   * key manager aren't instances of the same class, and do nothing if they are.
+   * <p>Does nothing if there's an existing key manager and it's an instance of the same class as
+   * {@code manager}.
    *
-   * @throws GeneralSecurityException if there's an existing key manager is not an instance of the
-   *     class of {@code manager}
-   * @deprecated use {@link #registerKeyManager(KeyManager<P>, boolean)}
+   * @throws GeneralSecurityException if there's an existing key manager and it is not an instance
+   *     of the same class as {@code manager}
+   * @deprecated use {@link #registerKeyManager(KeyManager, boolean)
+   *     registerKeyManager(KeyManager&lt;P&gt;, boolean)}
    */
   @Deprecated
   public static synchronized <P> void registerKeyManager(
@@ -271,16 +528,15 @@ public final class Registry {
   /**
    * Tries to register {@code wrapper} as a new SetWrapper for primitive {@code P}.
    *
-   * <p>If no SetWrapper is registered for {@code P} registers the given one. If already is a
+   * <p>If no SetWrapper is registered for {@code P}, registers the given one. If there already is a
    * SetWrapper registered which is of the same class ass the passed in set wrapper, the call is
    * silently ignored. If the new set wrapper is of a different type, the call fails with a {@code
    * GeneralSecurityException}.
    *
-   * @throws GeneralSecurityException if there's an existing key manager is not an instance of the
-   *     class of {@code manager}, or the registration tries to re-enable the generation of new
-   *     keys.
+   * @throws GeneralSecurityException if there's an existing key manager and it is not an instance
+   *     of the class of {@code manager}, or the registration tries to re-enable the generation of
+   *     new keys.
    */
-  @SuppressWarnings("unchecked")
   public static synchronized <P> void registerPrimitiveWrapper(final PrimitiveWrapper<P> wrapper)
       throws GeneralSecurityException {
     if (wrapper == null) {
@@ -288,6 +544,7 @@ public final class Registry {
     }
     Class<P> classObject = wrapper.getPrimitiveClass();
     if (primitiveWrapperMap.containsKey(classObject)) {
+      @SuppressWarnings("unchecked") // We know that we only inserted objects of the correct type.
       PrimitiveWrapper<P> existingWrapper =
           (PrimitiveWrapper<P>) (primitiveWrapperMap.get(classObject));
       if (!wrapper.getClass().equals(existingWrapper.getClass())) {
@@ -318,7 +575,8 @@ public final class Registry {
   /** @return a {@link KeyManager} for the given {@code typeUrl} (if found). */
   public static KeyManager<?> getUntypedKeyManager(String typeUrl)
       throws GeneralSecurityException {
-    return getKeyManagerInternal(typeUrl, null);
+    KeyManagerContainer container = getKeyManagerContainerOrThrow(typeUrl);
+    return container.getUntypedKeyManager();
   }
 
   /** @return a {@link KeyManager} for the given {@code typeUrl} (if found). */
@@ -327,26 +585,38 @@ public final class Registry {
     return getKeyManagerInternal(typeUrl, checkNotNull(primitiveClass));
   }
 
+  private static String toCommaSeparatedString(Set<Class<?>> setOfClasses) {
+    StringBuilder b = new StringBuilder();
+    boolean first = true;
+    for (Class<?> clazz : setOfClasses) {
+      if (!first) {
+        b.append(", ");
+      }
+      b.append(clazz.getCanonicalName());
+      first = false;
+    }
+    return b.toString();
+  }
+
   @SuppressWarnings("unchecked")
   private static <P> KeyManager<P> getKeyManagerInternal(String typeUrl, Class<P> primitiveClass)
       throws GeneralSecurityException {
-    KeyManager<P> manager = keyManagerMap.get(typeUrl);
-    if (manager == null) {
-      throw new GeneralSecurityException(
-          "No key manager found for key type: "
-              + typeUrl
-              + ".  Check the configuration of the registry.");
+    KeyManagerContainer container = getKeyManagerContainerOrThrow(typeUrl);
+    if (primitiveClass == null) {
+      @SuppressWarnings("Unchecked")  // Only called from deprecated functions; unavoidable there.
+      KeyManager<P> result = (KeyManager<P>) container.getUntypedKeyManager();
+      return result;
     }
-    if (primitiveClass != null && !manager.getPrimitiveClass().equals(primitiveClass)) {
-      throw new GeneralSecurityException(
-          "Primitive type "
-              + manager.getPrimitiveClass().getName()
-              + " of keymanager for type "
-              + typeUrl
-              + " does not match requested primitive type "
-              + primitiveClass.getName());
+    if (container.supportedPrimitives().contains(primitiveClass)) {
+      return container.getKeyManager(primitiveClass);
     }
-    return manager;
+    throw new GeneralSecurityException(
+        "Primitive type "
+            + primitiveClass.getName()
+            + " not supported by key manager of type "
+            + container.getImplementingClass()
+            + ", supported primitives: "
+            + toCommaSeparatedString(container.supportedPrimitives()));
   }
 
   /**
@@ -361,7 +631,7 @@ public final class Registry {
    */
   public static synchronized KeyData newKeyData(KeyTemplate keyTemplate)
       throws GeneralSecurityException {
-    KeyManager<?> manager = getKeyManager(keyTemplate.getTypeUrl());
+    KeyManager<?> manager = getUntypedKeyManager(keyTemplate.getTypeUrl());
     if (newKeyAllowedMap.get(keyTemplate.getTypeUrl()).booleanValue()) {
       return manager.newKeyData(keyTemplate.getValue());
     } else {
@@ -380,7 +650,7 @@ public final class Registry {
    */
   public static synchronized MessageLite newKey(KeyTemplate keyTemplate)
       throws GeneralSecurityException {
-    KeyManager<?> manager = getKeyManager(keyTemplate.getTypeUrl());
+    KeyManager<?> manager = getUntypedKeyManager(keyTemplate.getTypeUrl());
     if (newKeyAllowedMap.get(keyTemplate.getTypeUrl()).booleanValue()) {
       return manager.newKey(keyTemplate.getValue());
     } else {

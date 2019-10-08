@@ -16,7 +16,6 @@
 
 package com.google.crypto.tink.aead;
 
-import com.google.crypto.tink.Config;
 import com.google.crypto.tink.Registry;
 import com.google.crypto.tink.mac.MacConfig;
 import com.google.crypto.tink.proto.RegistryConfig;
@@ -35,72 +34,33 @@ import java.security.GeneralSecurityException;
  * @since 1.0.0
  */
 public final class AeadConfig {
-  public static final String AES_CTR_HMAC_AEAD_TYPE_URL = AesCtrHmacAeadKeyManager.TYPE_URL;
-  public static final String AES_GCM_TYPE_URL = AesGcmKeyManager.TYPE_URL;
-  public static final String AES_EAX_TYPE_URL = AesEaxKeyManager.TYPE_URL;
-  public static final String KMS_AEAD_TYPE_URL = KmsAeadKeyManager.TYPE_URL;
-  public static final String KMS_ENVELOPE_AEAD_TYPE_URL = KmsEnvelopeAeadKeyManager.TYPE_URL;
-  public static final String CHACHA20_POLY1305_TYPE_URL = ChaCha20Poly1305KeyManager.TYPE_URL;
-  public static final String XCHACHA20_POLY1305_TYPE_URL = XChaCha20Poly1305KeyManager.TYPE_URL;
-
-  private static final String CATALOGUE_NAME = "TinkAead";
-  private static final String PRIMITIVE_NAME = "Aead";
+  public static final String AES_CTR_HMAC_AEAD_TYPE_URL =
+      new AesCtrHmacAeadKeyManager().getKeyType();
+  public static final String AES_GCM_TYPE_URL = new AesGcmKeyManager().getKeyType();
+  public static final String AES_EAX_TYPE_URL = new AesEaxKeyManager().getKeyType();
+  public static final String KMS_AEAD_TYPE_URL = new KmsAeadKeyManager().getKeyType();
+  public static final String KMS_ENVELOPE_AEAD_TYPE_URL =
+      new KmsEnvelopeAeadKeyManager().getKeyType();
+  public static final String CHACHA20_POLY1305_TYPE_URL =
+      new ChaCha20Poly1305KeyManager().getKeyType();
+  public static final String XCHACHA20_POLY1305_TYPE_URL =
+      new XChaCha20Poly1305KeyManager().getKeyType();
 
   /** @deprecated */
-  @Deprecated
-  public static final RegistryConfig TINK_1_0_0 =
-      RegistryConfig.newBuilder()
-          .mergeFrom(MacConfig.TINK_1_0_0)
-          .addEntry(
-              Config.getTinkKeyTypeEntry(
-                  CATALOGUE_NAME, PRIMITIVE_NAME, "AesCtrHmacAeadKey", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(CATALOGUE_NAME, PRIMITIVE_NAME, "AesEaxKey", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(CATALOGUE_NAME, PRIMITIVE_NAME, "AesGcmKey", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(
-                  CATALOGUE_NAME, PRIMITIVE_NAME, "ChaCha20Poly1305Key", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(CATALOGUE_NAME, PRIMITIVE_NAME, "KmsAeadKey", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(
-                  CATALOGUE_NAME, PRIMITIVE_NAME, "KmsEnvelopeAeadKey", 0, true))
-          .setConfigName("TINK_AEAD_1_0_0")
-          .build();
+  @Deprecated public static final RegistryConfig TINK_1_0_0 = RegistryConfig.getDefaultInstance();
 
   /**
    * @deprecated
    * @since 1.1.0
    */
-  @Deprecated
-  public static final RegistryConfig TINK_1_1_0 =
-      RegistryConfig.newBuilder().mergeFrom(TINK_1_0_0).setConfigName("TINK_AEAD_1_1_0").build();
+  @Deprecated public static final RegistryConfig TINK_1_1_0 = TINK_1_0_0;
 
-  /** @since 1.2.0 */
-  public static final RegistryConfig LATEST =
-      RegistryConfig.newBuilder()
-          .mergeFrom(MacConfig.LATEST)
-          .addEntry(
-              Config.getTinkKeyTypeEntry(
-                  CATALOGUE_NAME, PRIMITIVE_NAME, "AesCtrHmacAeadKey", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(CATALOGUE_NAME, PRIMITIVE_NAME, "AesEaxKey", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(CATALOGUE_NAME, PRIMITIVE_NAME, "AesGcmKey", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(
-                  CATALOGUE_NAME, PRIMITIVE_NAME, "ChaCha20Poly1305Key", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(CATALOGUE_NAME, PRIMITIVE_NAME, "KmsAeadKey", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(
-                  CATALOGUE_NAME, PRIMITIVE_NAME, "KmsEnvelopeAeadKey", 0, true))
-          .addEntry(
-              Config.getTinkKeyTypeEntry(
-                  CATALOGUE_NAME, PRIMITIVE_NAME, "XChaCha20Poly1305Key", 0, true))
-          .setConfigName("TINK_AEAD")
-          .build();
+  /**
+   * * @deprecated
+   *
+   * @since 1.2.0
+   */
+  @Deprecated public static final RegistryConfig LATEST = TINK_1_0_0;
 
   static {
     try {
@@ -136,10 +96,15 @@ public final class AeadConfig {
    * @since 1.2.0
    */
   public static void register() throws GeneralSecurityException {
-    // The order of these calls matters.
     MacConfig.register();
-    Registry.addCatalogue(CATALOGUE_NAME, new AeadCatalogue());
-    Config.register(LATEST);
+    AesCtrHmacAeadKeyManager.register(/*newKeyAllowed=*/ true);
+    AesEaxKeyManager.register(/*newKeyAllowed=*/ true);
+    AesGcmKeyManager.register(/*newKeyAllowed=*/ true);
+    ChaCha20Poly1305KeyManager.register(/*newKeyAllowed=*/ true);
+    KmsAeadKeyManager.register(/*newKeyAllowed=*/ true);
+    KmsEnvelopeAeadKeyManager.register(/*newKeyAllowed=*/ true);
+    XChaCha20Poly1305KeyManager.register(/*newKeyAllowed=*/ true);
+    AeadWrapper.register();
   }
 
   /**

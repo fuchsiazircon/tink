@@ -48,6 +48,10 @@ source_set("status") {
     "status.cc",
     "status.h",
   ]
+  public_deps = [
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/strings:strings",
+  ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 

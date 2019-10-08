@@ -92,6 +92,26 @@ source_set("hkdf") {
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
+# CC Library : aes_cmac_boringssl
+source_set("aes_cmac_boringssl") {
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "aes_cmac_boringssl.cc",
+    "aes_cmac_boringssl.h",
+  ]
+  public_deps = [
+    ":common_enums",
+    ":subtle_util_boringssl",
+    "//third_party/tink/cc:mac",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/strings:strings",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
 # CC Library : hmac_boringssl
 source_set("hmac_boringssl") {
   configs -= [ "//build/config:no_rtti" ]
@@ -121,6 +141,7 @@ source_set("aes_gcm_boringssl") {
   ]
   public_deps = [
     ":random",
+    ":subtle_util",
     ":subtle_util_boringssl",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc/util:errors",
@@ -183,6 +204,7 @@ source_set("aes_ctr_boringssl") {
   public_deps = [
     ":ind_cpa_cipher",
     ":random",
+    ":subtle_util",
     ":subtle_util_boringssl",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
@@ -225,12 +247,43 @@ source_set("xchacha20_poly1305_boringssl") {
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
+# CC Library : aes_gcm_siv_boringssl
+source_set("aes_gcm_siv_boringssl") {
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "aes_gcm_siv_boringssl.cc",
+    "aes_gcm_siv_boringssl.h",
+  ]
+  public_deps = [
+    ":random",
+    ":subtle_util",
+    "//third_party/tink/cc:aead",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/strings:strings",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
 # CC Library : common_enums
 source_set("common_enums") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "common_enums.cc",
     "common_enums.h",
+  ]
+  public_deps = [ "//third_party/abseil-cpp/absl/strings:strings" ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : subtle_util
+source_set("subtle_util") {
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "subtle_util.cc",
+    "subtle_util.h",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -248,6 +301,7 @@ source_set("subtle_util_boringssl") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]

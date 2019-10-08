@@ -14,8 +14,8 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-#ifndef TINK_SET_WRAPPER_FACTORY_H_
-#define TINK_SET_WRAPPER_FACTORY_H_
+#ifndef TINK_PRIMITIVE_WRAPPER_H_
+#define TINK_PRIMITIVE_WRAPPER_H_
 
 #include <memory>
 
@@ -30,7 +30,7 @@ namespace tink {
 // PrimitiveSet<Primitive> and wraps it into a single primitive.
 //
 // PrimitiveWrappers need to be written for every new primitive. They can be
-// registered in the registry to be fully integrated in tink.
+// registered in the registry to be fully integrated in Tink.
 template <class Primitive>
 class PrimitiveWrapper {
  public:
@@ -42,4 +42,4 @@ class PrimitiveWrapper {
 }  // namespace tink
 }  // namespace crypto
 
-#endif  // TINK_SET_WRAPPER_FACTORY_H_
+#endif  // TINK_PRIMITIVE_WRAPPER_H_

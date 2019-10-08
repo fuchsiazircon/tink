@@ -14,55 +14,69 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+#include "tink/registry.h"
 
 #include <thread>  // NOLINT(build/c++11)
 #include <vector>
 
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "absl/memory/memory.h"
 #include "absl/strings/string_view.h"
 #include "tink/aead.h"
-#include "tink/aead/aead_catalogue.h"
 #include "tink/aead/aead_wrapper.h"
 #include "tink/aead/aes_gcm_key_manager.h"
 #include "tink/catalogue.h"
+#include "tink/core/key_manager_impl.h"
+#include "tink/core/key_type_manager.h"
 #include "tink/crypto_format.h"
 #include "tink/hybrid/ecies_aead_hkdf_private_key_manager.h"
 #include "tink/hybrid/ecies_aead_hkdf_public_key_manager.h"
 #include "tink/keyset_manager.h"
-#include "tink/registry.h"
-#include "tink/util/keyset_util.h"
+#include "tink/subtle/aes_gcm_boringssl.h"
+#include "tink/subtle/random.h"
 #include "tink/util/protobuf_helper.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
+#include "tink/util/test_keyset_handle.h"
+#include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
 #include "proto/aes_ctr_hmac_aead.pb.h"
 #include "proto/aes_gcm.pb.h"
 #include "proto/common.pb.h"
+#include "proto/ecdsa.pb.h"
 #include "proto/tink.pb.h"
 
 namespace crypto {
 namespace tink {
 namespace {
 
-using crypto::tink::KeysetUtil;
-using crypto::tink::test::AddLegacyKey;
-using crypto::tink::test::AddRawKey;
-using crypto::tink::test::AddTinkKey;
-using crypto::tink::test::DummyAead;
-using crypto::tink::util::Status;
-using google::crypto::tink::AesCtrHmacAeadKey;
-using google::crypto::tink::AesGcmKey;
-using google::crypto::tink::AesGcmKeyFormat;
-using google::crypto::tink::EcPointFormat;
-using google::crypto::tink::EllipticCurveType;
-using google::crypto::tink::HashType;
-using google::crypto::tink::KeyData;
-using google::crypto::tink::Keyset;
-using google::crypto::tink::KeyStatusType;
-using google::crypto::tink::KeyTemplate;
-using google::crypto::tink::OutputPrefixType;
-using portable_proto::MessageLite;
+using ::crypto::tink::test::AddLegacyKey;
+using ::crypto::tink::test::AddRawKey;
+using ::crypto::tink::test::AddTinkKey;
+using ::crypto::tink::test::DummyAead;
+using ::crypto::tink::test::IsOk;
+using ::crypto::tink::test::StatusIs;
+using ::crypto::tink::util::Status;
+using ::google::crypto::tink::AesCtrHmacAeadKey;
+using ::google::crypto::tink::AesGcmKey;
+using ::google::crypto::tink::AesGcmKeyFormat;
+using ::google::crypto::tink::EcdsaKeyFormat;
+using ::google::crypto::tink::EcdsaPrivateKey;
+using ::google::crypto::tink::EcdsaPublicKey;
+using ::google::crypto::tink::EcdsaSignatureEncoding;
+using ::google::crypto::tink::EcPointFormat;
+using ::google::crypto::tink::EllipticCurveType;
+using ::google::crypto::tink::HashType;
+using ::google::crypto::tink::KeyData;
+using ::google::crypto::tink::Keyset;
+using ::google::crypto::tink::KeyStatusType;
+using ::google::crypto::tink::KeyTemplate;
+using ::google::crypto::tink::OutputPrefixType;
+using ::portable_proto::MessageLite;
+using ::testing::Eq;
+using ::testing::HasSubstr;
+using ::testing::SizeIs;
 
 class RegistryTest : public ::testing::Test {
  protected:
@@ -75,8 +89,7 @@ class RegistryTest : public ::testing::Test {
 
 class TestKeyFactory : public KeyFactory {
  public:
-  TestKeyFactory(const std::string& key_type) : key_type_(key_type) {
-  }
+  explicit TestKeyFactory(const std::string& key_type) : key_type_(key_type) {}
 
   util::StatusOr<std::unique_ptr<portable_proto::MessageLite>> NewKey(
       const MessageLite& key_format) const override {
@@ -102,9 +115,8 @@ class TestKeyFactory : public KeyFactory {
 
 class TestAeadKeyManager : public KeyManager<Aead> {
  public:
-  TestAeadKeyManager(const std::string& key_type)
-      : key_type_(key_type), key_factory_(key_type) {
-  }
+  explicit TestAeadKeyManager(const std::string& key_type)
+      : key_type_(key_type), key_factory_(key_type) {}
 
   util::StatusOr<std::unique_ptr<Aead>>
   GetPrimitive(const KeyData& key) const override {
@@ -133,19 +145,6 @@ class TestAeadKeyManager : public KeyManager<Aead> {
  private:
   std::string key_type_;
   TestKeyFactory key_factory_;
-};
-
-class TestAeadCatalogue : public Catalogue<Aead> {
- public:
-  TestAeadCatalogue() {}
-
-  util::StatusOr<std::unique_ptr<KeyManager<Aead>>>
-      GetKeyManager(const std::string& type_url,
-                    const std::string& primitive_name,
-                    uint32_t min_version) const override {
-    return util::Status(util::error::UNIMPLEMENTED,
-                        "This is a test catalogue.");
-  }
 };
 
 template <typename P>
@@ -309,7 +308,7 @@ TEST_F(RegistryTest, testBasic) {
 }
 
 TEST_F(RegistryTest, testRegisterKeyManager) {
-  std::string key_type_1 = AesGcmKeyManager::static_key_type();
+  std::string key_type_1 = AesGcmKeyManager().get_key_type();
 
   std::unique_ptr<TestAeadKeyManager> null_key_manager = nullptr;
   auto status = Registry::RegisterKeyManager(std::move(null_key_manager), true);
@@ -327,8 +326,9 @@ TEST_F(RegistryTest, testRegisterKeyManager) {
   EXPECT_TRUE(status.ok()) << status;
 
   // Try overriding a key manager.
-  status =
-      Registry::RegisterKeyManager(absl::make_unique<AesGcmKeyManager>(), true);
+  AesGcmKeyManager key_type_manager;
+  status = Registry::RegisterKeyManager(
+      crypto::tink::internal::MakeKeyManager<Aead>(&key_type_manager), true);
   EXPECT_FALSE(status.ok());
   EXPECT_EQ(util::error::ALREADY_EXISTS, status.error_code()) << status;
 
@@ -338,6 +338,21 @@ TEST_F(RegistryTest, testRegisterKeyManager) {
   auto manager = manager_result.ValueOrDie();
   EXPECT_TRUE(manager->DoesSupport(key_type_1));
 }
+
+class TestAeadCatalogue : public Catalogue<Aead> {
+ public:
+  TestAeadCatalogue() {}
+
+  util::StatusOr<std::unique_ptr<KeyManager<Aead>>>
+      GetKeyManager(const std::string& type_url,
+                    const std::string& primitive_name,
+                    uint32_t min_version) const override {
+    return util::Status(util::error::UNIMPLEMENTED,
+                        "This is a test catalogue.");
+  }
+};
+
+class TestAeadCatalogue2 : public TestAeadCatalogue {};
 
 TEST_F(RegistryTest, testAddCatalogue) {
   std::string catalogue_name = "SomeCatalogue";
@@ -360,18 +375,12 @@ TEST_F(RegistryTest, testAddCatalogue) {
 
   // Try overriding a catalogue.
   status = Registry::AddCatalogue(catalogue_name,
-                                  absl::make_unique<AeadCatalogue>());
+                                  absl::make_unique<TestAeadCatalogue2>());
   EXPECT_FALSE(status.ok());
   EXPECT_EQ(util::error::ALREADY_EXISTS, status.error_code()) << status;
 
   // Check the catalogue is still present.
-  auto catalogue_result = Registry::get_catalogue<Aead>(catalogue_name);
-  EXPECT_TRUE(catalogue_result.ok()) << catalogue_result.status();
-  auto catalogue = catalogue_result.ValueOrDie();
-  auto manager_result = catalogue->GetKeyManager("some type_url", "Aead", 0);
-  EXPECT_FALSE(manager_result.ok());
-  EXPECT_EQ(util::error::UNIMPLEMENTED, manager_result.status().error_code())
-      << manager_result.status();  // TestAeadCatalogue return UNIMPLEMENTED.
+  EXPECT_THAT(Registry::get_catalogue<Aead>(catalogue_name).status(), IsOk());
 }
 
 TEST_F(RegistryTest, testGettingPrimitives) {
@@ -508,11 +517,19 @@ TEST_F(RegistryTest, testNewKeyData) {
 TEST_F(RegistryTest, testGetPublicKeyData) {
   // Setup the registry.
   Registry::Reset();
+  auto private_key_type_manager =
+      absl::make_unique<EciesAeadHkdfPrivateKeyManager>();
+  auto public_key_type_manager =
+      absl::make_unique<EciesAeadHkdfPublicKeyManager>();
+
   auto status = Registry::RegisterKeyManager(
-      absl::make_unique<EciesAeadHkdfPrivateKeyManager>(), true);
+      internal::MakePrivateKeyManager<HybridDecrypt>(
+          private_key_type_manager.get(), public_key_type_manager.get()),
+      true);
   ASSERT_TRUE(status.ok()) << status;
-  status =
-      Registry::RegisterKeyManager(absl::make_unique<AesGcmKeyManager>(), true);
+  AesGcmKeyManager key_type_manager;
+  status = Registry::RegisterKeyManager(
+      crypto::tink::internal::MakeKeyManager<Aead>(&key_type_manager), true);
   ASSERT_TRUE(status.ok()) << status;
 
   // Get a test private key.
@@ -522,11 +539,11 @@ TEST_F(RegistryTest, testGetPublicKeyData) {
 
   // Extract public key data and check.
   auto public_key_data_result = Registry::GetPublicKeyData(
-      EciesAeadHkdfPrivateKeyManager::static_key_type(),
+      EciesAeadHkdfPrivateKeyManager().get_key_type(),
       ecies_key.SerializeAsString());
   EXPECT_TRUE(public_key_data_result.ok()) << public_key_data_result.status();
   auto public_key_data = std::move(public_key_data_result.ValueOrDie());
-  EXPECT_EQ(EciesAeadHkdfPublicKeyManager::static_key_type(),
+  EXPECT_EQ(EciesAeadHkdfPublicKeyManager().get_key_type(),
             public_key_data->type_url());
   EXPECT_EQ(KeyData::ASYMMETRIC_PUBLIC, public_key_data->key_material_type());
   EXPECT_EQ(ecies_key.public_key().SerializeAsString(),
@@ -534,7 +551,7 @@ TEST_F(RegistryTest, testGetPublicKeyData) {
 
   // Try with a wrong key type.
   auto wrong_key_type_result = Registry::GetPublicKeyData(
-      AesGcmKeyManager::static_key_type(), ecies_key.SerializeAsString());
+      AesGcmKeyManager().get_key_type(), ecies_key.SerializeAsString());
   EXPECT_FALSE(wrong_key_type_result.ok());
   EXPECT_EQ(util::error::INVALID_ARGUMENT,
             wrong_key_type_result.status().error_code());
@@ -543,7 +560,7 @@ TEST_F(RegistryTest, testGetPublicKeyData) {
 
   // Try with a bad serialized key.
   auto bad_key_result = Registry::GetPublicKeyData(
-      EciesAeadHkdfPrivateKeyManager::static_key_type(),
+      EciesAeadHkdfPrivateKeyManager().get_key_type(),
       "some bad serialized key");
   EXPECT_FALSE(bad_key_result.ok());
   EXPECT_EQ(util::error::INVALID_ARGUMENT,
@@ -623,12 +640,15 @@ TEST_F(RegistryTest, UsualWrappingTest) {
   keyset.add_key();
   keyset.mutable_key(0)->set_output_prefix_type(OutputPrefixType::TINK);
   keyset.mutable_key(0)->set_key_id(1234543);
+  keyset.mutable_key(0)->set_status(KeyStatusType::ENABLED);
   keyset.add_key();
   keyset.mutable_key(1)->set_output_prefix_type(OutputPrefixType::LEGACY);
   keyset.mutable_key(1)->set_key_id(726329);
+  keyset.mutable_key(1)->set_status(KeyStatusType::ENABLED);
   keyset.add_key();
   keyset.mutable_key(2)->set_output_prefix_type(OutputPrefixType::TINK);
   keyset.mutable_key(2)->set_key_id(7213743);
+  keyset.mutable_key(2)->set_status(KeyStatusType::ENABLED);
 
   auto primitive_set = absl::make_unique<PrimitiveSet<Aead>>();
   ASSERT_TRUE(
@@ -641,7 +661,7 @@ TEST_F(RegistryTest, UsualWrappingTest) {
           .ok());
   auto entry_result = primitive_set->AddPrimitive(
       absl::make_unique<DummyAead>("primary_aead"), keyset.key(2));
-  primitive_set->set_primary(entry_result.ValueOrDie());
+  ASSERT_THAT(primitive_set->set_primary(entry_result.ValueOrDie()), IsOk());
 
   EXPECT_TRUE(
       Registry::RegisterPrimitiveWrapper(absl::make_unique<AeadWrapper>())
@@ -668,6 +688,583 @@ TEST_F(RegistryTest, UsualWrappingTest) {
             decrypt_result.status().error_code());
   EXPECT_PRED_FORMAT2(testing::IsSubstring, "decryption failed",
                       decrypt_result.status().error_message());
+}
+
+// Tests that the error message in GetKeyManager contains the type_id.name() of
+// the primitive for which the key manager was actually registered.
+TEST_F(RegistryTest, GetKeyManagerErrorMessage) {
+  AesGcmKeyManager key_type_manager;
+  EXPECT_TRUE(
+      Registry::RegisterKeyManager(
+          crypto::tink::internal::MakeKeyManager<Aead>(&key_type_manager), true)
+          .ok());
+  auto result =
+      Registry::get_key_manager<int>(AesGcmKeyManager().get_key_type());
+  EXPECT_FALSE(result.ok());
+  EXPECT_THAT(result.status().error_message(),
+              HasSubstr(AesGcmKeyManager().get_key_type()));
+  // Note: The C++ standard does not guarantee the next line.  If some toolchain
+  // update fails it, one can delete it.
+  EXPECT_THAT(result.status().error_message(), HasSubstr(typeid(Aead).name()));
+}
+
+// A class for testing. We will construct objects from an aead key, so that we
+// can check that a keymanager can handle multiple primitives. It is really
+// insecure, as it does nothing except provide access to the key.
+class AeadVariant {
+ public:
+  explicit AeadVariant(std::string s) : s_(s) {}
+
+  std::string get() { return s_; }
+
+ private:
+  std::string s_;
+};
+
+class ExampleKeyTypeManager : public KeyTypeManager<AesGcmKey, AesGcmKeyFormat,
+                                                    List<Aead, AeadVariant>> {
+ public:
+  class AeadFactory : public PrimitiveFactory<Aead> {
+   public:
+    crypto::tink::util::StatusOr<std::unique_ptr<Aead>> Create(
+        const AesGcmKey& key) const override {
+      // Ignore the key and returned one with a fixed size for this test.
+      return {subtle::AesGcmBoringSsl::New(key.key_value())};
+    }
+  };
+
+  class AeadVariantFactory : public PrimitiveFactory<AeadVariant> {
+   public:
+    crypto::tink::util::StatusOr<std::unique_ptr<AeadVariant>> Create(
+        const AesGcmKey& key) const override {
+      return absl::make_unique<AeadVariant>(key.key_value());
+    }
+  };
+
+  ExampleKeyTypeManager()
+      : KeyTypeManager(absl::make_unique<AeadFactory>(),
+                       absl::make_unique<AeadVariantFactory>()) {}
+
+  google::crypto::tink::KeyData::KeyMaterialType key_material_type()
+      const override {
+    return google::crypto::tink::KeyData::SYMMETRIC;
+  }
+
+  uint32_t get_version() const override { return kVersion; }
+
+  const std::string& get_key_type() const override { return kKeyType; }
+
+  crypto::tink::util::Status ValidateKey(const AesGcmKey& key) const override {
+    return util::OkStatus();
+  }
+
+  crypto::tink::util::Status ValidateKeyFormat(
+      const AesGcmKeyFormat& key_format) const override {
+    return util::OkStatus();
+  }
+
+  crypto::tink::util::StatusOr<AesGcmKey> CreateKey(
+      const AesGcmKeyFormat& key_format) const override {
+    AesGcmKey result;
+    result.set_key_value(subtle::Random::GetRandomBytes(key_format.key_size()));
+    return result;
+  }
+
+ private:
+  static const int kVersion = 0;
+  const std::string kKeyType = "type.googleapis.com/google.crypto.tink.AesGcmKey";
+};
+
+TEST_F(RegistryTest, RegisterKeyTypeManager) {
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), true),
+              IsOk());
+}
+
+TEST_F(RegistryTest, KeyTypeManagerGetFirstKeyManager) {
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), true),
+              IsOk());
+  AesGcmKeyFormat format;
+  format.set_key_size(16);
+  AesGcmKey key = ExampleKeyTypeManager().CreateKey(format).ValueOrDie();
+  auto aead = Registry::get_key_manager<Aead>(
+                  "type.googleapis.com/google.crypto.tink.AesGcmKey")
+                  .ValueOrDie()
+                  ->GetPrimitive(key)
+                  .ValueOrDie();
+  std::string encryption = aead->Encrypt("TESTMESSAGE", "").ValueOrDie();
+  std::string decryption = aead->Decrypt(encryption, "").ValueOrDie();
+  EXPECT_THAT(decryption, Eq("TESTMESSAGE"));
+}
+
+TEST_F(RegistryTest, KeyTypeManagerGetSecondKeyManager) {
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), true),
+              IsOk());
+  AesGcmKeyFormat format;
+  format.set_key_size(16);
+  AesGcmKey key = ExampleKeyTypeManager().CreateKey(format).ValueOrDie();
+  auto aead_variant = Registry::get_key_manager<AeadVariant>(
+                          "type.googleapis.com/google.crypto.tink.AesGcmKey")
+                          .ValueOrDie()
+                          ->GetPrimitive(key)
+                          .ValueOrDie();
+  EXPECT_THAT(aead_variant->get(), Eq(key.key_value()));
+}
+
+TEST_F(RegistryTest, KeyTypeManagerNotSupportedPrimitive) {
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), true),
+              IsOk());
+  EXPECT_THAT(Registry::get_key_manager<Mac>(
+                  "type.googleapis.com/google.crypto.tink.AesGcmKey")
+                  .status(),
+              StatusIs(util::error::INVALID_ARGUMENT,
+                       HasSubstr("not among supported primitives")));
+}
+
+TEST_F(RegistryTest, KeyTypeManagerNewKey) {
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), true),
+              IsOk());
+
+  AesGcmKeyFormat format;
+  format.set_key_size(32);
+  KeyTemplate key_template;
+  key_template.set_type_url("type.googleapis.com/google.crypto.tink.AesGcmKey");
+  key_template.set_value(format.SerializeAsString());
+
+  KeyData key_data = *Registry::NewKeyData(key_template).ValueOrDie();
+  EXPECT_THAT(key_data.type_url(),
+              Eq("type.googleapis.com/google.crypto.tink.AesGcmKey"));
+  EXPECT_THAT(key_data.key_material_type(),
+              Eq(google::crypto::tink::KeyData::SYMMETRIC));
+  AesGcmKey key;
+  key.ParseFromString(key_data.value());
+  EXPECT_THAT(key.key_value(), SizeIs(32));
+}
+
+TEST_F(RegistryTest, KeyTypeManagerNewKeyInvalidSize) {
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), true),
+              IsOk());
+
+  AesGcmKeyFormat format;
+  format.set_key_size(33);
+  KeyTemplate key_template;
+  key_template.set_type_url("type.googleapis.com/google.crypto.tink.AesGcmKey");
+  key_template.set_value(format.SerializeAsString());
+
+  EXPECT_THAT(Registry::NewKeyData(key_template).status(), IsOk());
+}
+
+TEST_F(RegistryTest, RegisterKeyTypeManagerTwiceMoreRestrictive) {
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), true),
+              IsOk());
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), false),
+              IsOk());
+}
+
+TEST_F(RegistryTest, RegisterKeyTypeManagerTwice) {
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), true),
+              IsOk());
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), true),
+              IsOk());
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), false),
+              IsOk());
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), false),
+              IsOk());
+}
+
+TEST_F(RegistryTest, RegisterKeyTypeManagerLessRestrictive) {
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), false),
+              IsOk());
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), true),
+              StatusIs(util::error::ALREADY_EXISTS));
+}
+
+TEST_F(RegistryTest, RegisterKeyTypeManagerBeforeKeyManager) {
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), true),
+              IsOk());
+  EXPECT_THAT(Registry::RegisterKeyManager(
+                  absl::make_unique<TestAeadKeyManager>(
+                      "type.googleapis.com/google.crypto.tink.AesGcmKey"),
+                  true),
+              StatusIs(util::error::ALREADY_EXISTS));
+}
+
+TEST_F(RegistryTest, RegisterKeyTypeManagerAfterKeyManager) {
+  EXPECT_THAT(Registry::RegisterKeyManager(
+                  absl::make_unique<TestAeadKeyManager>(
+                      "type.googleapis.com/google.crypto.tink.AesGcmKey"),
+                  true),
+              IsOk());
+  EXPECT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<ExampleKeyTypeManager>(), true),
+              StatusIs(util::error::ALREADY_EXISTS));
+}
+
+class PrivatePrimitiveA {};
+class PrivatePrimitiveB {};
+
+class TestPrivateKeyTypeManager
+    : public PrivateKeyTypeManager<EcdsaPrivateKey, EcdsaKeyFormat,
+                                   EcdsaPublicKey,
+                                   List<PrivatePrimitiveA, PrivatePrimitiveB>> {
+ public:
+  class PrivatePrimitiveAFactory : public PrimitiveFactory<PrivatePrimitiveA> {
+   public:
+    crypto::tink::util::StatusOr<std::unique_ptr<PrivatePrimitiveA>> Create(
+        const EcdsaPrivateKey& key) const override {
+      return util::Status(util::error::UNIMPLEMENTED, "Not implemented");
+    }
+  };
+  class PrivatePrimitiveBFactory : public PrimitiveFactory<PrivatePrimitiveB> {
+   public:
+    crypto::tink::util::StatusOr<std::unique_ptr<PrivatePrimitiveB>> Create(
+        const EcdsaPrivateKey& key) const override {
+      return util::Status(util::error::UNIMPLEMENTED, "Not implemented");
+    }
+  };
+
+  TestPrivateKeyTypeManager()
+      : PrivateKeyTypeManager(absl::make_unique<PrivatePrimitiveAFactory>(),
+                              absl::make_unique<PrivatePrimitiveBFactory>()) {}
+
+  google::crypto::tink::KeyData::KeyMaterialType key_material_type()
+      const override {
+    return google::crypto::tink::KeyData::ASYMMETRIC_PRIVATE;
+  }
+
+  uint32_t get_version() const override { return 0; }
+  crypto::tink::util::Status ValidateKey(
+      const EcdsaPrivateKey& key) const override {
+    return crypto::tink::util::Status::OK;
+  }
+  crypto::tink::util::Status ValidateKeyFormat(
+      const EcdsaKeyFormat& key) const override {
+    return crypto::tink::util::Status::OK;
+  }
+
+  const std::string& get_key_type() const override { return kKeyType; }
+
+  crypto::tink::util::StatusOr<EcdsaPrivateKey> CreateKey(
+      const EcdsaKeyFormat& key_format) const override {
+    EcdsaPublicKey public_key;
+    *public_key.mutable_params() = key_format.params();
+    EcdsaPrivateKey result;
+    *result.mutable_public_key() = public_key;
+    return result;
+  }
+
+  crypto::tink::util::StatusOr<EcdsaPublicKey> GetPublicKey(
+      const EcdsaPrivateKey& private_key) const override {
+    return private_key.public_key();
+  }
+
+ private:
+  const std::string kKeyType =
+      "type.googleapis.com/google.crypto.tink.EcdsaPrivateKey";
+};
+
+class PublicPrimitiveA {};
+class PublicPrimitiveB {};
+
+class TestPublicKeyTypeManager
+    : public KeyTypeManager<EcdsaPublicKey, void,
+                            List<PublicPrimitiveA, PublicPrimitiveB>> {
+ public:
+  class PublicPrimitiveAFactory : public PrimitiveFactory<PublicPrimitiveA> {
+   public:
+    crypto::tink::util::StatusOr<std::unique_ptr<PublicPrimitiveA>> Create(
+        const EcdsaPublicKey& key) const override {
+      return util::Status(util::error::UNIMPLEMENTED, "Not implemented");
+    }
+  };
+  class PublicPrimitiveBFactory : public PrimitiveFactory<PublicPrimitiveB> {
+   public:
+    crypto::tink::util::StatusOr<std::unique_ptr<PublicPrimitiveB>> Create(
+        const EcdsaPublicKey& key) const override {
+      return util::Status(util::error::UNIMPLEMENTED, "Not implemented");
+    }
+  };
+
+  TestPublicKeyTypeManager()
+      : KeyTypeManager(absl::make_unique<PublicPrimitiveAFactory>(),
+                       absl::make_unique<PublicPrimitiveBFactory>()) {}
+
+  google::crypto::tink::KeyData::KeyMaterialType key_material_type()
+      const override {
+    return google::crypto::tink::KeyData::ASYMMETRIC_PRIVATE;
+  }
+
+  uint32_t get_version() const override { return 0; }
+  crypto::tink::util::Status ValidateKey(
+      const EcdsaPublicKey& key) const override {
+    return crypto::tink::util::Status::OK;
+  }
+
+  const std::string& get_key_type() const override { return kKeyType; }
+
+ private:
+  const std::string kKeyType =
+      "type.googleapis.com/google.crypto.tink.EcdsaPublicKey";
+};
+
+TEST_F(RegistryTest, RegisterAsymmetricKeyManagers) {
+  crypto::tink::util::Status status = Registry::RegisterAsymmetricKeyManagers(
+      absl::make_unique<TestPrivateKeyTypeManager>(),
+      absl::make_unique<TestPublicKeyTypeManager>(), true);
+  ASSERT_TRUE(status.ok()) << status;
+}
+
+TEST_F(RegistryTest, AsymmetricMoreRestrictiveNewKey) {
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+  crypto::tink::util::Status status = Registry::RegisterAsymmetricKeyManagers(
+      absl::make_unique<TestPrivateKeyTypeManager>(),
+      absl::make_unique<TestPublicKeyTypeManager>(), false);
+  ASSERT_TRUE(status.ok()) << status;
+}
+
+TEST_F(RegistryTest, AsymmetricSameNewKey) {
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+  crypto::tink::util::Status status = Registry::RegisterAsymmetricKeyManagers(
+      absl::make_unique<TestPrivateKeyTypeManager>(),
+      absl::make_unique<TestPublicKeyTypeManager>(), true);
+  ASSERT_TRUE(status.ok()) << status;
+
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), false)
+                  .ok());
+  status = Registry::RegisterAsymmetricKeyManagers(
+      absl::make_unique<TestPrivateKeyTypeManager>(),
+      absl::make_unique<TestPublicKeyTypeManager>(), false);
+  ASSERT_TRUE(status.ok()) << status;
+}
+
+TEST_F(RegistryTest, AsymmetricLessRestrictiveGivesError) {
+  crypto::tink::util::Status status = Registry::RegisterAsymmetricKeyManagers(
+      absl::make_unique<TestPrivateKeyTypeManager>(),
+      absl::make_unique<TestPublicKeyTypeManager>(), false);
+  ASSERT_TRUE(status.ok()) << status;
+  EXPECT_THAT(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true),
+              StatusIs(util::error::ALREADY_EXISTS,
+                       HasSubstr("forbidden new key operation")));
+}
+
+TEST_F(RegistryTest, AsymmetricPrivateRegisterAlone) {
+  ASSERT_TRUE(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<TestPrivateKeyTypeManager>(), true)
+                  .ok());
+  ASSERT_TRUE(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+  ASSERT_TRUE(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<TestPrivateKeyTypeManager>(), true)
+                  .ok());
+  ASSERT_TRUE(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+}
+
+TEST_F(RegistryTest, AsymmetricGetPrimitiveA) {
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+  crypto::tink::util::StatusOr<const KeyManager<PrivatePrimitiveA>*> km =
+      Registry::get_key_manager<PrivatePrimitiveA>(
+          TestPrivateKeyTypeManager().get_key_type());
+  ASSERT_TRUE(km.ok()) << km.status();
+  EXPECT_THAT(km.ValueOrDie()->get_key_type(),
+              Eq(TestPrivateKeyTypeManager().get_key_type()));
+}
+
+TEST_F(RegistryTest, AsymmetricGetPrimitiveB) {
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+  crypto::tink::util::StatusOr<const KeyManager<PrivatePrimitiveB>*> km =
+      Registry::get_key_manager<PrivatePrimitiveB>(
+          TestPrivateKeyTypeManager().get_key_type());
+  ASSERT_TRUE(km.ok()) << km.status();
+  EXPECT_THAT(km.ValueOrDie()->get_key_type(),
+              Eq(TestPrivateKeyTypeManager().get_key_type()));
+}
+
+TEST_F(RegistryTest, AsymmetricGetPublicPrimitiveA) {
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+  crypto::tink::util::StatusOr<const KeyManager<PublicPrimitiveA>*> km =
+      Registry::get_key_manager<PublicPrimitiveA>(
+          TestPublicKeyTypeManager().get_key_type());
+  ASSERT_TRUE(km.ok()) << km.status();
+  EXPECT_THAT(km.ValueOrDie()->get_key_type(),
+              Eq(TestPublicKeyTypeManager().get_key_type()));
+}
+
+TEST_F(RegistryTest, AsymmetricGetPublicPrimitiveB) {
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+  crypto::tink::util::StatusOr<const KeyManager<PublicPrimitiveB>*> km =
+      Registry::get_key_manager<PublicPrimitiveB>(
+          TestPublicKeyTypeManager().get_key_type());
+  ASSERT_TRUE(km.ok()) << km.status();
+  EXPECT_THAT(km.ValueOrDie()->get_key_type(),
+              Eq(TestPublicKeyTypeManager().get_key_type()));
+}
+
+TEST_F(RegistryTest, AsymmetricGetWrongPrimitiveError) {
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+  crypto::tink::util::StatusOr<const KeyManager<PublicPrimitiveA>*> km =
+      Registry::get_key_manager<PublicPrimitiveA>(
+          TestPrivateKeyTypeManager().get_key_type());
+  EXPECT_THAT(km.status(),
+              StatusIs(util::error::INVALID_ARGUMENT,
+                       HasSubstr("not among supported primitives")));
+}
+
+TEST(PrivateKeyManagerImplTest, AsymmetricFactoryNewKeyFromMessage) {
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+
+  EcdsaKeyFormat key_format;
+  key_format.mutable_params()->set_encoding(EcdsaSignatureEncoding::DER);
+  KeyTemplate key_template;
+  key_template.set_type_url(TestPrivateKeyTypeManager().get_key_type());
+  key_template.set_value(key_format.SerializeAsString());
+  key_template.set_output_prefix_type(OutputPrefixType::TINK);
+  std::unique_ptr<KeyData> key_data =
+      Registry::NewKeyData(key_template).ValueOrDie();
+  EXPECT_THAT(key_data->type_url(),
+              Eq(TestPrivateKeyTypeManager().get_key_type()));
+  EcdsaPrivateKey private_key;
+  private_key.ParseFromString(key_data->value());
+  EXPECT_THAT(private_key.public_key().params().encoding(),
+              Eq(EcdsaSignatureEncoding::DER));
+}
+
+TEST(PrivateKeyManagerImplTest, AsymmetricNewKeyDisallowed) {
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), false)
+                  .ok());
+
+  KeyTemplate key_template;
+  key_template.set_type_url(TestPrivateKeyTypeManager().get_key_type());
+  EXPECT_THAT(Registry::NewKeyData(key_template).status(),
+              StatusIs(util::error::INVALID_ARGUMENT, HasSubstr("not allow")));
+}
+
+TEST_F(RegistryTest, AsymmetricGetPublicKeyData) {
+  crypto::tink::util::Status status = Registry::RegisterAsymmetricKeyManagers(
+      absl::make_unique<TestPrivateKeyTypeManager>(),
+      absl::make_unique<TestPublicKeyTypeManager>(), true);
+  EcdsaPrivateKey private_key;
+  private_key.mutable_public_key()->mutable_params()->set_encoding(
+      EcdsaSignatureEncoding::DER);
+
+  std::unique_ptr<KeyData> key_data =
+      Registry::GetPublicKeyData(TestPrivateKeyTypeManager().get_key_type(),
+                                 private_key.SerializeAsString())
+          .ValueOrDie();
+  ASSERT_THAT(key_data->type_url(),
+              Eq(TestPublicKeyTypeManager().get_key_type()));
+  EcdsaPublicKey public_key;
+  public_key.ParseFromString(key_data->value());
+  EXPECT_THAT(public_key.params().encoding(), Eq(EcdsaSignatureEncoding::DER));
+}
+
+class TestPrivateKeyTypeManager2 : public TestPrivateKeyTypeManager {};
+class TestPublicKeyTypeManager2 : public TestPublicKeyTypeManager {};
+
+TEST_F(RegistryTest, RegisterAssymmetricReregistrationWithWrongClasses) {
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+  EXPECT_THAT(
+      Registry::RegisterAsymmetricKeyManagers(
+          absl::make_unique<TestPrivateKeyTypeManager2>(),
+          absl::make_unique<TestPublicKeyTypeManager>(), true),
+      StatusIs(util::error::ALREADY_EXISTS, HasSubstr("already registered")));
+  EXPECT_THAT(
+      Registry::RegisterAsymmetricKeyManagers(
+          absl::make_unique<TestPrivateKeyTypeManager>(),
+          absl::make_unique<TestPublicKeyTypeManager2>(), true),
+      StatusIs(util::error::ALREADY_EXISTS, HasSubstr("already registered")));
+  EXPECT_THAT(
+      Registry::RegisterAsymmetricKeyManagers(
+          absl::make_unique<TestPrivateKeyTypeManager2>(),
+          absl::make_unique<TestPublicKeyTypeManager2>(), true),
+      StatusIs(util::error::ALREADY_EXISTS, HasSubstr("already registered")));
+  EXPECT_THAT(
+      Registry::RegisterKeyTypeManager(
+          absl::make_unique<TestPrivateKeyTypeManager2>(), true),
+      StatusIs(util::error::ALREADY_EXISTS, HasSubstr("already registered")));
+  EXPECT_THAT(
+      Registry::RegisterKeyTypeManager(
+          absl::make_unique<TestPublicKeyTypeManager2>(), true),
+      StatusIs(util::error::ALREADY_EXISTS, HasSubstr("already registered")));
+}
+
+class TestPublicKeyTypeManagerWithDifferentKeyType
+    : public TestPublicKeyTypeManager {
+  const std::string& get_key_type() const override { return kKeyType; }
+
+ private:
+  const std::string kKeyType = "bla";
+};
+
+TEST_F(RegistryTest, RegisterAssymmetricReregistrationWithNewKeyType) {
+  ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
+                  absl::make_unique<TestPrivateKeyTypeManager>(),
+                  absl::make_unique<TestPublicKeyTypeManager>(), true)
+                  .ok());
+  EXPECT_THAT(
+      Registry::RegisterAsymmetricKeyManagers(
+          absl::make_unique<TestPrivateKeyTypeManager>(),
+          absl::make_unique<TestPublicKeyTypeManagerWithDifferentKeyType>(),
+          true),
+      StatusIs(util::error::INVALID_ARGUMENT,
+               HasSubstr("cannot be re-registered")));
 }
 
 }  // namespace

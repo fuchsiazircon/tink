@@ -53,7 +53,9 @@ public final class Validators {
   public static void validateAesKeySize(int sizeInBytes) throws InvalidAlgorithmParameterException {
     if (sizeInBytes != 16 && sizeInBytes != 32) {
       throw new InvalidAlgorithmParameterException(
-          "invalid key size; only 128-bit and 256-bit AES keys are supported");
+          String.format(
+              "invalid key size %d; only 128-bit and 256-bit AES keys are supported",
+              sizeInBytes * 8));
     }
   }
 
@@ -80,12 +82,13 @@ public final class Validators {
   public static void validateSignatureHash(HashType hash) throws GeneralSecurityException {
     switch (hash) {
       case SHA256: // fall through
+      case SHA384: // fall through
       case SHA512:
         return;
-      case SHA1:
-        throw new GeneralSecurityException("SHA1 is not safe for signature");
+      default:
+        break;
     }
-    throw new GeneralSecurityException("Unsupported hash " + hash);
+    throw new GeneralSecurityException("Unsupported hash: " + hash.name());
   }
 
   /**

@@ -38,6 +38,14 @@ proto_library("ecdsa_proto") {
   deps = [ ":common_proto" ]
 }
 
+# Proto Library : aes_cmac_proto
+proto_library("aes_cmac_proto") {
+  cc_generator_options = "lite"
+  proto_in_dir = "//third_party/tink"
+  extra_configs = [ "//third_party/tink:tink_config" ]
+  sources = [ "aes_cmac.proto" ]
+}
+
 # Proto Library : hmac_proto
 proto_library("hmac_proto") {
   cc_generator_options = "lite"
@@ -75,12 +83,37 @@ proto_library("aes_gcm_proto") {
   sources = [ "aes_gcm.proto" ]
 }
 
+# Proto Library : aes_gcm_siv_proto
+proto_library("aes_gcm_siv_proto") {
+  cc_generator_options = "lite"
+  proto_in_dir = "//third_party/tink"
+  extra_configs = [ "//third_party/tink:tink_config" ]
+  sources = [ "aes_gcm_siv.proto" ]
+}
+
 # Proto Library : aes_eax_proto
 proto_library("aes_eax_proto") {
   cc_generator_options = "lite"
   proto_in_dir = "//third_party/tink"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "aes_eax.proto" ]
+}
+
+# Proto Library : kms_aead_proto
+proto_library("kms_aead_proto") {
+  cc_generator_options = "lite"
+  proto_in_dir = "//third_party/tink"
+  extra_configs = [ "//third_party/tink:tink_config" ]
+  sources = [ "kms_aead.proto" ]
+}
+
+# Proto Library : kms_envelope_proto
+proto_library("kms_envelope_proto") {
+  cc_generator_options = "lite"
+  proto_in_dir = "//third_party/tink"
+  extra_configs = [ "//third_party/tink:tink_config" ]
+  sources = [ "kms_envelope.proto" ]
+  deps = [ ":tink_proto" ]
 }
 
 # Proto Library : ecies_aead_hkdf_proto
@@ -101,13 +134,5 @@ proto_library("xchacha20_poly1305_proto") {
   proto_in_dir = "//third_party/tink"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "xchacha20_poly1305.proto" ]
-}
-
-# Proto Library : empty_proto
-proto_library("empty_proto") {
-  cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
-  extra_configs = [ "//third_party/tink:tink_config" ]
-  sources = [ "empty.proto" ]
 }
 

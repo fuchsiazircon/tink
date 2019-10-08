@@ -17,6 +17,8 @@
 #include <sstream>
 
 #include "tink/util/status.h"
+
+#include "absl/strings/str_cat.h"
 // placeholder_google3_status_header, please ignore
 
 using ::std::ostream;
@@ -29,15 +31,21 @@ namespace {
 
 
 const Status& GetCancelled() {
-  static const Status status(::crypto::tink::util::error::CANCELLED, "");
-  return status;
+  static const Status* status =
+      new Status(::crypto::tink::util::error::CANCELLED, "");
+  return *status;
 }
 
 const Status& GetUnknown() {
-  static const Status status(::crypto::tink::util::error::UNKNOWN, "");
-  return status;
+  static const Status* status =
+      new Status(::crypto::tink::util::error::UNKNOWN, "");
+  return *status;
 }
 
+const Status& GetOk() {
+  static const Status* status = new Status;
+  return *status;
+}
 
 }  // namespace
 
@@ -62,7 +70,7 @@ Status& Status::operator=(const Status& other) {
 
 const Status& Status::CANCELLED = GetCancelled();
 const Status& Status::UNKNOWN = GetUnknown();
-const Status& Status::OK = Status();
+const Status& Status::OK = GetOk();
 
 std::string Status::ToString() const {
   if (code_ == ::crypto::tink::util::error::OK) {
@@ -111,7 +119,7 @@ std::string ErrorCodeString(crypto::tink::util::error::Code error) {
   }
   // Avoid using a "default" in the switch, so that the compiler can
   // give us a warning, but still provide a fallback here.
-  return std::to_string(error);
+  return absl::StrCat(error);
 }
 
 extern ostream& operator<<(ostream& os, crypto::tink::util::error::Code code) {

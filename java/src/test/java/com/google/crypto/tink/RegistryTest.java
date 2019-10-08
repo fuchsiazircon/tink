@@ -28,18 +28,26 @@ import com.google.crypto.tink.config.TinkConfig;
 import com.google.crypto.tink.mac.MacConfig;
 import com.google.crypto.tink.mac.MacKeyTemplates;
 import com.google.crypto.tink.proto.AesEaxKey;
+import com.google.crypto.tink.proto.AesGcmKey;
+import com.google.crypto.tink.proto.AesGcmKeyFormat;
+import com.google.crypto.tink.proto.Ed25519PrivateKey;
+import com.google.crypto.tink.proto.Ed25519PublicKey;
 import com.google.crypto.tink.proto.HashType;
 import com.google.crypto.tink.proto.HmacKey;
 import com.google.crypto.tink.proto.KeyData;
+import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
 import com.google.crypto.tink.proto.KeyStatusType;
 import com.google.crypto.tink.proto.KeyTemplate;
 import com.google.crypto.tink.proto.Keyset;
 import com.google.crypto.tink.proto.OutputPrefixType;
 import com.google.crypto.tink.signature.SignatureKeyTemplates;
 import com.google.crypto.tink.subtle.AesEaxJce;
+import com.google.crypto.tink.subtle.AesGcmJce;
 import com.google.crypto.tink.subtle.EncryptThenAuthenticate;
 import com.google.crypto.tink.subtle.MacJce;
+import com.google.crypto.tink.subtle.Random;
 import com.google.protobuf.ByteString;
+import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.MessageLite;
 import java.security.GeneralSecurityException;
 import java.util.List;
@@ -106,6 +114,7 @@ public class RegistryTest {
 
   @Before
   public void setUp() throws GeneralSecurityException {
+    Registry.reset();
     TinkConfig.register();
   }
 
@@ -115,22 +124,22 @@ public class RegistryTest {
 
   @Test
   public void testGetKeyManager_legacy_shouldWork() throws Exception {
-    testGetKeyManager_shouldWork(AeadConfig.AES_CTR_HMAC_AEAD_TYPE_URL, "AesCtrHmacAeadKeyManager");
-    testGetKeyManager_shouldWork(AeadConfig.AES_EAX_TYPE_URL, "AesEaxKeyManager");
-    testGetKeyManager_shouldWork(MacConfig.HMAC_TYPE_URL, "HmacKeyManager");
+    testGetKeyManager_shouldWork(AeadConfig.AES_CTR_HMAC_AEAD_TYPE_URL, "KeyManagerImpl");
+    testGetKeyManager_shouldWork(AeadConfig.AES_EAX_TYPE_URL, "KeyManagerImpl");
+    testGetKeyManager_shouldWork(MacConfig.HMAC_TYPE_URL, "KeyManagerImpl");
   }
 
   @Test
   public void testGetKeyManager_shouldWorkAesEax() throws Exception {
     assertThat(
             Registry.getKeyManager(AeadConfig.AES_EAX_TYPE_URL, Aead.class).getClass().toString())
-        .contains("AesEaxKeyManager");
+        .contains("KeyManagerImpl");
   }
 
   @Test
   public void testGetKeyManager_shouldWorkHmac() throws Exception {
     assertThat(Registry.getKeyManager(MacConfig.HMAC_TYPE_URL, Mac.class).getClass().toString())
-        .contains("HmacKeyManager");
+        .contains("KeyManagerImpl");
   }
 
   @Test
@@ -153,9 +162,8 @@ public class RegistryTest {
       Registry.getKeyManager(MacConfig.HMAC_TYPE_URL, Aead.class);
       fail("Expected GeneralSecurityException");
     } catch (GeneralSecurityException e) {
-      assertExceptionContains(e, "Primitive type com.google.crypto.tink.Mac");
-      assertExceptionContains(
-          e, "does not match requested primitive type com.google.crypto.tink.Aead");
+      assertExceptionContains(e, "com.google.crypto.tink.Mac");
+      assertExceptionContains(e, "com.google.crypto.tink.Aead not supported");
     }
   }
 
@@ -188,7 +196,7 @@ public class RegistryTest {
   @Test
   public void testGetUntypedKeyManager_shouldWorkHmac() throws Exception {
     assertThat(Registry.getUntypedKeyManager(MacConfig.HMAC_TYPE_URL).getClass().toString())
-        .contains("HmacKeyManager");
+        .contains("KeyManagerImpl");
   }
 
   @Test
@@ -241,7 +249,7 @@ public class RegistryTest {
     }
 
     KeyManager<Aead> manager = Registry.getKeyManager(AeadConfig.AES_CTR_HMAC_AEAD_TYPE_URL);
-    assertThat(manager.getClass().toString()).contains("AesCtrHmacAeadKeyManager");
+    assertThat(manager.getClass().toString()).contains("KeyManagerImpl");
   }
 
   @Test
@@ -309,7 +317,7 @@ public class RegistryTest {
     }
 
     KeyManager<Aead> manager = Registry.getKeyManager(AeadConfig.AES_CTR_HMAC_AEAD_TYPE_URL);
-    assertThat(manager.getClass().toString()).contains("AesCtrHmacAeadKeyManager");
+    assertThat(manager.getClass().toString()).contains("KeyManagerImpl");
   }
 
   @Test
@@ -424,7 +432,7 @@ public class RegistryTest {
                         .build())
                 .setPrimaryKeyId(2)
                 .build());
-    PrimitiveSet<Aead> aeadSet = Registry.getPrimitives(keysetHandle);
+    PrimitiveSet<Aead> aeadSet = Registry.getPrimitives(keysetHandle, Aead.class);
 
     assertThat(aeadSet.getPrimary().getPrimitive().getClass()).isEqualTo(AesEaxJce.class);
   }
@@ -641,6 +649,13 @@ public class RegistryTest {
                         .setStatus(KeyStatusType.DISABLED)
                         .setOutputPrefixType(OutputPrefixType.TINK)
                         .build())
+                .addKey(
+                    Keyset.Key.newBuilder()
+                        .setKeyData(key1)
+                        .setKeyId(2)
+                        .setStatus(KeyStatusType.ENABLED)
+                        .setOutputPrefixType(OutputPrefixType.TINK)
+                        .build())
                 .setPrimaryKeyId(1)
                 .build());
 
@@ -678,7 +693,7 @@ public class RegistryTest {
                 .build());
 
     try {
-      Registry.getPrimitives(keysetHandle, Aead.class);
+      Registry.getPrimitives(keysetHandle, Mac.class);
       fail("Invalid keyset. Expect GeneralSecurityException");
     } catch (GeneralSecurityException e) {
       assertExceptionContains(e, "keyset contains multiple primary keys");
@@ -688,8 +703,8 @@ public class RegistryTest {
   @Test
   public void testGetPrimitives_KeysetWithKeyForWrongPrimitive_shouldThrowException()
       throws Exception {
-    // Try a keyset with some keys non-ENABLED.
     KeyData key1 = Registry.newKeyData(AeadKeyTemplates.AES128_EAX);
+    // This MAC key should cause an exception.
     KeyData key2 = Registry.newKeyData(MacKeyTemplates.HMAC_SHA256_128BITTAG);
     KeyData key3 = Registry.newKeyData(AeadKeyTemplates.AES128_EAX);
     KeysetHandle keysetHandle =
@@ -722,8 +737,575 @@ public class RegistryTest {
       Registry.getPrimitives(keysetHandle, Aead.class);
       fail("Non Aead keys. Expected GeneralSecurityException");
     } catch (GeneralSecurityException e) {
-      assertExceptionContains(e, "Primitive type com.google.crypto.tink.Mac");
-      assertExceptionContains(e, "not match requested primitive type com.google.crypto.tink.Aead");
+      assertExceptionContains(e, "com.google.crypto.tink.Mac");
+      assertExceptionContains(e, "com.google.crypto.tink.Aead not supported");
+    }
+  }
+
+  /** Implementation of a KeyTypeManager for testing. */
+  private static class TestKeyTypeManager extends KeyTypeManager<AesGcmKey> {
+    public TestKeyTypeManager() {
+      super(
+          AesGcmKey.class,
+          new PrimitiveFactory<Aead, AesGcmKey>(Aead.class) {
+            @Override
+            public Aead getPrimitive(AesGcmKey key) throws GeneralSecurityException {
+              return new AesGcmJce(key.getKeyValue().toByteArray());
+            }
+          },
+          new PrimitiveFactory<FakeAead, AesGcmKey>(FakeAead.class) {
+            @Override
+            public FakeAead getPrimitive(AesGcmKey key) {
+              return new FakeAead();
+            }
+          });
+    }
+
+    @Override
+    public String getKeyType() {
+      return "type.googleapis.com/google.crypto.tink.AesGcmKey";
+    }
+
+    @Override
+    public int getVersion() {
+      return 1;
+    }
+
+    @Override
+    public KeyMaterialType keyMaterialType() {
+      return KeyMaterialType.SYMMETRIC;
+    }
+
+    @Override
+    public void validateKey(AesGcmKey keyProto) throws GeneralSecurityException {
+      // Throw by hand so we can verify the exception comes from here.
+      if (keyProto.getKeyValue().size() != 16) {
+        throw new GeneralSecurityException("validateKey(AesGcmKey) failed");
+      }
+    }
+
+    @Override
+    public AesGcmKey parseKey(ByteString byteString) throws InvalidProtocolBufferException {
+      return AesGcmKey.parseFrom(byteString);
+    }
+
+    @Override
+    public KeyFactory<AesGcmKeyFormat, AesGcmKey> keyFactory() {
+      return new KeyFactory<AesGcmKeyFormat, AesGcmKey>(AesGcmKeyFormat.class) {
+        @Override
+        public void validateKeyFormat(AesGcmKeyFormat format) throws GeneralSecurityException {
+          // Throw by hand so we can verify the exception comes from here.
+          if (format.getKeySize() != 16) {
+            throw new GeneralSecurityException("validateKeyFormat(AesGcmKeyFormat) failed");
+          }
+        }
+
+        @Override
+        public AesGcmKeyFormat parseKeyFormat(ByteString byteString)
+            throws InvalidProtocolBufferException {
+          return AesGcmKeyFormat.parseFrom(byteString);
+        }
+
+        @Override
+        public AesGcmKey createKey(AesGcmKeyFormat format) throws GeneralSecurityException {
+          return AesGcmKey.newBuilder()
+              .setKeyValue(ByteString.copyFrom(Random.randBytes(format.getKeySize())))
+              .setVersion(getVersion())
+              .build();
+        }
+      };
+    }
+  }
+
+  @Test
+  public void testRegisterKeyTypeManager() throws Exception {
+    Registry.reset();
+    Registry.registerKeyManager(new TestKeyTypeManager(), true);
+  }
+
+  @Test
+  public void testRegisterKeyTypeManager_getKeyManagerAead_works() throws Exception {
+    Registry.reset();
+    TestKeyTypeManager testKeyTypeManager = new TestKeyTypeManager();
+    Registry.registerKeyManager(testKeyTypeManager, true);
+    KeyManager<Aead> km = Registry.getKeyManager(testKeyTypeManager.getKeyType(), Aead.class);
+    assertThat(km.getKeyType()).isEqualTo(testKeyTypeManager.getKeyType());
+  }
+
+  @Test
+  public void testRegisterKeyTypeManager_getKeyManagerFakeAead_works() throws Exception {
+    Registry.reset();
+    TestKeyTypeManager testKeyTypeManager = new TestKeyTypeManager();
+    Registry.registerKeyManager(testKeyTypeManager, true);
+    KeyManager<FakeAead> km =
+        Registry.getKeyManager(testKeyTypeManager.getKeyType(), FakeAead.class);
+    assertThat(km.getKeyType()).isEqualTo(testKeyTypeManager.getKeyType());
+  }
+
+  @Test
+  public void testRegisterKeyTypeManager_getKeyManagerMac_throws() throws Exception {
+    Registry.reset();
+    TestKeyTypeManager testKeyTypeManager = new TestKeyTypeManager();
+    Registry.registerKeyManager(testKeyTypeManager, true);
+    try {
+      Registry.getKeyManager(testKeyTypeManager.getKeyType(), Mac.class);
+      fail();
+    } catch (GeneralSecurityException e) {
+        assertExceptionContains(e, "com.google.crypto.tink.Mac");
+        assertExceptionContains(e, "com.google.crypto.tink.Aead");
+        assertExceptionContains(e, "com.google.crypto.tink.RegistryTest.FakeAead");
+    }
+  }
+
+  // Checks that calling getUntypedKeyManager will return the keymanager for the *first* implemented
+  // class in the constructor.
+  @Test
+  public void testRegisterKeyTypeManager_getUntypedKeyManager_returnsAead() throws Exception {
+    Registry.reset();
+    TestKeyTypeManager testKeyTypeManager = new TestKeyTypeManager();
+    Registry.registerKeyManager(testKeyTypeManager, true);
+    KeyManager<?> km = Registry.getUntypedKeyManager(testKeyTypeManager.getKeyType());
+    assertThat(km.getPrimitiveClass()).isEqualTo(Aead.class);
+  }
+
+  @Test
+  public void testRegisterKeyTypeManager_MoreRestrictedNewKeyAllowed_shouldWork() throws Exception {
+    Registry.reset();
+    Registry.registerKeyManager(new TestKeyTypeManager(), true);
+    Registry.registerKeyManager(new TestKeyTypeManager(), false);
+  }
+
+  @Test
+  public void testRegisterKeyTypeManager_SameNewKeyAllowed_shouldWork() throws Exception {
+    Registry.reset();
+    Registry.registerKeyManager(new TestKeyTypeManager(), true);
+    Registry.registerKeyManager(new TestKeyTypeManager(), true);
+    Registry.registerKeyManager(new TestKeyTypeManager(), false);
+    Registry.registerKeyManager(new TestKeyTypeManager(), false);
+  }
+
+  @Test
+  public void testRegisterKeyTypeManager_LessRestrictedNewKeyAllowed_throws() throws Exception {
+    Registry.reset();
+    Registry.registerKeyManager(new TestKeyTypeManager(), false);
+    try {
+      Registry.registerKeyManager(new TestKeyTypeManager(), true);
+      fail("Expected GeneralSecurityException");
+    } catch (GeneralSecurityException e) {
+      // expected
+    }
+  }
+
+  @Test
+  public void testRegisterKeyTypeManager_DifferentClass_throws() throws Exception {
+    Registry.reset();
+    Registry.registerKeyManager(new TestKeyTypeManager(), true);
+    try {
+      // Note: due to the {} this is a subclass of TestKeyTypeManager.
+      Registry.registerKeyManager(new TestKeyTypeManager() {}, true);
+      fail("Expected GeneralSecurityException");
+    } catch (GeneralSecurityException e) {
+      // expected
+    }
+  }
+
+  @Test
+  public void testRegisterKeyTypeManager_AfterKeyManager_throws() throws Exception {
+    Registry.reset();
+    Registry.registerKeyManager(new CustomAeadKeyManager(new TestKeyTypeManager().getKeyType()));
+    try {
+      Registry.registerKeyManager(new TestKeyTypeManager(), true);
+      fail("Expected GeneralSecurityException");
+    } catch (GeneralSecurityException e) {
+      // expected
+    }
+  }
+
+  @Test
+  public void testRegisterKeyTypeManager_BeforeKeyManager_throws() throws Exception {
+    Registry.reset();
+    Registry.registerKeyManager(new TestKeyTypeManager(), true);
+    try {
+      Registry.registerKeyManager(new CustomAeadKeyManager(new TestKeyTypeManager().getKeyType()));
+      fail("Expected GeneralSecurityException");
+    } catch (GeneralSecurityException e) {
+      // expected
+    }
+  }
+
+  private static class PublicPrimitiveA {}
+
+  private static class PublicPrimitiveB {}
+
+  private static class TestPublicKeyTypeManager extends KeyTypeManager<Ed25519PublicKey> {
+
+    public TestPublicKeyTypeManager() {
+      super(
+          Ed25519PublicKey.class,
+          new PrimitiveFactory<PublicPrimitiveA, Ed25519PublicKey>(PublicPrimitiveA.class) {
+            @Override
+            public PublicPrimitiveA getPrimitive(Ed25519PublicKey key) {
+              return new PublicPrimitiveA();
+            }
+          },
+          new PrimitiveFactory<PublicPrimitiveB, Ed25519PublicKey>(PublicPrimitiveB.class) {
+            @Override
+            public PublicPrimitiveB getPrimitive(Ed25519PublicKey key) {
+              return new PublicPrimitiveB();
+            }
+          });
+    }
+
+    @Override
+    public String getKeyType() {
+      return "type.googleapis.com/google.crypto.tink.Ed25519PublicKey";
+    }
+
+    @Override
+    public int getVersion() {
+      return 1;
+    }
+
+    @Override
+    public KeyMaterialType keyMaterialType() {
+      return KeyMaterialType.ASYMMETRIC_PUBLIC;
+    }
+
+    @Override
+    public void validateKey(Ed25519PublicKey keyProto) throws GeneralSecurityException {
+      if (keyProto.getKeyValue().size() != 32) {
+        throw new GeneralSecurityException("validateKey(Ed25519PublicKey) failed");
+      }
+    }
+
+    @Override
+    public Ed25519PublicKey parseKey(ByteString byteString) throws InvalidProtocolBufferException {
+      return Ed25519PublicKey.parseFrom(byteString);
+    }
+  }
+
+  private static class PrivatePrimitiveA {}
+
+  private static class PrivatePrimitiveB {}
+
+  private static class TestPrivateKeyTypeManager
+      extends PrivateKeyTypeManager<Ed25519PrivateKey, Ed25519PublicKey> {
+    public TestPrivateKeyTypeManager() {
+      super(
+          Ed25519PrivateKey.class,
+          Ed25519PublicKey.class,
+          new PrimitiveFactory<PrivatePrimitiveA, Ed25519PrivateKey>(PrivatePrimitiveA.class) {
+            @Override
+            public PrivatePrimitiveA getPrimitive(Ed25519PrivateKey key) {
+              return new PrivatePrimitiveA();
+            }
+          },
+          new PrimitiveFactory<PrivatePrimitiveB, Ed25519PrivateKey>(PrivatePrimitiveB.class) {
+            @Override
+            public PrivatePrimitiveB getPrimitive(Ed25519PrivateKey key) {
+              return new PrivatePrimitiveB();
+            }
+          });
+    }
+
+    @Override
+    public String getKeyType() {
+      return "type.googleapis.com/google.crypto.tink.Ed25519PrivateKey";
+    }
+
+    @Override
+    public int getVersion() {
+      return 1;
+    }
+
+    @Override
+    public KeyMaterialType keyMaterialType() {
+      return KeyMaterialType.ASYMMETRIC_PRIVATE;
+    }
+
+    @Override
+    public void validateKey(Ed25519PrivateKey keyProto) throws GeneralSecurityException {
+      // Throw by hand so we can verify the exception comes from here.
+      if (keyProto.getKeyValue().size() != 32) {
+        throw new GeneralSecurityException("validateKey(Ed25519PrivateKey) failed");
+      }
+    }
+
+    @Override
+    public Ed25519PrivateKey parseKey(ByteString byteString) throws InvalidProtocolBufferException {
+      return Ed25519PrivateKey.parseFrom(byteString);
+    }
+
+    @Override
+    public Ed25519PublicKey getPublicKey(Ed25519PrivateKey privateKey) {
+      return privateKey.getPublicKey();
+    }
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers() throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_getPrivateKeyManagerPrimitiveA_works()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    KeyManager<PrivatePrimitiveA> km =
+        Registry.getKeyManager(
+            new TestPrivateKeyTypeManager().getKeyType(), PrivatePrimitiveA.class);
+    assertThat(km.getKeyType()).isEqualTo(new TestPrivateKeyTypeManager().getKeyType());
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_getPrivateKeyManagerPrimitiveB_works()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    KeyManager<PrivatePrimitiveB> km =
+        Registry.getKeyManager(
+            new TestPrivateKeyTypeManager().getKeyType(), PrivatePrimitiveB.class);
+    assertThat(km.getKeyType()).isEqualTo(new TestPrivateKeyTypeManager().getKeyType());
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_getPrivateKeyManagerPublicA_works()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    KeyManager<PublicPrimitiveA> km =
+        Registry.getKeyManager(new TestPublicKeyTypeManager().getKeyType(), PublicPrimitiveA.class);
+    assertThat(km.getKeyType()).isEqualTo(new TestPublicKeyTypeManager().getKeyType());
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_getPrivateKeyManagerPublicB_works()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    KeyManager<PublicPrimitiveB> km =
+        Registry.getKeyManager(new TestPublicKeyTypeManager().getKeyType(), PublicPrimitiveB.class);
+    assertThat(km.getKeyType()).isEqualTo(new TestPublicKeyTypeManager().getKeyType());
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_getPrivateKeyManagerWrongPrimitive_throws()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    try {
+      Registry.getKeyManager(new TestPrivateKeyTypeManager().getKeyType(), Mac.class);
+      fail();
+    } catch (GeneralSecurityException e) {
+      assertExceptionContains(e, "com.google.crypto.tink.Mac");
+      assertExceptionContains(e, "PrivatePrimitiveA");
+      assertExceptionContains(e, "PrivatePrimitiveB");
+    }
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_getPublicKeyManagerWrongPrimitive_throws()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    try {
+      Registry.getKeyManager(new TestPublicKeyTypeManager().getKeyType(), Mac.class);
+      fail();
+    } catch (GeneralSecurityException e) {
+      assertExceptionContains(e, "com.google.crypto.tink.Mac");
+      assertExceptionContains(e, "PublicPrimitiveA");
+      assertExceptionContains(e, "PublicPrimitiveB");
+    }
+  }
+
+  // Checks that calling getUntypedKeyManager will return the keymanager for the *first* implemented
+  // class in the constructor.
+  @Test
+  public void testRegisterAssymmetricKeyManagers_getUntypedPrivateKeyManager_returnsPrimitiveA()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    KeyManager<?> km = Registry.getUntypedKeyManager(new TestPrivateKeyTypeManager().getKeyType());
+    assertThat(km.getPrimitiveClass()).isEqualTo(PrivatePrimitiveA.class);
+  }
+
+  // Checks that calling getUntypedKeyManager will return the keymanager for the *first* implemented
+  // class in the constructor.
+  @Test
+  public void testRegisterAssymmetricKeyManagers_getUntypedPublicKeyManager_returnsPrimitiveA()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    KeyManager<?> km = Registry.getUntypedKeyManager(new TestPublicKeyTypeManager().getKeyType());
+    assertThat(km.getPrimitiveClass()).isEqualTo(PublicPrimitiveA.class);
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_MoreRestrictedNewKeyAllowed_shouldWork()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), false);
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_SameNewKeyAllowed_shouldWork() throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), false);
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), false);
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_LessRestrictedNewKeyAllowed_throws()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), false);
+    try {
+      Registry.registerAsymmetricKeyManagers(
+          new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+      fail("Expected GeneralSecurityException");
+    } catch (GeneralSecurityException e) {
+      // expected
+    }
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_PublicKeyManagerCanBeRegisteredAlone()
+      throws Exception {
+    Registry.reset();
+    Registry.registerKeyManager(new TestPublicKeyTypeManager(), false);
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    Registry.registerKeyManager(new TestPublicKeyTypeManager(), false);
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_PublicKeyManagerReRegister_getPublicKeyData()
+      throws Exception {
+    Registry.reset();
+    Registry.registerKeyManager(new TestPublicKeyTypeManager(), false);
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    Registry.registerKeyManager(new TestPublicKeyTypeManager(), false);
+
+    // Check that getPublicKeyData works now.
+    Ed25519PrivateKey privateKey =
+        Ed25519PrivateKey.newBuilder()
+            .setKeyValue(ByteString.copyFrom(Random.randBytes(32)))
+            .setPublicKey(
+                Ed25519PublicKey.newBuilder()
+                    .setKeyValue(ByteString.copyFrom(Random.randBytes(32))))
+            .build();
+    KeyData publicKeyData =
+        Registry.getPublicKeyData(
+            new TestPrivateKeyTypeManager().getKeyType(), privateKey.toByteString());
+    assertThat(publicKeyData.getTypeUrl()).isEqualTo(new TestPublicKeyTypeManager().getKeyType());
+    Ed25519PublicKey publicKey = Ed25519PublicKey.parseFrom(publicKeyData.getValue());
+    assertThat(publicKey.getKeyValue()).isEqualTo(privateKey.getPublicKey().getKeyValue());
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_DifferentClassPrivateKey_throws()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    try {
+      // Note: due to the {} this is a subclass of TestPrivateKeyTypeManager.
+      Registry.registerAsymmetricKeyManagers(
+          new TestPrivateKeyTypeManager() {}, new TestPublicKeyTypeManager(), true);
+      fail("Expected GeneralSecurityException");
+    } catch (GeneralSecurityException e) {
+      // expected
+    }
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_DifferentClassPublicKey_throws()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    try {
+      // Note: due to the {} this is a subclass of TestPublicKeyTypeManager.
+      Registry.registerAsymmetricKeyManagers(
+          new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager() {}, true);
+      fail("Expected GeneralSecurityException");
+    } catch (GeneralSecurityException e) {
+      // expected
+    }
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_thenNormalRegister_throws()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    try {
+      // Note: due to the {} this is a subclass.
+      Registry.registerKeyManager(new TestPrivateKeyTypeManager() {}, true);
+      fail("Expected GeneralSecurityException");
+    } catch (GeneralSecurityException e) {
+      // expected
+    }
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_thenNormalRegisterForPublic_throws()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    try {
+      // Note: due to the {} this is a subclass.
+      Registry.registerKeyManager(new TestPublicKeyTypeManager() {}, true);
+      fail("Expected GeneralSecurityException");
+    } catch (GeneralSecurityException e) {
+      // expected
+    }
+  }
+
+  @Test
+  public void testRegisterAssymmetricKeyManagers_ThrowsWithDifferentPublicKeyManager()
+      throws Exception {
+    Registry.reset();
+    Registry.registerAsymmetricKeyManagers(
+        new TestPrivateKeyTypeManager(), new TestPublicKeyTypeManager(), true);
+    try {
+      Registry.registerAsymmetricKeyManagers(
+          new TestPrivateKeyTypeManager(),
+          new TestPublicKeyTypeManager() {
+            @Override
+            public String getKeyType() {
+              return "bla";
+            }
+          },
+          true);
+      fail();
+    } catch (GeneralSecurityException e) {
+      // Expected.
+      assertExceptionContains(e, "public key manager corresponding to");
     }
   }
 
@@ -878,4 +1460,6 @@ public class RegistryTest {
       assertExceptionContains(e, "Aead");
     }
   }
+
+  private static class FakeAead {}
 }

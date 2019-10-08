@@ -23,6 +23,7 @@
 #include "gtest/gtest.h"
 #include "absl/strings/escaping.h"
 #include "absl/strings/str_cat.h"
+#include "openssl/cipher.h"
 #include "openssl/curve25519.h"
 #include "openssl/digest.h"
 #include "openssl/ec.h"
@@ -45,6 +46,7 @@ using ::crypto::tink::test::IsOk;
 using ::crypto::tink::test::StatusIs;
 using ::testing::IsEmpty;
 using ::testing::Not;
+using ::testing::NotNull;
 using ::testing::StrEq;
 
 struct EncodingTestVector {
@@ -127,13 +129,13 @@ TEST(SubtleUtilBoringSSLTest, EcPointDecode) {
         test.curve, test.format, encoded_str);
     EXPECT_TRUE(status_or_ec_point.ok());
     EXPECT_EQ(0, EC_POINT_cmp(status_or_group.ValueOrDie(), point.get(),
-                              status_or_ec_point.ValueOrDie(), nullptr));
+                              status_or_ec_point.ValueOrDie().get(), nullptr));
     // Modify the 1st byte.
     encoded_str = std::string("0") + encoded_str.substr(1);
-    status_or_ec_point = SubtleUtilBoringSSL::EcPointDecode(
+    auto status_or_ec_point2 = SubtleUtilBoringSSL::EcPointDecode(
         test.curve, test.format, encoded_str);
-    EXPECT_FALSE(status_or_ec_point.ok());
-    EXPECT_LE(0, status_or_ec_point.status().error_message().find(
+    EXPECT_FALSE(status_or_ec_point2.ok());
+    EXPECT_LE(0, status_or_ec_point2.status().error_message().find(
                      "point should start with"));
   }
 }
@@ -236,7 +238,8 @@ bool WycheproofTest(const rapidjson::Value& root) {
         }
         continue;
       }
-      bssl::UniquePtr<EC_POINT> pub_key(status_or_ec_point.ValueOrDie());
+      bssl::UniquePtr<EC_POINT> pub_key =
+          std::move(status_or_ec_point.ValueOrDie());
       bssl::UniquePtr<BIGNUM> priv_key(
           BN_bin2bn(reinterpret_cast<const unsigned char*>(priv_bytes.data()),
                     priv_bytes.size(), nullptr));
@@ -427,6 +430,59 @@ TEST(CreatesNewEd25519KeyPairTest, GeneratesDifferentKeysEveryTime) {
   ASSERT_NE(keypair1->public_key, keypair1->private_key);
 }
 
+TEST(CreateNewX25519KeyTest, KeyIsWellFormed) {
+  auto ec_key_or_status =
+      SubtleUtilBoringSSL::GetNewEcKey(EllipticCurveType::CURVE25519);
+  ASSERT_THAT(ec_key_or_status.status(), IsOk());
+  auto ec_key = ec_key_or_status.ValueOrDie();
+  EXPECT_EQ(ec_key.curve, EllipticCurveType::CURVE25519);
+  EXPECT_EQ(ec_key.pub_x.length(), X25519_PUBLIC_VALUE_LEN);
+  EXPECT_TRUE(ec_key.pub_y.empty());
+  EXPECT_EQ(ec_key.priv.length(), X25519_PRIVATE_KEY_LEN);
+}
+
+TEST(CreateNewX25519KeyTest, GeneratesDifferentKeysEveryTime) {
+  auto keypair1 = SubtleUtilBoringSSL::GenerateNewX25519Key();
+  auto keypair2 = SubtleUtilBoringSSL::GenerateNewX25519Key();
+
+  EXPECT_FALSE(std::equal(keypair1->private_key,
+                          &keypair1->private_key[X25519_PRIVATE_KEY_LEN],
+                          keypair2->private_key));
+  EXPECT_FALSE(std::equal(keypair1->public_value,
+                          &keypair1->public_value[X25519_PUBLIC_VALUE_LEN],
+                          keypair2->public_value));
+}
+
+TEST(EcKeyFromX25519KeyTest, RoundTripKey) {
+  auto x25519_key = SubtleUtilBoringSSL::GenerateNewX25519Key();
+  ASSERT_THAT(x25519_key, NotNull());
+  auto ec_key = SubtleUtilBoringSSL::EcKeyFromX25519Key(x25519_key.get());
+  ASSERT_EQ(ec_key.curve, EllipticCurveType::CURVE25519);
+
+  auto roundtrip_key_or_status =
+      SubtleUtilBoringSSL::X25519KeyFromEcKey(ec_key);
+  ASSERT_THAT(roundtrip_key_or_status.status(), IsOk());
+
+  auto roundtrip_key = std::move(roundtrip_key_or_status.ValueOrDie());
+  EXPECT_TRUE(std::equal(x25519_key->private_key,
+                         &x25519_key->private_key[X25519_PRIVATE_KEY_LEN],
+                         roundtrip_key->private_key));
+  EXPECT_TRUE(std::equal(x25519_key->public_value,
+                         &x25519_key->public_value[X25519_PUBLIC_VALUE_LEN],
+                         roundtrip_key->public_value));
+}
+
+TEST(X25519KeyFromEcKeyTest, RejectNistPCurves) {
+  auto ec_key_or_status =
+      SubtleUtilBoringSSL::GetNewEcKey(EllipticCurveType::NIST_P256);
+  ASSERT_THAT(ec_key_or_status.status(), IsOk());
+
+  auto x25519_key_or_status =
+      SubtleUtilBoringSSL::X25519KeyFromEcKey(ec_key_or_status.ValueOrDie());
+  EXPECT_THAT(x25519_key_or_status.status(),
+              StatusIs(util::error::INVALID_ARGUMENT));
+}
+
 TEST(SubtleUtilBoringSSLTest, ValidateRsaModulusSize) {
   SubtleUtilBoringSSL::RsaPublicKey public_key;
   SubtleUtilBoringSSL::RsaPrivateKey private_key;
@@ -449,6 +505,14 @@ TEST(SubtleUtilBoringSSLTest, ValidateRsaModulusSize) {
   ASSERT_THAT(
       SubtleUtilBoringSSL::ValidateRsaModulusSize(BN_num_bits(n_1024.get())),
       Not(IsOk()));
+}
+
+TEST(SublteUtilBoringSSLTest, GetCipherForKeySize) {
+  EXPECT_EQ(SubtleUtilBoringSSL::GetAesCtrCipherForKeySize(16),
+            EVP_aes_128_ctr());
+  EXPECT_EQ(SubtleUtilBoringSSL::GetAesCtrCipherForKeySize(32),
+            EVP_aes_256_ctr());
+  EXPECT_EQ(SubtleUtilBoringSSL::GetAesCtrCipherForKeySize(64), nullptr);
 }
 
 TEST(ComputeHashTest, AcceptsNullStringView) {
