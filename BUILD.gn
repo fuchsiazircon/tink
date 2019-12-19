@@ -5,7 +5,6 @@
 config("tink_config") {
   cflags = [
     "-Wno-ignored-qualifiers",
-    "-frtti",
   ]
   include_dirs = [
     "$target_gen_dir",
