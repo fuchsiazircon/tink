@@ -31,6 +31,44 @@ source_set("registry_impl") {
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
+# CC Library : binary_keyset_writer
+source_set("binary_keyset_writer") {
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "binary_keyset_writer.cc",
+  ]
+  public_deps = [
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/synchronization:synchronization",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : binary_keyset_reader
+source_set("binary_keyset_reader") {
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "binary_keyset_reader.cc",
+  ]
+  public_deps = [
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:protobuf_helper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/synchronization:synchronization",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
 # CC Library : core/template_util
 source_set("core/template_util") {
   configs -= [ "//build/config:no_rtti" ]
