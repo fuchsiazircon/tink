@@ -885,13 +885,15 @@ def main(args):
   # on directly depending upon here.
   targets = [
       '//cc/hybrid:hybrid_config',
-      '//cc/hybrid:hybrid_encrypt_factory',
       '//cc/hybrid:hybrid_decrypt_factory',
+      '//cc/hybrid:hybrid_encrypt_factory',
+      '//cc/hybrid:hybrid_key_templates',
+      '//cc:binary_keyset_reader',
+      '//cc:binary_keyset_writer',
+      '//cc:cleartext_keyset_handle',
       '//cc:hybrid_decrypt',
       '//cc:hybrid_encrypt',
       '//cc:keyset_handle',
-      '//cc/hybrid:hybrid_key_templates',
-      '//cc:cleartext_keyset_handle',
   ]
   # Targets listed here will be ignored.
   ignored_targets = frozenset([])
