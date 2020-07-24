@@ -27,7 +27,7 @@ source_set("ecies_hkdf_recipient_kem_boringssl") {
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
+    "//zircon/third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
@@ -47,7 +47,7 @@ source_set("ecies_hkdf_sender_kem_boringssl") {
     ":subtle_util_boringssl",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
+    "//zircon/third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
@@ -67,7 +67,7 @@ source_set("ec_util") {
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
+    "//zircon/third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
@@ -86,7 +86,7 @@ source_set("hkdf") {
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
+    "//zircon/third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
@@ -106,7 +106,7 @@ source_set("aes_cmac_boringssl") {
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
+    "//zircon/third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
@@ -126,7 +126,7 @@ source_set("hmac_boringssl") {
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
+    "//zircon/third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
@@ -147,7 +147,7 @@ source_set("aes_gcm_boringssl") {
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
+    "//zircon/third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
@@ -167,7 +167,7 @@ source_set("aes_eax_boringssl") {
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
+    "//zircon/third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
@@ -209,7 +209,7 @@ source_set("aes_ctr_boringssl") {
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
+    "//zircon/third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
@@ -222,7 +222,7 @@ source_set("random") {
     "random.cc",
     "random.h",
   ]
-  public_deps = [ "//third_party/boringssl:crypto" ]
+  public_deps = [ "//zircon/third_party/boringssl:crypto" ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
@@ -241,7 +241,7 @@ source_set("xchacha20_poly1305_boringssl") {
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
+    "//zircon/third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
@@ -261,7 +261,7 @@ source_set("aes_gcm_siv_boringssl") {
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
+    "//zircon/third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
@@ -300,7 +300,7 @@ source_set("subtle_util_boringssl") {
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/boringssl:crypto",
+    "//zircon/third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
