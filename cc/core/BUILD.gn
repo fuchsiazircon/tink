@@ -4,6 +4,7 @@
 
 # CC Library : registry_impl
 source_set("registry_impl") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "registry_impl.cc",
@@ -33,6 +34,7 @@ source_set("registry_impl") {
 
 # CC Library : core/template_util
 source_set("core/template_util") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "template_util.h" ]
   public_deps = [ "//third_party/abseil-cpp/absl/meta:type_traits" ]
@@ -41,6 +43,7 @@ source_set("core/template_util") {
 
 # CC Library : core/key_type_manager
 source_set("core/key_type_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "key_type_manager.h" ]
   public_deps = [
@@ -55,6 +58,7 @@ source_set("core/key_type_manager") {
 
 # CC Library : core/key_manager_impl
 source_set("core/key_manager_impl") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "key_manager_impl.h" ]
   public_deps = [
@@ -70,6 +74,7 @@ source_set("core/key_manager_impl") {
 
 # CC Library : core/private_key_type_manager
 source_set("core/private_key_type_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "private_key_type_manager.h" ]
   public_deps = [
@@ -81,6 +86,7 @@ source_set("core/private_key_type_manager") {
 
 # CC Library : core/private_key_manager_impl
 source_set("core/private_key_manager_impl") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "private_key_manager_impl.h" ]
   public_deps = [
@@ -91,4 +97,3 @@ source_set("core/private_key_manager_impl") {
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
-

@@ -4,6 +4,7 @@
 
 # CC Library : aead_wrapper
 source_set("aead_wrapper") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "aead_wrapper.cc",
@@ -26,6 +27,7 @@ source_set("aead_wrapper") {
 
 # CC Library : aead_config
 source_set("aead_config") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "aead_config.cc",
@@ -52,6 +54,7 @@ source_set("aead_config") {
 
 # CC Library : aead_key_templates
 source_set("aead_key_templates") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "aead_key_templates.cc",
@@ -71,6 +74,7 @@ source_set("aead_key_templates") {
 
 # CC Library : aes_eax_key_manager
 source_set("aes_eax_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "aes_eax_key_manager.h" ]
   public_deps = [
@@ -92,6 +96,7 @@ source_set("aes_eax_key_manager") {
 
 # CC Library : aes_gcm_key_manager
 source_set("aes_gcm_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "aes_gcm_key_manager.h" ]
   public_deps = [
@@ -116,6 +121,7 @@ source_set("aes_gcm_key_manager") {
 
 # CC Library : aes_gcm_siv_key_manager
 source_set("aes_gcm_siv_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "aes_gcm_siv_key_manager.h" ]
   public_deps = [
@@ -139,6 +145,7 @@ source_set("aes_gcm_siv_key_manager") {
 
 # CC Library : aes_ctr_hmac_aead_key_manager
 source_set("aes_ctr_hmac_aead_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "aes_ctr_hmac_aead_key_manager.cc",
@@ -171,6 +178,7 @@ source_set("aes_ctr_hmac_aead_key_manager") {
 
 # CC Library : xchacha20_poly1305_key_manager
 source_set("xchacha20_poly1305_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "xchacha20_poly1305_key_manager.h" ]
   public_deps = [
@@ -192,6 +200,7 @@ source_set("xchacha20_poly1305_key_manager") {
 
 # CC Library : kms_aead_key_manager
 source_set("kms_aead_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "kms_aead_key_manager.h" ]
   public_deps = [
@@ -210,6 +219,7 @@ source_set("kms_aead_key_manager") {
 
 # CC Library : kms_envelope_aead
 source_set("kms_envelope_aead") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "kms_envelope_aead.cc",
@@ -230,6 +240,7 @@ source_set("kms_envelope_aead") {
 
 # CC Library : kms_envelope_aead_key_manager
 source_set("kms_envelope_aead_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "kms_envelope_aead_key_manager.cc",
@@ -253,4 +264,3 @@ source_set("kms_envelope_aead_key_manager") {
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
-

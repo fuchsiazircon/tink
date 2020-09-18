@@ -4,6 +4,7 @@
 
 # CC Library : mac_wrapper
 source_set("mac_wrapper") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "mac_wrapper.cc",
@@ -24,6 +25,7 @@ source_set("mac_wrapper") {
 
 # CC Library : mac_config
 source_set("mac_config") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "mac_config.cc",
@@ -45,6 +47,7 @@ source_set("mac_config") {
 
 # CC Library : aes_cmac_key_manager
 source_set("aes_cmac_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "aes_cmac_key_manager.h" ]
   public_deps = [
@@ -69,6 +72,7 @@ source_set("aes_cmac_key_manager") {
 
 # CC Library : hmac_key_manager
 source_set("hmac_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hmac_key_manager.cc",
@@ -93,4 +97,3 @@ source_set("hmac_key_manager") {
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
-

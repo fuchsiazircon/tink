@@ -4,6 +4,7 @@
 
 # CC Library : deterministic_aead_wrapper
 source_set("deterministic_aead_wrapper") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "deterministic_aead_wrapper.cc",
@@ -22,4 +23,3 @@ source_set("deterministic_aead_wrapper") {
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
-

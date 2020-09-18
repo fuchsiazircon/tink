@@ -4,6 +4,7 @@
 
 # CC Library : constants
 source_set("constants") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "constants.cc",
@@ -15,6 +16,7 @@ source_set("constants") {
 
 # CC Library : errors
 source_set("errors") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "errors.cc",
@@ -26,6 +28,7 @@ source_set("errors") {
 
 # CC Library : enums
 source_set("enums") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "enums.cc",
@@ -43,6 +46,7 @@ source_set("enums") {
 
 # CC Library : status
 source_set("status") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "status.cc",
@@ -57,6 +61,7 @@ source_set("status") {
 
 # CC Library : statusor
 source_set("statusor") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "statusor.h",
@@ -68,6 +73,7 @@ source_set("statusor") {
 
 # CC Library : validation
 source_set("validation") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "validation.cc",
@@ -83,9 +89,9 @@ source_set("validation") {
 
 # CC Library : protobuf_helper
 source_set("protobuf_helper") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "protobuf_helper.h" ]
   public_deps = [ "//third_party/protobuf:protobuf_lite" ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
-

@@ -4,6 +4,7 @@
 
 # CC Library : hybrid_config
 source_set("hybrid_config") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hybrid_config.cc",
@@ -27,6 +28,7 @@ source_set("hybrid_config") {
 
 # CC Library : hybrid_decrypt_wrapper
 source_set("hybrid_decrypt_wrapper") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hybrid_decrypt_wrapper.cc",
@@ -48,6 +50,7 @@ source_set("hybrid_decrypt_wrapper") {
 
 # CC Library : hybrid_encrypt_wrapper
 source_set("hybrid_encrypt_wrapper") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hybrid_encrypt_wrapper.cc",
@@ -69,6 +72,7 @@ source_set("hybrid_encrypt_wrapper") {
 
 # CC Library : hybrid_decrypt_factory
 source_set("hybrid_decrypt_factory") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hybrid_decrypt_factory.cc",
@@ -90,6 +94,7 @@ source_set("hybrid_decrypt_factory") {
 
 # CC Library : hybrid_encrypt_factory
 source_set("hybrid_encrypt_factory") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hybrid_encrypt_factory.cc",
@@ -111,6 +116,7 @@ source_set("hybrid_encrypt_factory") {
 
 # CC Library : hybrid_key_templates
 source_set("hybrid_key_templates") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hybrid_key_templates.cc",
@@ -128,6 +134,7 @@ source_set("hybrid_key_templates") {
 
 # CC Library : ecies_aead_hkdf_dem_helper
 source_set("ecies_aead_hkdf_dem_helper") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ecies_aead_hkdf_dem_helper.cc",
@@ -152,6 +159,7 @@ source_set("ecies_aead_hkdf_dem_helper") {
 
 # CC Library : ecies_aead_hkdf_hybrid_decrypt
 source_set("ecies_aead_hkdf_hybrid_decrypt") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ecies_aead_hkdf_hybrid_decrypt.cc",
@@ -174,6 +182,7 @@ source_set("ecies_aead_hkdf_hybrid_decrypt") {
 
 # CC Library : ecies_aead_hkdf_hybrid_encrypt
 source_set("ecies_aead_hkdf_hybrid_encrypt") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ecies_aead_hkdf_hybrid_encrypt.cc",
@@ -198,6 +207,7 @@ source_set("ecies_aead_hkdf_hybrid_encrypt") {
 
 # CC Library : ecies_aead_hkdf_private_key_manager
 source_set("ecies_aead_hkdf_private_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ecies_aead_hkdf_private_key_manager.cc",
@@ -228,6 +238,7 @@ source_set("ecies_aead_hkdf_private_key_manager") {
 
 # CC Library : ecies_aead_hkdf_public_key_manager
 source_set("ecies_aead_hkdf_public_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ecies_aead_hkdf_public_key_manager.cc",
@@ -249,4 +260,3 @@ source_set("ecies_aead_hkdf_public_key_manager") {
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
-
