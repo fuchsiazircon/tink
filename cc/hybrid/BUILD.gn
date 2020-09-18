@@ -4,6 +4,7 @@
 
 # CC Library : hybrid_config
 source_set("hybrid_config") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hybrid_config.cc",
@@ -14,25 +15,27 @@ source_set("hybrid_config") {
     ":ecies_aead_hkdf_public_key_manager",
     ":hybrid_decrypt_wrapper",
     ":hybrid_encrypt_wrapper",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/aead:aead_config",
     "//third_party/tink/cc/config:config_util",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/proto:config_proto",
-    "//third_party/abseil-cpp/absl/base:core_headers",
-    "//third_party/abseil-cpp/absl/memory:memory",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
 # CC Library : hybrid_decrypt_wrapper
 source_set("hybrid_decrypt_wrapper") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hybrid_decrypt_wrapper.cc",
     "hybrid_decrypt_wrapper.h",
   ]
   public_deps = [
+    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:crypto_format",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:primitive_set",
@@ -41,19 +44,20 @@ source_set("hybrid_decrypt_wrapper") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
-    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
 # CC Library : hybrid_encrypt_wrapper
 source_set("hybrid_encrypt_wrapper") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hybrid_encrypt_wrapper.cc",
     "hybrid_encrypt_wrapper.h",
   ]
   public_deps = [
+    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:crypto_format",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:primitive_set",
@@ -62,13 +66,13 @@ source_set("hybrid_encrypt_wrapper") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
-    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
 # CC Library : hybrid_decrypt_factory
 source_set("hybrid_decrypt_factory") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hybrid_decrypt_factory.cc",
@@ -76,6 +80,7 @@ source_set("hybrid_decrypt_factory") {
   ]
   public_deps = [
     ":hybrid_decrypt_wrapper",
+    "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:keyset_handle",
@@ -83,13 +88,13 @@ source_set("hybrid_decrypt_factory") {
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/abseil-cpp/absl/base:core_headers",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
 # CC Library : hybrid_encrypt_factory
 source_set("hybrid_encrypt_factory") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hybrid_encrypt_factory.cc",
@@ -97,6 +102,7 @@ source_set("hybrid_encrypt_factory") {
   ]
   public_deps = [
     ":hybrid_encrypt_wrapper",
+    "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:keyset_handle",
@@ -104,36 +110,38 @@ source_set("hybrid_encrypt_factory") {
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/abseil-cpp/absl/base:core_headers",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
 # CC Library : hybrid_key_templates
 source_set("hybrid_key_templates") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hybrid_key_templates.cc",
     "hybrid_key_templates.h",
   ]
   public_deps = [
+    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/aead:aead_key_templates",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:ecies_aead_hkdf_proto",
     "//third_party/tink/proto:tink_proto",
-    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
 # CC Library : ecies_aead_hkdf_dem_helper
 source_set("ecies_aead_hkdf_dem_helper") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ecies_aead_hkdf_dem_helper.cc",
     "ecies_aead_hkdf_dem_helper.h",
   ]
   public_deps = [
+    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:registry",
@@ -145,13 +153,13 @@ source_set("ecies_aead_hkdf_dem_helper") {
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:tink_proto",
     "//third_party/tink/proto:xchacha20_poly1305_proto",
-    "//third_party/abseil-cpp/absl/memory:memory",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
 # CC Library : ecies_aead_hkdf_hybrid_decrypt
 source_set("ecies_aead_hkdf_hybrid_decrypt") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ecies_aead_hkdf_hybrid_decrypt.cc",
@@ -174,6 +182,7 @@ source_set("ecies_aead_hkdf_hybrid_decrypt") {
 
 # CC Library : ecies_aead_hkdf_hybrid_encrypt
 source_set("ecies_aead_hkdf_hybrid_encrypt") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ecies_aead_hkdf_hybrid_encrypt.cc",
@@ -198,6 +207,7 @@ source_set("ecies_aead_hkdf_hybrid_encrypt") {
 
 # CC Library : ecies_aead_hkdf_private_key_manager
 source_set("ecies_aead_hkdf_private_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ecies_aead_hkdf_private_key_manager.cc",
@@ -206,10 +216,12 @@ source_set("ecies_aead_hkdf_private_key_manager") {
   public_deps = [
     ":ecies_aead_hkdf_hybrid_decrypt",
     ":ecies_aead_hkdf_public_key_manager",
-    "//third_party/tink/cc/core:core/key_type_manager",
-    "//third_party/tink/cc/core:core/private_key_type_manager",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc/core:core/key_type_manager",
+    "//third_party/tink/cc/core:core/private_key_type_manager",
     "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/cc/util:constants",
     "//third_party/tink/cc/util:enums",
@@ -220,14 +232,13 @@ source_set("ecies_aead_hkdf_private_key_manager") {
     "//third_party/tink/cc/util:validation",
     "//third_party/tink/proto:ecies_aead_hkdf_proto",
     "//third_party/tink/proto:tink_proto",
-    "//third_party/abseil-cpp/absl/memory:memory",
-    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
 # CC Library : ecies_aead_hkdf_public_key_manager
 source_set("ecies_aead_hkdf_public_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "ecies_aead_hkdf_public_key_manager.cc",
@@ -235,10 +246,10 @@ source_set("ecies_aead_hkdf_public_key_manager") {
   ]
   public_deps = [
     ":ecies_aead_hkdf_hybrid_encrypt",
-    "//third_party/tink/cc/core:core/key_type_manager",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/core:core/key_type_manager",
     "//third_party/tink/cc/util:constants",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:status",
@@ -249,4 +260,3 @@ source_set("ecies_aead_hkdf_public_key_manager") {
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
-

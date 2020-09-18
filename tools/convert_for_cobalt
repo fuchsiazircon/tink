@@ -36,15 +36,11 @@ class GnListValue(object):
 
 
 class RemoveGnListValue(GnListValue):
-
-  def assign(self):
-    return '-='
+  pass
 
 
 class SetGnListValue(GnListValue):
-
-  def assign(self):
-    return '='
+  pass
 
 
 def CMakeTargetNameFromInTreeSpec(spec):
@@ -821,23 +817,25 @@ class GnWriter(BuildFileWriter):
         repr(value)))
 
   def WriteGnVariable(self, name, value):
-    if isinstance(value, GnListValue):
-      self.WriteGnListVariable(name, value)
+    if isinstance(value, SetGnListValue):
+      self.WriteGnSetListVariable(name, value)
+      return
+    if isinstance(value, RemoveGnListValue):
+      self.WriteGnRemoveListVariable(name, value)
       return
     self.emitnl('{} = {}'.format(name, self.FormatValue(value)))
 
-  def WriteGnListVariable(self, name, value):
+  def WriteGnListVariable(self, name, value, op):
     if len(value) == 0:
       return
 
     if len(value) == 1:
-      single_line = '{} {} [ {} ]'.format(name, value.assign(),
-                                          self.FormatValue(value[0]))
+      single_line = '{} {} [ {} ]'.format(name, op, self.FormatValue(value[0]))
       if len(single_line) <= self._max_line:
         self.emitnl(single_line)
         return
 
-    self.emitnl('{} {} ['.format(name, value.assign()))
+    self.emitnl('{} {} ['.format(name, op))
     self.indent()
 
     for item in value:
@@ -845,6 +843,14 @@ class GnWriter(BuildFileWriter):
 
     self.deindent()
     self.emitnl(']')
+
+  def WriteGnSetListVariable(self, name, value):
+    self.WriteGnListVariable(name, value, "=")
+
+  def WriteGnRemoveListVariable(self, name, value):
+    # Add and then remove the variable in case the var wasn't already added
+    self.WriteGnListVariable(name, value, "+=")
+    self.WriteGnListVariable(name, value, "-=")
 
   def WriteGnTarget(self, target_type, name, variables):
     self.emitnl('{}("{}") {{'.format(target_type, name))

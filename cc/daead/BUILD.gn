@@ -4,12 +4,14 @@
 
 # CC Library : deterministic_aead_wrapper
 source_set("deterministic_aead_wrapper") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "deterministic_aead_wrapper.cc",
     "deterministic_aead_wrapper.h",
   ]
   public_deps = [
+    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:crypto_format",
     "//third_party/tink/cc:deterministic_aead",
     "//third_party/tink/cc:primitive_set",
@@ -18,8 +20,6 @@ source_set("deterministic_aead_wrapper") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
-    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
-
