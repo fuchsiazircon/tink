@@ -4,6 +4,7 @@
 
 # CC Library : mac_wrapper
 source_set("mac_wrapper") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "mac_wrapper.cc",
@@ -24,6 +25,7 @@ source_set("mac_wrapper") {
 
 # CC Library : mac_config
 source_set("mac_config") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "mac_config.cc",
@@ -33,24 +35,25 @@ source_set("mac_config") {
     ":aes_cmac_key_manager",
     ":hmac_key_manager",
     ":mac_wrapper",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/config:config_util",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/proto:config_proto",
-    "//third_party/abseil-cpp/absl/base:core_headers",
-    "//third_party/abseil-cpp/absl/memory:memory",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
 # CC Library : aes_cmac_key_manager
 source_set("aes_cmac_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "aes_cmac_key_manager.h" ]
   public_deps = [
-    "//third_party/tink/cc/core:core/key_type_manager",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:mac",
+    "//third_party/tink/cc/core:core/key_type_manager",
     "//third_party/tink/cc/subtle:aes_cmac_boringssl",
     "//third_party/tink/cc/subtle:random",
     "//third_party/tink/cc/util:constants",
@@ -69,14 +72,16 @@ source_set("aes_cmac_key_manager") {
 
 # CC Library : hmac_key_manager
 source_set("hmac_key_manager") {
+  configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
     "hmac_key_manager.cc",
     "hmac_key_manager.h",
   ]
   public_deps = [
-    "//third_party/tink/cc/core:core/key_type_manager",
+    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:mac",
+    "//third_party/tink/cc/core:core/key_type_manager",
     "//third_party/tink/cc/subtle:hmac_boringssl",
     "//third_party/tink/cc/subtle:random",
     "//third_party/tink/cc/util:constants",
@@ -89,8 +94,6 @@ source_set("hmac_key_manager") {
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:hmac_proto",
     "//third_party/tink/proto:tink_proto",
-    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
-
