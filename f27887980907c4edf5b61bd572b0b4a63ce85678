@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "key": {
+        "uuid": "0a59f45c_79939414",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 5235
+      },
+      "writtenOn": "2020-09-19T05:03:14Z",
+      "side": 1,
+      "message": "Drew re-did this, so now I\u0027ll review.\nhttps://bugs.fuchsia.dev/p/fuchsia/issues/detail?id\u003d60255 tracks getting the CQ here set up so the testing and rolling will be automatic.  I\u0027d be inclined to wait for that rather than submitting by hand.",
+      "revId": "f27887980907c4edf5b61bd572b0b4a63ce85678",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269",
+      "unresolved": false
+    }
+  ]
+}
