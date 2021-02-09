@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "450b1039_133d0418",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 31447
+      },
+      "writtenOn": "2021-02-09T08:33:05Z",
+      "side": 1,
+      "message": "(See https://fuchsia-review.googlesource.com/c/fuchsia/+/483589)",
+      "revId": "e703650ed1cf6ddd2ae0ad07fadd598e72ebe505",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
