@@ -5,7 +5,11 @@
 config("tink_config") {
   cflags = [
     "-Wno-ignored-qualifiers",
+
+    # The tink library uses absl headers containing deprecated API usage.
+    "-Wno-deprecated-declarations",
   ]
+
   include_dirs = [
     "$target_gen_dir",
     "//third_party/tink",
