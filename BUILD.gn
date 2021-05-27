@@ -8,6 +8,9 @@ config("tink_config") {
 
     # The tink library uses absl headers containing deprecated API usage.
     "-Wno-deprecated-declarations",
+
+    # The tink library uses absl headers with implicit copy constructors.
+    "-Wno-deprecated-copy",
   ]
 
   include_dirs = [
