@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "55971367_96dfdf63",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 36718
+      },
+      "writtenOn": "2022-11-28T19:45:51Z",
+      "side": 1,
+      "message": "Hello,\nI saw your name in the history for this repo. I\u0027d like to make a small tweak to the README.fuchsia file.",
+      "revId": "54515f016fde279f06f4a5d70e48e0534fc6672c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
