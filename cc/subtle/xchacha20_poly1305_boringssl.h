@@ -18,10 +18,14 @@
 #define TINK_SUBTLE_XCHACHA20_POLY1305_BORINGSSL_H_
 
 #include <memory>
+#include <string>
+#include <utility>
 
 #include "absl/strings/string_view.h"
-#include "openssl/evp.h"
 #include "tink/aead.h"
+#include "tink/aead/internal/ssl_aead.h"
+#include "tink/internal/fips_utils.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 
@@ -36,28 +40,25 @@ class XChacha20Poly1305BoringSsl : public Aead {
   // Currently supported nonce size is 24 bytes.
   // The tag size is fixed to 16 bytes.
   static crypto::tink::util::StatusOr<std::unique_ptr<Aead>> New(
-      absl::string_view key_value);
+      util::SecretData key);
 
   crypto::tink::util::StatusOr<std::string> Encrypt(
       absl::string_view plaintext,
-      absl::string_view additional_data) const override;
+      absl::string_view associated_data) const override;
 
   crypto::tink::util::StatusOr<std::string> Decrypt(
       absl::string_view ciphertext,
-      absl::string_view additional_data) const override;
+      absl::string_view associated_data) const override;
 
-  virtual ~XChacha20Poly1305BoringSsl() {}
+  static constexpr crypto::tink::internal::FipsCompatibility kFipsStatus =
+      crypto::tink::internal::FipsCompatibility::kNotFips;
 
  private:
-  // The following constants are in bytes.
-  static const int NONCE_SIZE = 24;
-  static const int TAG_SIZE = 16;
+  explicit XChacha20Poly1305BoringSsl(
+      std::unique_ptr<internal::SslOneShotAead> aead)
+      : aead_(std::move(aead)) {}
 
-  XChacha20Poly1305BoringSsl() = delete;
-  XChacha20Poly1305BoringSsl(absl::string_view key_value, const EVP_AEAD* aead);
-
-  const std::string key_;
-  const EVP_AEAD* aead_;
+  const std::unique_ptr<internal::SslOneShotAead> aead_;
 };
 
 }  // namespace subtle

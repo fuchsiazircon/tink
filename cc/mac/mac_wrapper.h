@@ -17,6 +17,8 @@
 #ifndef TINK_MAC_MAC_WRAPPER_H_
 #define TINK_MAC_MAC_WRAPPER_H_
 
+#include <memory>
+
 #include "absl/strings/string_view.h"
 #include "tink/mac.h"
 #include "tink/primitive_set.h"
@@ -33,7 +35,7 @@ namespace tink {
 // instances, depending on the context:
 //   * Mac::ComputeMac(...) uses the primary instance from the set
 //   * Mac::VerifyMac(...) uses the instance that matches the MAC prefix.
-class MacWrapper : public PrimitiveWrapper<Mac> {
+class MacWrapper : public PrimitiveWrapper<Mac, Mac> {
  public:
   util::StatusOr<std::unique_ptr<Mac>> Wrap(
       std::unique_ptr<PrimitiveSet<Mac>> mac_set) const override;

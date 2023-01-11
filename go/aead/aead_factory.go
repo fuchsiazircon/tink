@@ -1,3 +1,5 @@
+// Copyright 2018 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -18,9 +20,12 @@ import (
 	"fmt"
 
 	"github.com/google/tink/go/core/cryptofmt"
-	"github.com/google/tink/go/keyset"
 	"github.com/google/tink/go/core/primitiveset"
 	"github.com/google/tink/go/core/registry"
+	"github.com/google/tink/go/internal/internalregistry"
+	"github.com/google/tink/go/internal/monitoringutil"
+	"github.com/google/tink/go/keyset"
+	"github.com/google/tink/go/monitoring"
 	"github.com/google/tink/go/tink"
 )
 
@@ -30,59 +35,113 @@ func New(h *keyset.Handle) (tink.AEAD, error) {
 }
 
 // NewWithKeyManager returns an AEAD primitive from the given keyset handle and custom key manager.
+//
+// Deprecated: Use [New].
 func NewWithKeyManager(h *keyset.Handle, km registry.KeyManager) (tink.AEAD, error) {
 	ps, err := h.PrimitivesWithKeyManager(km)
 	if err != nil {
 		return nil, fmt.Errorf("aead_factory: cannot obtain primitive set: %s", err)
 	}
-	return newPrimitiveSet(ps), nil
+
+	return newWrappedAead(ps)
 }
 
-// primitiveSet is an AEAD implementation that uses the underlying primitive set for encryption
+// wrappedAead is an AEAD implementation that uses the underlying primitive set for encryption
 // and decryption.
-type primitiveSet struct {
-	ps *primitiveset.PrimitiveSet
+type wrappedAead struct {
+	ps        *primitiveset.PrimitiveSet
+	encLogger monitoring.Logger
+	decLogger monitoring.Logger
 }
 
-// Asserts that primitiveSet implements the AEAD interface.
-var _ tink.AEAD = (*primitiveSet)(nil)
+func newWrappedAead(ps *primitiveset.PrimitiveSet) (*wrappedAead, error) {
+	if _, ok := (ps.Primary.Primitive).(tink.AEAD); !ok {
+		return nil, fmt.Errorf("aead_factory: not an AEAD primitive")
+	}
 
-func newPrimitiveSet(ps *primitiveset.PrimitiveSet) *primitiveSet {
-	ret := new(primitiveSet)
-	ret.ps = ps
-	return ret
-}
-
-// Encrypt encrypts the given plaintext with the given additional authenticated data.
-// It returns the concatenation of the primary's identifier and the ciphertext.
-func (a *primitiveSet) Encrypt(pt, ad []byte) ([]byte, error) {
-	primary := a.ps.Primary
-	var p = (primary.Primitive).(tink.AEAD)
-	ct, err := p.Encrypt(pt, ad)
+	for _, primitives := range ps.Entries {
+		for _, p := range primitives {
+			if _, ok := (p.Primitive).(tink.AEAD); !ok {
+				return nil, fmt.Errorf("aead_factory: not an AEAD primitive")
+			}
+		}
+	}
+	encLogger, decLogger, err := createLoggers(ps)
 	if err != nil {
 		return nil, err
 	}
-	ret := make([]byte, 0, len(primary.Prefix) + len(ct))
-	ret = append(ret, primary.Prefix...)
-	ret = append(ret, ct...)
-	return ret, nil
+	return &wrappedAead{
+		ps:        ps,
+		encLogger: encLogger,
+		decLogger: decLogger,
+	}, nil
+}
+
+func createLoggers(ps *primitiveset.PrimitiveSet) (monitoring.Logger, monitoring.Logger, error) {
+	if len(ps.Annotations) == 0 {
+		return &monitoringutil.DoNothingLogger{}, &monitoringutil.DoNothingLogger{}, nil
+	}
+	client := internalregistry.GetMonitoringClient()
+	keysetInfo, err := monitoringutil.KeysetInfoFromPrimitiveSet(ps)
+	if err != nil {
+		return nil, nil, err
+	}
+	encLogger, err := client.NewLogger(&monitoring.Context{
+		Primitive:   "aead",
+		APIFunction: "encrypt",
+		KeysetInfo:  keysetInfo,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	decLogger, err := client.NewLogger(&monitoring.Context{
+		Primitive:   "aead",
+		APIFunction: "decrypt",
+		KeysetInfo:  keysetInfo,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return encLogger, decLogger, nil
+}
+
+// Encrypt encrypts the given plaintext with the given associatedData.
+// It returns the concatenation of the primary's identifier and the ciphertext.
+func (a *wrappedAead) Encrypt(plaintext, associatedData []byte) ([]byte, error) {
+	primary := a.ps.Primary
+	p, ok := (primary.Primitive).(tink.AEAD)
+	if !ok {
+		return nil, fmt.Errorf("aead_factory: not an AEAD primitive")
+	}
+	ct, err := p.Encrypt(plaintext, associatedData)
+	if err != nil {
+		a.encLogger.LogFailure()
+		return nil, err
+	}
+	a.encLogger.Log(primary.KeyID, len(plaintext))
+	return append([]byte(primary.Prefix), ct...), nil
 }
 
 // Decrypt decrypts the given ciphertext and authenticates it with the given
-// additional authenticated data. It returns the corresponding plaintext if the
+// associatedData. It returns the corresponding plaintext if the
 // ciphertext is authenticated.
-func (a *primitiveSet) Decrypt(ct, ad []byte) ([]byte, error) {
+func (a *wrappedAead) Decrypt(ciphertext, associatedData []byte) ([]byte, error) {
 	// try non-raw keys
 	prefixSize := cryptofmt.NonRawPrefixSize
-	if len(ct) > prefixSize {
-		prefix := ct[:prefixSize]
-		ctNoPrefix := ct[prefixSize:]
+	if len(ciphertext) > prefixSize {
+		prefix := ciphertext[:prefixSize]
+		ctNoPrefix := ciphertext[prefixSize:]
 		entries, err := a.ps.EntriesForPrefix(string(prefix))
 		if err == nil {
 			for i := 0; i < len(entries); i++ {
-				var p = (entries[i].Primitive).(tink.AEAD)
-				pt, err := p.Decrypt(ctNoPrefix, ad)
+				p, ok := (entries[i].Primitive).(tink.AEAD)
+				if !ok {
+					return nil, fmt.Errorf("aead_factory: not an AEAD primitive")
+				}
+
+				pt, err := p.Decrypt(ctNoPrefix, associatedData)
 				if err == nil {
+					a.decLogger.Log(entries[i].KeyID, len(ctNoPrefix))
 					return pt, nil
 				}
 			}
@@ -92,13 +151,19 @@ func (a *primitiveSet) Decrypt(ct, ad []byte) ([]byte, error) {
 	entries, err := a.ps.RawEntries()
 	if err == nil {
 		for i := 0; i < len(entries); i++ {
-			var p = (entries[i].Primitive).(tink.AEAD)
-			pt, err := p.Decrypt(ct, ad)
+			p, ok := (entries[i].Primitive).(tink.AEAD)
+			if !ok {
+				return nil, fmt.Errorf("aead_factory: not an AEAD primitive")
+			}
+
+			pt, err := p.Decrypt(ciphertext, associatedData)
 			if err == nil {
+				a.decLogger.Log(entries[i].KeyID, len(ciphertext))
 				return pt, nil
 			}
 		}
 	}
 	// nothing worked
+	a.decLogger.LogFailure()
 	return nil, fmt.Errorf("aead_factory: decryption failed")
 }

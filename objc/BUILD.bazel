@@ -1,10 +1,11 @@
+load("@build_bazel_rules_apple//apple:ios.bzl", "ios_static_framework", "ios_unit_test")
+load("//:minimum_os.bzl", "IOS_MINIMUM_OS")
+load("//:tink_version.bzl", "TINK_VERSION_LABEL")
+load("//:template_rule.bzl", "template_rule")
+
 licenses(["notice"])
 
-package(default_visibility = ["//tools/build_defs:internal_pkg"])
-
-load("@build_bazel_rules_apple//apple:ios.bzl", "ios_static_framework", "ios_unit_test")
-load("//:tink_version.bzl", "TINK_VERSION_LABEL")
-load("//tools:common.bzl", "template_rule")
+package(default_visibility = ["//:__subpackages__"])
 
 # public libraries
 
@@ -78,8 +79,8 @@ PUBLIC_API_DEPS = [
     ":signature_config",
     ":signature_key_template",
     ":version",
-    "//objc/util:errors",
-    "//objc/util:strings",
+    "//Tink/util:errors",
+    "//Tink/util:strings",
 ]
 
 objc_library(
@@ -107,7 +108,7 @@ ios_static_framework(
         "TINKKeysetHandle+Cleartext.h",
     ],
     bundle_name = "Tink",
-    minimum_os_version = "9.0",
+    minimum_os_version = IOS_MINIMUM_OS,
     deps = [
         ":cleartext_keyset_handle",
         ":objc",
@@ -126,10 +127,9 @@ objc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        ":registry_config",
-        "//cc/config:tink_config",
-        "//cc/util:errors",
-        "//objc/util:errors",
+        "//Tink:registry_config",
+        "//Tink/util:errors",
+        "@tink_cc//tink/config:tink_config",
     ],
 )
 
@@ -141,12 +141,13 @@ objc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        ":keyset_reader",
-        ":tink_cc_pb",
-        "//cc:binary_keyset_reader",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink:keyset_reader",
+        "//Tink/proto_redirect:tink_cc_pb_redirect",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
+        "@com_google_absl//absl/status",
         "@com_google_absl//absl/strings",
+        "@tink_cc//tink:binary_keyset_reader",
     ],
 )
 
@@ -157,10 +158,11 @@ objc_library(
         "TINKKeysetHandle+Cleartext.h",
     ],
     deps = [
-        ":keyset_handle",
-        ":keyset_reader",
-        "//cc:cleartext_keyset_handle",
-        "//objc/util:errors",
+        "//Tink:keyset_handle",
+        "//Tink:keyset_reader",
+        "//Tink/proto_redirect:tink_cc_pb_redirect",
+        "//Tink/util:errors",
+        "@tink_cc//tink:cleartext_keyset_handle",
     ],
 )
 
@@ -172,9 +174,8 @@ objc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        ":registry_config",
-        "//cc:config",
-        "//objc/util:errors",
+        "//Tink:registry_config",
+        "//Tink/util:errors",
     ],
 )
 
@@ -187,11 +188,12 @@ objc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":keyset_reader",
-        ":tink_cc_pb",
-        "//cc:json_keyset_reader",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink/proto_redirect:tink_cc_pb_redirect",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
+        "@com_google_absl//absl/status",
         "@com_google_absl//absl/strings",
+        "@tink_cc//tink:json_keyset_reader",
     ],
 )
 
@@ -204,9 +206,10 @@ objc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        ":tink_cc_pb",
-        "//cc/util:status",
-        "//objc/util:errors",
+        "//Tink/proto_redirect:tink_cc_pb_redirect",
+        "//Tink/util:errors",
+        "@com_google_absl//absl/status",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -226,13 +229,16 @@ objc_library(
         ":aead_internal",
         ":key_template",
         ":keyset_reader",
-        "//cc:binary_keyset_reader",
-        "//cc:cleartext_keyset_handle",
-        "//cc:keyset_handle",
-        "//cc/util:status",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
+        "@com_google_absl//absl/memory",
+        "@com_google_absl//absl/status",
         "@com_google_absl//absl/strings",
+        "@tink_cc//tink:binary_keyset_reader",
+        "@tink_cc//tink:binary_keyset_writer",
+        "@tink_cc//tink:cleartext_keyset_handle",
+        "@tink_cc//tink:keyset_handle",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -245,7 +251,7 @@ objc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        "//cc:keyset_reader",
+        "@tink_cc//tink:keyset_reader",
     ],
 )
 
@@ -254,12 +260,9 @@ objc_library(
     srcs = ["core/TINKRegistryConfig.mm"],
     hdrs = [
         "TINKRegistryConfig.h",
-        "core/TINKRegistryConfig_Internal.h",
     ],
     visibility = ["//visibility:public"],
-    deps = [
-        ":config_cc_pb",
-    ],
+    deps = [],
 )
 
 template_rule(
@@ -294,10 +297,10 @@ objc_library(
     hdrs = ["aead/TINKAeadInternal.h"],
     deps = [
         ":aead",
-        "//cc:aead",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
         "@com_google_absl//absl/strings",
+        "@tink_cc//tink:aead",
     ],
 )
 
@@ -308,10 +311,9 @@ objc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":registry_config",
-        "//cc/aead:aead_config",
-        "//cc/util:errors",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
+        "@tink_cc//tink/aead:aead_config",
     ],
 )
 
@@ -324,10 +326,9 @@ objc_library(
         ":aead",
         ":aead_internal",
         ":keyset_handle",
-        "//cc:keyset_handle",
-        "//cc/aead:aead_factory",
-        "//cc/util:status",
-        "//objc/util:errors",
+        "//Tink/util:errors",
+        "@tink_cc//tink:keyset_handle",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -338,10 +339,10 @@ objc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":key_template",
-        ":tink_cc_pb",
-        "//cc/aead:aead_key_templates",
-        "//cc/util:status",
-        "//objc/util:errors",
+        "//Tink/util:errors",
+        "@com_google_absl//absl/status",
+        "@tink_cc//tink/aead:aead_key_templates",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -362,10 +363,10 @@ objc_library(
     deps = [
         ":deterministic_aead",
         ":keyset_handle",
-        "//cc:deterministic_aead",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
         "@com_google_absl//absl/strings",
+        "@tink_cc//tink:deterministic_aead",
     ],
 )
 
@@ -376,10 +377,9 @@ objc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":registry_config",
-        "//cc/daead:deterministic_aead_config",
-        "//cc/util:errors",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
+        "@tink_cc//tink/daead:deterministic_aead_config",
     ],
 )
 
@@ -392,10 +392,9 @@ objc_library(
         ":deterministic_aead",
         ":deterministic_aead_internal",
         ":keyset_handle",
-        "//cc:keyset_handle",
-        "//cc/daead:deterministic_aead_factory",
-        "//cc/util:status",
-        "//objc/util:errors",
+        "//Tink/util:errors",
+        "@tink_cc//tink:keyset_handle",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -406,10 +405,10 @@ objc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":key_template",
-        ":tink_cc_pb",
-        "//cc/daead:deterministic_aead_key_templates",
-        "//cc/util:status",
-        "//objc/util:errors",
+        "//Tink/util:errors",
+        "@com_google_absl//absl/status",
+        "@tink_cc//tink/daead:deterministic_aead_key_templates",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -442,10 +441,9 @@ objc_library(
         ":hybrid_decrypt",
         ":hybrid_decrypt_internal",
         ":keyset_handle",
-        "//cc:keyset_handle",
-        "//cc/hybrid:hybrid_decrypt_factory",
-        "//cc/util:status",
-        "//objc/util:errors",
+        "//Tink/util:errors",
+        "@tink_cc//tink:keyset_handle",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -455,10 +453,10 @@ objc_library(
     hdrs = ["hybrid/TINKHybridDecryptInternal.h"],
     deps = [
         ":hybrid_decrypt",
-        "//cc:hybrid_decrypt",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
         "@com_google_absl//absl/strings",
+        "@tink_cc//tink:hybrid_decrypt",
     ],
 )
 
@@ -471,10 +469,9 @@ objc_library(
         ":hybrid_encrypt",
         ":hybrid_encrypt_internal",
         ":keyset_handle",
-        "//cc:keyset_handle",
-        "//cc/hybrid:hybrid_encrypt_factory",
-        "//cc/util:status",
-        "//objc/util:errors",
+        "//Tink/util:errors",
+        "@tink_cc//tink:keyset_handle",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -484,10 +481,10 @@ objc_library(
     hdrs = ["hybrid/TINKHybridEncryptInternal.h"],
     deps = [
         ":hybrid_encrypt",
-        "//cc:hybrid_encrypt",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
         "@com_google_absl//absl/strings",
+        "@tink_cc//tink:hybrid_encrypt",
     ],
 )
 
@@ -498,10 +495,9 @@ objc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":registry_config",
-        "//cc/hybrid:hybrid_config",
-        "//cc/util:errors",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
+        "@tink_cc//tink/hybrid:hybrid_config",
     ],
 )
 
@@ -512,10 +508,11 @@ objc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":key_template",
-        ":tink_cc_pb",
-        "//cc/hybrid:hybrid_key_templates",
-        "//cc/util:status",
-        "//objc/util:errors",
+        "//Tink/proto_redirect:tink_cc_pb_redirect",
+        "//Tink/util:errors",
+        "@com_google_absl//absl/status",
+        "@tink_cc//tink/hybrid:hybrid_key_templates",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -538,10 +535,9 @@ objc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":registry_config",
-        "//cc/mac:mac_config",
-        "//cc/util:errors",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
+        "@tink_cc//tink/mac:mac_config",
     ],
 )
 
@@ -551,13 +547,12 @@ objc_library(
     hdrs = ["TINKMacFactory.h"],
     visibility = ["//visibility:public"],
     deps = [
-        ":keyset_handle",
-        ":mac",
-        ":mac_internal",
-        "//cc:keyset_handle",
-        "//cc/mac:mac_factory",
-        "//cc/util:status",
-        "//objc/util:errors",
+        "//Tink:keyset_handle",
+        "//Tink:mac",
+        "//Tink:mac_internal",
+        "//Tink/util:errors",
+        "@tink_cc//tink:keyset_handle",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -566,11 +561,11 @@ objc_library(
     srcs = ["mac/TINKMacInternal.mm"],
     hdrs = ["mac/TINKMacInternal.h"],
     deps = [
-        ":mac",
-        "//cc:mac",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink:mac",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
         "@com_google_absl//absl/strings",
+        "@tink_cc//tink:mac",
     ],
 )
 
@@ -580,28 +575,11 @@ objc_library(
     hdrs = ["TINKMacKeyTemplate.h"],
     visibility = ["//visibility:public"],
     deps = [
-        ":key_template",
-        ":tink_cc_pb",
-        "//cc/mac:mac_key_templates",
-        "//cc/util:status",
-        "//objc/util:errors",
-    ],
-)
-
-# C++ protocol buffers.
-# We need to convert them to cc_library so we can add them as a dependency of objc_library targets.
-
-cc_library(
-    name = "config_cc_pb",
-    deps = [
-        "//proto:config_cc_proto",
-    ],
-)
-
-cc_library(
-    name = "tink_cc_pb",
-    deps = [
-        "//proto:tink_cc_proto",
+        "//Tink:key_template",
+        "//Tink/util:errors",
+        "@com_google_absl//absl/status",
+        "@tink_cc//tink/mac:mac_key_templates",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -632,9 +610,8 @@ objc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":registry_config",
-        "//cc/signature:signature_config",
-        "//cc/util:errors",
-        "//objc/util:errors",
+        "//Tink/util:errors",
+        "@tink_cc//tink/signature:signature_config",
     ],
 )
 
@@ -645,10 +622,11 @@ objc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":key_template",
-        ":tink_cc_pb",
-        "//cc/signature:signature_key_templates",
-        "//cc/util:status",
-        "//objc/util:errors",
+        "//Tink/proto_redirect:tink_cc_pb_redirect",
+        "//Tink/util:errors",
+        "@com_google_absl//absl/status",
+        "@tink_cc//tink/signature:signature_key_templates",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -658,10 +636,10 @@ objc_library(
     hdrs = ["signature/TINKPublicKeySignInternal.h"],
     deps = [
         ":public_key_sign",
-        "//cc:public_key_sign",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
         "@com_google_absl//absl/strings",
+        "@tink_cc//tink:public_key_sign",
     ],
 )
 
@@ -671,10 +649,10 @@ objc_library(
     hdrs = ["signature/TINKPublicKeyVerifyInternal.h"],
     deps = [
         ":public_key_verify",
-        "//cc:public_key_verify",
-        "//objc/util:errors",
-        "//objc/util:strings",
+        "//Tink/util:errors",
+        "//Tink/util:strings",
         "@com_google_absl//absl/strings",
+        "@tink_cc//tink:public_key_verify",
     ],
 )
 
@@ -687,10 +665,9 @@ objc_library(
         ":keyset_handle",
         ":public_key_sign",
         ":public_key_sign_internal",
-        "//cc:keyset_handle",
-        "//cc/signature:public_key_sign_factory",
-        "//cc/util:status",
-        "//objc/util:errors",
+        "//Tink/util:errors",
+        "@tink_cc//tink:keyset_handle",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -703,10 +680,9 @@ objc_library(
         ":keyset_handle",
         ":public_key_verify",
         ":public_key_verify_internal",
-        "//cc:keyset_handle",
-        "//cc/signature:public_key_verify_factory",
-        "//cc/util:status",
-        "//objc/util:errors",
+        "//Tink/util:errors",
+        "@tink_cc//tink:keyset_handle",
+        "@tink_cc//tink/util:status",
     ],
 )
 
@@ -716,7 +692,7 @@ objc_library(
 
 ios_unit_test(
     name = "TinkTests",
-    minimum_os_version = "9.0",
+    minimum_os_version = IOS_MINIMUM_OS,
     deps = [
         ":UnitTestLib",
     ],
@@ -731,28 +707,33 @@ objc_library(
             "Tests/UnitTests/**/*.mm",
         ],
         exclude = [
-            "Tests/UnitTests/core/TINKJSONKeysetReaderTest.mm",
+            # TODO(b/155060426) Enable the KeysetHandle Tests.
             "Tests/UnitTests/core/TINKKeysetHandleTest.mm",
         ],
     ),
-    hdrs = glob([
-        "Tests/UnitTests/**/*.h",
-    ]),
     deps = [
         ":aead_internal",
+        ":key_template",
+        ":keyset_handle",
+        ":public_key_sign_internal",
+        ":public_key_verify_internal",
         ":testonly",
-        "//cc:aead",
-        "//cc:crypto_format",
-        "//cc:keyset_handle",
-        "//cc/aead:aead_config",
-        "//cc/aead:aead_factory",
-        "//cc/util:status",
-        "//cc/util:test_keyset_handle",
-        "//cc/util:test_util",
-        "//objc/util:proto_helpers",
-        "//objc/util:test_helpers",
-        "//proto:all_objc_proto",
-        "@com_google_absl//absl/memory",
-        "@com_google_protobuf//:protobuf_lite",
+        "//Tink/proto_redirect:aes_gcm_cc_pb_redirect",
+        "//Tink/proto_redirect:aes_siv_cc_pb_redirect",
+        "//Tink/proto_redirect:hmac_cc_pb_redirect",
+        "//Tink/proto_redirect:tink_cc_pb_redirect",
+        "//Tink/util:strings",
+        "@com_google_absl//absl/status",
+        "@com_google_absl//absl/strings",
+        "@tink_cc//tink:insecure_secret_key_access",
+        "@tink_cc//tink:proto_keyset_format",
+        "@tink_cc//tink/aead:aead_config",
+        "@tink_cc//tink/aead:aes_gcm_key_manager",
+        "@tink_cc//tink/aead:xchacha20_poly1305_key_manager",
+        "@tink_cc//tink/daead:deterministic_aead_config",
+        "@tink_cc//tink/mac:mac_config",
+        "@tink_cc//tink/signature:signature_config",
+        "@tink_cc//tink/util:status",
+        "@tink_cc//tink/util:test_util",
     ],
 )

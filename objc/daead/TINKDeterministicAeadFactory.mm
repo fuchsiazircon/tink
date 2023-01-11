@@ -16,19 +16,18 @@
  **************************************************************************
  */
 
-#import "objc/TINKDeterministicAeadFactory.h"
+#import "TINKDeterministicAeadFactory.h"
 
 #import <Foundation/Foundation.h>
 
-#include "tink/daead/deterministic_aead_factory.h"
+#import "TINKDeterministicAead.h"
+#import "TINKKeysetHandle.h"
+#import "core/TINKKeysetHandle_Internal.h"
+#import "daead/TINKDeterministicAeadInternal.h"
+#import "util/TINKErrors.h"
+
 #include "tink/keyset_handle.h"
 #include "tink/util/status.h"
-
-#import "objc/TINKDeterministicAead.h"
-#import "objc/TINKKeysetHandle.h"
-#import "objc/core/TINKKeysetHandle_Internal.h"
-#import "objc/daead/TINKDeterministicAeadInternal.h"
-#import "objc/util/TINKErrors.h"
 
 @implementation TINKDeterministicAeadFactory
 
@@ -43,12 +42,12 @@
     }
     return nil;
   }
-  id<TINKDeterministicAead> aead = [[TINKDeterministicAeadInternal alloc]
-      initWithCCDeterministicAead:std::move(st.ValueOrDie())];
+  id<TINKDeterministicAead> aead =
+      [[TINKDeterministicAeadInternal alloc] initWithCCDeterministicAead:std::move(st.value())];
   if (!aead) {
     if (error) {
       *error = TINKStatusToError(
-          crypto::tink::util::Status(crypto::tink::util::error::RESOURCE_EXHAUSTED,
+          crypto::tink::util::Status(absl::StatusCode::kResourceExhausted,
                                      "Cannot initialize TINKDeterministicAead"));
     }
     return nil;

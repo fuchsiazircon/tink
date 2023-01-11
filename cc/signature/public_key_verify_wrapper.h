@@ -17,6 +17,8 @@
 #ifndef TINK_SIGNATURE_PUBLIC_KEY_VERIFY_WRAPPER_H_
 #define TINK_SIGNATURE_PUBLIC_KEY_VERIFY_WRAPPER_H_
 
+#include <memory>
+
 #include "absl/strings/string_view.h"
 #include "tink/primitive_set.h"
 #include "tink/primitive_wrapper.h"
@@ -30,9 +32,10 @@ namespace tink {
 
 // Wraps a set of PublicKeyVerify-instances that correspond to a keyset,
 // and combines them into a single PublicKeyVerify-primitive,
-// that for the actual verification uses the instance that maches the
+// that for the actual verification uses the instance that matches the
 // signature prefix.
-class PublicKeyVerifyWrapper : public PrimitiveWrapper<PublicKeyVerify> {
+class PublicKeyVerifyWrapper
+    : public PrimitiveWrapper<PublicKeyVerify, PublicKeyVerify> {
  public:
   // Returns an PublicKeyVerify-primitive that uses the primary
   // PublicKeyVerify-instance provided in 'public_key_verify_set',

@@ -16,7 +16,9 @@
  **************************************************************************
  */
 
-#import "objc/TINKMac.h"
+#ifdef __cplusplus
+
+#import "TINKMac.h"
 
 #import <Foundation/Foundation.h>
 
@@ -30,7 +32,7 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @interface TINKMacInternal : NSObject <TINKMac>
 
-- (nullable instancetype)init NS_UNAVAILABLE;
+- (instancetype)init NS_UNAVAILABLE;
 
 - (nullable instancetype)initWithCCMac:(std::unique_ptr<crypto::tink::Mac>)ccMac
     NS_DESIGNATED_INITIALIZER;
@@ -40,3 +42,5 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 NS_ASSUME_NONNULL_END
+
+#endif  // __cplusplus

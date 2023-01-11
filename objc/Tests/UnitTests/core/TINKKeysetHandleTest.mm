@@ -16,31 +16,43 @@
  **************************************************************************
  */
 
-#import "objc/TINKKeysetHandle.h"
-#import "objc/core/TINKKeysetHandle_Internal.h"
+#import "TINKKeysetHandle.h"
+#import "core/TINKKeysetHandle_Internal.h"
 
 #import <Security/Security.h>
 #import <XCTest/XCTest.h>
 
-#import "objc/TINKAead.h"
-#import "objc/TINKAeadKeyTemplate.h"
-#import "objc/TINKAllConfig.h"
-#import "objc/TINKBinaryKeysetReader.h"
-#import "objc/TINKConfig.h"
-#import "objc/TINKHybridKeyTemplate.h"
-#import "objc/TINKSignatureKeyTemplate.h"
-#import "objc/aead/TINKAeadInternal.h"
-#import "objc/util/TINKStrings.h"
-#import "proto/Tink.pbobjc.h"
+#include <memory>
+#include <string>
+#include <utility>
 
+#import "TINKAead.h"
+#import "TINKAeadKeyTemplate.h"
+#import "TINKAllConfig.h"
+#import "TINKBinaryKeysetReader.h"
+#import "TINKConfig.h"
+#import "TINKHybridKeyTemplate.h"
+#import "TINKSignatureKeyTemplate.h"
+#import "aead/TINKAeadInternal.h"
+#import "util/TINKStrings.h"
+
+#include "absl/status/status.h"
 #include "tink/binary_keyset_reader.h"
+#include "tink/insecure_secret_key_access.h"
+#include "tink/proto_keyset_format.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
-#include "tink/util/test_keyset_handle.h"
 #include "tink/util/test_util.h"
-#include "proto/tink.pb.h"
+#include "third_party/tink/objc/proto_redirect/tink_cc_pb_redirect.h"
 
+using ::crypto::tink::InsecureSecretKeyAccess;
+using ::crypto::tink::SerializeKeysetToProtoKeysetFormat;
 using ::crypto::tink::test::AddRawKey;
 using ::crypto::tink::test::AddTinkKey;
+using ::crypto::tink::util::SecretData;
+using ::crypto::tink::util::SecretDataAsStringView;
+using ::crypto::tink::util::StatusOr;
+using ::google::crypto::tink::EncryptedKeyset;
 using ::google::crypto::tink::KeyData;
 using ::google::crypto::tink::Keyset;
 using ::google::crypto::tink::KeyStatusType;
@@ -57,7 +69,7 @@ static NSString *const kGoodKeysetName = @"com.google.crypto.tink.goodKeyset";
 static NSString *const kBadKeysetName = @"com.google.crypto.tink.badKeyset";
 static NSString *const kNonExistentKeysetName = @"com.google.crypto.tink.noSuchKeyset";
 
-static TINKPBKeyset *gKeyset;
+static Keyset *gKeyset;
 
 @interface TINKKeysetHandleTest : XCTestCase
 @end
@@ -65,25 +77,22 @@ static TINKPBKeyset *gKeyset;
 @implementation TINKKeysetHandleTest
 
 + (void)setUp {
-  google::crypto::tink::Keyset ccKeyset;
+  gKeyset = new Keyset();
   google::crypto::tink::Keyset::Key ccKey;
 
   crypto::tink::test::AddTinkKey("some key type", 42, ccKey,
                                  google::crypto::tink::KeyStatusType::ENABLED,
-                                 google::crypto::tink::KeyData::SYMMETRIC, &ccKeyset);
+                                 google::crypto::tink::KeyData::SYMMETRIC, gKeyset);
   crypto::tink::test::AddRawKey("some other key type", 711, ccKey,
                                 google::crypto::tink::KeyStatusType::ENABLED,
-                                google::crypto::tink::KeyData::SYMMETRIC, &ccKeyset);
-  ccKeyset.set_primary_key_id(42);
+                                google::crypto::tink::KeyData::SYMMETRIC, gKeyset);
+  gKeyset->set_primary_key_id(42);
 
-  std::string serializedKeyset = ccKeyset.SerializeAsString();
+  std::string serializedKeyset = gKeyset->SerializeAsString();
   gGoodSerializedKeyset = TINKStringToNSData(serializedKeyset);
 
   NSError *error = nil;
-  gKeyset = [TINKPBKeyset
-      parseFromData:[NSData dataWithBytes:serializedKeyset.data() length:serializedKeyset.length()]
-              error:&error];
-  XCTAssertNotNil(gKeyset);
+  XCTAssertTrue(gKeyset != nil);
   XCTAssertNil(error);
 
   gBadSerializedKeyset = TINKStringToNSData("some weird string");
@@ -114,13 +123,13 @@ static TINKPBKeyset *gKeyset;
     // Store the keyset.
     [attributes setObject:kGoodKeysetName forKey:(__bridge id)kSecAttrAccount];
     [attributes setObject:gGoodSerializedKeyset forKey:(__bridge id)kSecValueData];
-    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)attributes, NULL);
+    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)attributes, nullptr);
     XCTAssertTrue(status == errSecSuccess || status == errSecDuplicateItem);
 
     // Store the bad keyset.
     [attributes setObject:kBadKeysetName forKey:(__bridge id)kSecAttrAccount];
     [attributes setObject:gBadSerializedKeyset forKey:(__bridge id)kSecValueData];
-    status = SecItemAdd((__bridge CFDictionaryRef)attributes, NULL);
+    status = SecItemAdd((__bridge CFDictionaryRef)attributes, nullptr);
     XCTAssertTrue(status == errSecSuccess || status == errSecDuplicateItem);
   });
 }
@@ -130,24 +139,30 @@ static TINKPBKeyset *gKeyset;
       std::unique_ptr<crypto::tink::Aead>(new crypto::tink::test::DummyAead("dummy aead 42"));
   TINKAeadInternal *aead = [[TINKAeadInternal alloc] initWithCCAead:std::move(ccAead)];
 
-  NSData *keysetCiphertext = [aead encrypt:gKeyset.data withAdditionalData:[NSData data] error:nil];
+  std::string serializedKeyset = gKeyset->SerializeAsString();
+  NSData *serializedKeysetData = [[NSData alloc] initWithBytes:serializedKeyset.data()
+                                                        length:serializedKeyset.size()];
+  NSData *keysetCiphertext = [aead encrypt:serializedKeysetData
+                        withAdditionalData:[NSData data]
+                                     error:nil];
 
   XCTAssertNotNil(keysetCiphertext);
 
-  TINKPBEncryptedKeyset *encryptedKeyset = [[TINKPBEncryptedKeyset alloc] init];
-  encryptedKeyset.encryptedKeyset = keysetCiphertext;
+  EncryptedKeyset encryptedKeyset;
+  encryptedKeyset.set_encrypted_keyset(NSDataToTINKString(keysetCiphertext));
 
-  TINKBinaryKeysetReader *reader =
-      [[TINKBinaryKeysetReader alloc] initWithSerializedKeyset:encryptedKeyset.data error:nil];
+  TINKBinaryKeysetReader *reader = [[TINKBinaryKeysetReader alloc]
+      initWithSerializedKeyset:TINKStringToNSData(encryptedKeyset.SerializeAsString())
+                         error:nil];
 
   TINKKeysetHandle *handle =
       [[TINKKeysetHandle alloc] initWithKeysetReader:reader andKey:aead error:nil];
   XCTAssertNotNil(handle);
-  std::string output;
-  crypto::tink::TestKeysetHandle::GetKeyset(*handle.ccKeysetHandle).SerializeToString(&output);
-
-  XCTAssertTrue(
-      [gKeyset.data isEqualToData:[NSData dataWithBytes:output.data() length:output.size()]]);
+  StatusOr<SecretData> serialized =
+      SerializeKeysetToProtoKeysetFormat(*handle.ccKeysetHandle, InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(serialized.ok());
+  XCTAssertEqualObjects(serializedKeysetData,
+                        TINKStringViewToNSData(SecretDataAsStringView(*serialized)));
 }
 
 - (void)testWrongAead_Binary {
@@ -155,13 +170,20 @@ static TINKPBKeyset *gKeyset;
       std::unique_ptr<crypto::tink::Aead>(new crypto::tink::test::DummyAead("dummy aead 42"));
   TINKAeadInternal *aead = [[TINKAeadInternal alloc] initWithCCAead:std::move(ccAead)];
 
-  NSData *keysetCiphertext = [aead encrypt:gKeyset.data withAdditionalData:[NSData data] error:nil];
+  std::string serializedKeyset = gKeyset->SerializeAsString();
+  NSData *serializedKeysetData = [[NSData alloc] initWithBytes:serializedKeyset.data()
+                                                        length:serializedKeyset.size()];
 
-  TINKPBEncryptedKeyset *encryptedKeyset = [[TINKPBEncryptedKeyset alloc] init];
-  encryptedKeyset.encryptedKeyset = keysetCiphertext;
+  NSData *keysetCiphertext = [aead encrypt:serializedKeysetData
+                        withAdditionalData:[NSData data]
+                                     error:nil];
 
-  TINKBinaryKeysetReader *reader =
-      [[TINKBinaryKeysetReader alloc] initWithSerializedKeyset:encryptedKeyset.data error:nil];
+  EncryptedKeyset encryptedKeyset;
+  encryptedKeyset.set_encrypted_keyset(NSDataToTINKString(keysetCiphertext));
+
+  TINKBinaryKeysetReader *reader = [[TINKBinaryKeysetReader alloc]
+      initWithSerializedKeyset:TINKStringToNSData(encryptedKeyset.SerializeAsString())
+                         error:nil];
 
   auto ccWrongAead =
       std::unique_ptr<crypto::tink::Aead>(new crypto::tink::test::DummyAead("wrong aead"));
@@ -171,7 +193,7 @@ static TINKPBKeyset *gKeyset;
   TINKKeysetHandle *handle =
       [[TINKKeysetHandle alloc] initWithKeysetReader:reader andKey:wrongAead error:&error];
   XCTAssertNil(handle);
-  XCTAssertEqual(error.code, crypto::tink::util::error::INVALID_ARGUMENT);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kInvalidArgument);
 }
 
 - (void)testNoKeysetInCiphertext_Binary {
@@ -190,25 +212,26 @@ static TINKPBKeyset *gKeyset;
   TINKKeysetHandle *handle =
       [[TINKKeysetHandle alloc] initWithKeysetReader:reader andKey:aead error:&error];
   XCTAssertNil(handle);
-  XCTAssertEqual(error.code, crypto::tink::util::error::INVALID_ARGUMENT);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kInvalidArgument);
 }
 
 - (void)testWrongCiphertext_Binary {
   auto ccAead =
       std::unique_ptr<crypto::tink::Aead>(new crypto::tink::test::DummyAead("dummy aead 42"));
   TINKAeadInternal *aead = [[TINKAeadInternal alloc] initWithCCAead:std::move(ccAead)];
-  NSString *keysetCiphertext = @"totally wrong ciphertext";
+  NSData *keysetCiphertext = [@"totally wrong ciphertext" dataUsingEncoding:NSUTF8StringEncoding];
 
-  TINKPBEncryptedKeyset *encryptedKeyset = [[TINKPBEncryptedKeyset alloc] init];
-  encryptedKeyset.encryptedKeyset = [keysetCiphertext dataUsingEncoding:NSUTF8StringEncoding];
+  EncryptedKeyset encryptedKeyset;
+  encryptedKeyset.set_encrypted_keyset(NSDataToTINKString(keysetCiphertext));
 
-  TINKBinaryKeysetReader *reader =
-      [[TINKBinaryKeysetReader alloc] initWithSerializedKeyset:encryptedKeyset.data error:nil];
+  TINKBinaryKeysetReader *reader = [[TINKBinaryKeysetReader alloc]
+      initWithSerializedKeyset:TINKStringToNSData(encryptedKeyset.SerializeAsString())
+                         error:nil];
   NSError *error = nil;
   TINKKeysetHandle *handle =
       [[TINKKeysetHandle alloc] initWithKeysetReader:reader andKey:aead error:&error];
   XCTAssertNil(handle);
-  XCTAssertEqual(error.code, crypto::tink::util::error::INVALID_ARGUMENT);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kInvalidArgument);
 }
 
 - (void)testValidKeyTemplate {
@@ -231,15 +254,21 @@ static TINKPBKeyset *gKeyset;
       std::unique_ptr<crypto::tink::Aead>(new crypto::tink::test::DummyAead("dummy aead 42"));
   TINKAeadInternal *aead = [[TINKAeadInternal alloc] initWithCCAead:std::move(ccAead)];
 
-  NSData *keysetCiphertext = [aead encrypt:gKeyset.data withAdditionalData:[NSData data] error:nil];
+  std::string serializedKeyset = gKeyset->SerializeAsString();
+  NSData *serializedKeysetData = [[NSData alloc] initWithBytes:serializedKeyset.data()
+                                                        length:serializedKeyset.size()];
+  NSData *keysetCiphertext = [aead encrypt:serializedKeysetData
+                        withAdditionalData:[NSData data]
+                                     error:nil];
 
   XCTAssertNotNil(keysetCiphertext);
 
-  TINKPBEncryptedKeyset *encryptedKeyset = [[TINKPBEncryptedKeyset alloc] init];
-  encryptedKeyset.encryptedKeyset = keysetCiphertext;
+  EncryptedKeyset encryptedKeyset;
+  encryptedKeyset.set_encrypted_keyset(NSDataToTINKString(keysetCiphertext));
 
-  TINKBinaryKeysetReader *reader =
-      [[TINKBinaryKeysetReader alloc] initWithSerializedKeyset:encryptedKeyset.data error:nil];
+  TINKBinaryKeysetReader *reader = [[TINKBinaryKeysetReader alloc]
+      initWithSerializedKeyset:TINKStringToNSData(encryptedKeyset.SerializeAsString())
+                         error:nil];
 
   TINKKeysetHandle *handle =
       [[TINKKeysetHandle alloc] initWithKeysetReader:reader andKey:aead error:nil];
@@ -248,7 +277,7 @@ static TINKPBKeyset *gKeyset;
   NSError *error = nil;
   XCTAssertNil([[TINKKeysetHandle alloc] initWithKeysetReader:reader andKey:aead error:&error]);
   XCTAssertNotNil(error);
-  XCTAssertEqual(error.code, crypto::tink::util::error::RESOURCE_EXHAUSTED);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kResourceExhausted);
   XCTAssertTrue(
       [error.localizedFailureReason containsString:@"A KeysetReader can be used only once."]);
 }
@@ -261,12 +290,12 @@ static TINKPBKeyset *gKeyset;
   XCTAssertNil(error);
 
   // Verify the contents of the keyset.
-  auto ccKeyset = crypto::tink::TestKeysetHandle::GetKeyset(*handle.ccKeysetHandle);
-  std::string serializedCCKeyset;
-  XCTAssertTrue(ccKeyset.SerializeToString(&serializedCCKeyset));
-  XCTAssertTrue(
-      [gGoodSerializedKeyset isEqualToData:[NSData dataWithBytes:serializedCCKeyset.data()
-                                                          length:serializedCCKeyset.length()]]);
+  StatusOr<SecretData> serialized =
+      SerializeKeysetToProtoKeysetFormat(*handle.ccKeysetHandle, InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(serialized.ok());
+
+  XCTAssertEqualObjects(gGoodSerializedKeyset,
+                        TINKStringViewToNSData(SecretDataAsStringView(*serialized)));
 }
 
 - (void)testBadKeysetFromKeychain {
@@ -275,7 +304,7 @@ static TINKPBKeyset *gKeyset;
       [[TINKKeysetHandle alloc] initFromKeychainWithName:kBadKeysetName error:&error];
   XCTAssertNil(handle);
   XCTAssertNotNil(error);
-  XCTAssertEqual(error.code, crypto::tink::util::error::INVALID_ARGUMENT);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kInvalidArgument);
   XCTAssertTrue([error.localizedFailureReason
       containsString:@"Could not parse the input stream as a Keyset-proto."]);
 }
@@ -286,7 +315,7 @@ static TINKPBKeyset *gKeyset;
       [[TINKKeysetHandle alloc] initFromKeychainWithName:kNonExistentKeysetName error:&error];
   XCTAssertNil(handle);
   XCTAssertNotNil(error);
-  XCTAssertEqual(error.code, crypto::tink::util::error::NOT_FOUND);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kNotFound);
   XCTAssertTrue([error.localizedFailureReason
       containsString:@"A keyset with the given name wasn't found in the keychain."]);
 }
@@ -327,15 +356,16 @@ static TINKPBKeyset *gKeyset;
   XCTAssertNil(error);
 
   // Compare the two keysets, verify that they are identical.
-  auto keyset1 = crypto::tink::TestKeysetHandle::GetKeyset(*handle1.ccKeysetHandle);
-  std::string serializedKeyset1;
-  XCTAssertTrue(keyset1.SerializeToString(&serializedKeyset1));
+  StatusOr<SecretData> serializedKeyset1 =
+      SerializeKeysetToProtoKeysetFormat(*handle1.ccKeysetHandle, InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(serializedKeyset1.ok());
 
-  auto keyset2 = crypto::tink::TestKeysetHandle::GetKeyset(*handle2.ccKeysetHandle);
-  std::string serializedKeyset2;
-  XCTAssertTrue(keyset2.SerializeToString(&serializedKeyset2));
+  StatusOr<SecretData> serializedKeyset2 =
+      SerializeKeysetToProtoKeysetFormat(*handle2.ccKeysetHandle, InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(serializedKeyset2.ok());
 
-  XCTAssertTrue(serializedKeyset1 == serializedKeyset2);
+  XCTAssertEqualObjects(TINKStringViewToNSData(SecretDataAsStringView(*serializedKeyset1)),
+                        TINKStringViewToNSData(SecretDataAsStringView(*serializedKeyset2)));
 }
 
 - (void)testDeleteKeysetFromKeychain {
@@ -381,15 +411,28 @@ static TINKPBKeyset *gKeyset;
   XCTAssertNotNil(publicHandle);
   XCTAssertNil(error);
 
-  auto keyset = crypto::tink::TestKeysetHandle::GetKeyset(*handle.ccKeysetHandle);
-  auto public_keyset = crypto::tink::TestKeysetHandle::GetKeyset(*publicHandle.ccKeysetHandle);
-  XCTAssertEqual(keyset.primary_key_id(), public_keyset.primary_key_id());
-  XCTAssertEqual(keyset.key_size(), public_keyset.key_size());
-  XCTAssertEqual(keyset.key(0).status(), public_keyset.key(0).status());
-  XCTAssertEqual(keyset.key(0).key_id(), public_keyset.key(0).key_id());
-  XCTAssertEqual(keyset.key(0).output_prefix_type(), public_keyset.key(0).output_prefix_type());
+  StatusOr<SecretData> serializedKeyset =
+      SerializeKeysetToProtoKeysetFormat(*handle.ccKeysetHandle, InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(serializedKeyset.ok());
+
+  StatusOr<SecretData> serializedPublicKeyset = SerializeKeysetToProtoKeysetFormat(
+      *publicHandle.ccKeysetHandle, InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(serializedKeyset.ok());
+
+  Keyset keyset;
+  XCTAssertTrue(
+      keyset.ParseFromString(std::string(SecretDataAsStringView(*serializedKeyset))));
+  Keyset publicKeyset;
+  XCTAssertTrue(
+      publicKeyset.ParseFromString(std::string(SecretDataAsStringView(*serializedPublicKeyset))));
+
+  XCTAssertEqual(keyset.primary_key_id(), publicKeyset.primary_key_id());
+  XCTAssertEqual(keyset.key_size(), publicKeyset.key_size());
+  XCTAssertEqual(keyset.key(0).status(), publicKeyset.key(0).status());
+  XCTAssertEqual(keyset.key(0).key_id(), publicKeyset.key(0).key_id());
+  XCTAssertEqual(keyset.key(0).output_prefix_type(), publicKeyset.key(0).output_prefix_type());
   XCTAssertEqual(google::crypto::tink::KeyData::ASYMMETRIC_PUBLIC,
-                 public_keyset.key(0).key_data().key_material_type());
+                 publicKeyset.key(0).key_data().key_material_type());
 }
 
 - (void)testPublicKeysetHandleWithHandleFailedNotAsymmetric {
@@ -407,7 +450,7 @@ static TINKPBKeyset *gKeyset;
                                                                             error:&error];
   XCTAssertNil(publicHandle);
   XCTAssertNotNil(error);
-  XCTAssertTrue(error.code == crypto::tink::util::error::INVALID_ARGUMENT);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kInvalidArgument);
   XCTAssertTrue([error.localizedFailureReason
       containsString:@"Key material is not of type KeyData::ASYMMETRIC_PRIVATE"]);
 }
@@ -426,9 +469,12 @@ static TINKPBKeyset *gKeyset;
 
   XCTAssertNil(error);
   XCTAssertNotNil(handle);
-  XCTAssertTrue(
-      crypto::tink::TestKeysetHandle::GetKeyset(*handle.ccKeysetHandle).SerializeAsString() ==
-      keyset->SerializeAsString());
+  StatusOr<SecretData> ccSerializedKeysetSecretData =
+      SerializeKeysetToProtoKeysetFormat(*handle.ccKeysetHandle, InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(ccSerializedKeysetSecretData.ok());
+  NSData *ccSerializedKeyset =
+      TINKStringViewToNSData(SecretDataAsStringView(*ccSerializedKeysetSecretData));
+  XCTAssertEqualObjects(ccSerializedKeyset, serializedKeyset);
 }
 
 - (void)testReadNoSecretFailForTypeUnknown {
@@ -443,7 +489,7 @@ static TINKPBKeyset *gKeyset;
                                                                         error:&error];
 
   XCTAssertNil(handle);
-  XCTAssertEqual(error.code, crypto::tink::util::error::FAILED_PRECONDITION);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kFailedPrecondition);
   XCTAssertTrue([error.localizedFailureReason
       containsString:@"Cannot create KeysetHandle with secret key material"]);
 }
@@ -459,7 +505,7 @@ static TINKPBKeyset *gKeyset;
                                                                         error:&error];
 
   XCTAssertNil(handle);
-  XCTAssertEqual(error.code, crypto::tink::util::error::FAILED_PRECONDITION);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kFailedPrecondition);
   XCTAssertTrue([error.localizedFailureReason
       containsString:@"Cannot create KeysetHandle with secret key material"]);
 }
@@ -476,7 +522,7 @@ static TINKPBKeyset *gKeyset;
                                                                         error:&error];
 
   XCTAssertNil(handle);
-  XCTAssertEqual(error.code, crypto::tink::util::error::FAILED_PRECONDITION);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kFailedPrecondition);
   XCTAssertTrue([error.localizedFailureReason
       containsString:@"Cannot create KeysetHandle with secret key material"]);
 }
@@ -503,10 +549,58 @@ static TINKPBKeyset *gKeyset;
                                                                         error:&error];
 
   XCTAssertNil(handle);
-  XCTAssertEqual(error.code, crypto::tink::util::error::FAILED_PRECONDITION);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kFailedPrecondition);
+  XCTAssertTrue([error.localizedFailureReason
+      containsString:@"Cannot create KeysetHandle with secret key material"]);
+}
+
+- (void)testSerializedKeysetNoSecret {
+  NSError *error = nil;
+  TINKSignatureKeyTemplate *keyTemplate =
+      [[TINKSignatureKeyTemplate alloc] initWithKeyTemplate:TINKEcdsaP256 error:&error];
+  XCTAssertNotNil(keyTemplate);
+  XCTAssertNil(error);
+
+  TINKKeysetHandle *handle =
+      [[TINKKeysetHandle alloc] initWithKeyTemplate:keyTemplate error:&error];
+  XCTAssertNotNil(handle);
+  XCTAssertNil(error);
+
+  TINKKeysetHandle *publicHandle = [TINKKeysetHandle publicKeysetHandleWithHandle:handle
+                                                                            error:&error];
+  XCTAssertNotNil(publicHandle);
+  XCTAssertNil(error);
+
+  NSData *serializedKeysetNoSecret = [publicHandle serializedKeysetNoSecret:&error];
+  XCTAssertNotNil(serializedKeysetNoSecret);
+  XCTAssertNil(error);
+
+  StatusOr<SecretData> testCCSerializedKeyset = SerializeKeysetToProtoKeysetFormat(
+      *publicHandle.ccKeysetHandle, InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(testCCSerializedKeyset.ok());
+  NSData *testSerializedKeyset =
+      TINKStringViewToNSData(SecretDataAsStringView(*testCCSerializedKeyset));
+  XCTAssertEqualObjects(serializedKeysetNoSecret, testSerializedKeyset);
+}
+
+- (void)testSerializedKeysetNoSecretFailsWithSecretMaterial {
+  NSError *error = nil;
+  TINKSignatureKeyTemplate *keyTemplate =
+      [[TINKSignatureKeyTemplate alloc] initWithKeyTemplate:TINKEcdsaP256 error:&error];
+  XCTAssertNotNil(keyTemplate);
+  XCTAssertNil(error);
+
+  TINKKeysetHandle *handle =
+      [[TINKKeysetHandle alloc] initWithKeyTemplate:keyTemplate error:&error];
+  XCTAssertNotNil(handle);
+  XCTAssertNil(error);
+
+  NSData *serializedKeysetNoSecret = [handle serializedKeysetNoSecret:&error];
+  XCTAssertNil(serializedKeysetNoSecret);
+  XCTAssertNotNil(error);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kFailedPrecondition);
   XCTAssertTrue([error.localizedFailureReason
       containsString:@"Cannot create KeysetHandle with secret key material"]);
 }
 
 @end
-
