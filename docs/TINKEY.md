@@ -5,7 +5,22 @@ decrypt keysets with master keys residing in a remote key management service
 (KMS). Out of the box it supports AWS KMS and Google Cloud KMS. Adding support
 for other KMS is easy, and doesn't require modifying Tinkey.
 
-## Build
+Tinkey requires Java 8 or later to run.
+
+## Install from prebuilt binaries
+
+Download the latest version of Tinkey from
+https://storage.googleapis.com/tinkey/tinkey-1.7.0.tar.gz. This version should
+work well on Linux, macOS and Windows.
+
+## Install with Homebrew
+
+```sh
+brew tap google/tink https://github.com/google/tink
+brew install tinkey
+```
+
+## Build from source
 
 -   Install [Bazel](https://docs.bazel.build/versions/master/install.html)
 
@@ -18,11 +33,11 @@ git clone https://github.com/google/tink.git
 -   Build
 
 ```shell
-cd tink
-bazel build tools/tinkey/...
+cd tink/tools
+bazel build tinkey
 ```
 
-The binary is located at `bazel-bin/tools/tinkey/tinkey`.
+The binary is located at `bazel-bin/tinkey/tinkey`.
 
 ## Usage
 
@@ -40,7 +55,8 @@ Available commands:
 *   `enable-key`: Enables a specified key in a keyset.
 *   `list-keyset`: Lists keys in a keyset.
 *   `promote-key`: Promotes a specified key to primary.
-*   `rotate-keyset`: Performs a key rotation in a keyset.
+*   `rotate-keyset`: Deprecated. Rotate keysets in two steps using the commands
+    `add-key` and later `promote-key`.
 
 To obtain info about arguments available/required for a command, run `tinkey
 <command>` without further arguments.
@@ -51,18 +67,11 @@ To obtain info about arguments available/required for a command, run `tinkey
 tinkey create-keyset --key-template ECDSA_P256 --out private-keyset.cfg
 ```
 
--   Add a new key to a keyset
+-   Add a new key to a keyset. This does not change the primary key.
 
 ```shell
-tinkey add-key --key-template ECDSA_P384 --in private-keyset.cfg \
---out private-keyset.cfg
-```
-
--   Rotate a keyset by adding a primary key
-
-```shell
-tinkey rotate-keyset --key-template ED25519 --in private-keyset.cfg \
---out private-keyset.cfg
+tinkey add-key --key-template ECDSA_P512 --in private-keyset.cfg \
+  --out new-private-keyset.cfg
 ```
 
 -   List metadata of keys in a keyset:
@@ -71,11 +80,24 @@ tinkey rotate-keyset --key-template ED25519 --in private-keyset.cfg \
 tinkey list-keyset --in private-keyset.cfg
 ```
 
+-   Make the key with key ID 1234567890 the primary key. (You can get the key ID
+    using the `list-keyset` command.)
+
+```shell
+tinkey promote-key --in private-keyset.cfg --key-id 1234567890 \
+  --out new-private-keyset.cfg
+```
+
 -   Create a public keyset from a private keyset
 
 ```shell
 tinkey create-public-keyset --in private-keyset.cfg --out public-keyset.cfg
 ```
+
+Note: tinkey does not allow you to overwrite the keyset to prevent accidental
+loss of existing keys. We recommend you always create a new keyset and
+only delete the old keyset when you are certain that the new keyset works.
+
 
 ## Work with Key Management System (KMS)
 
@@ -140,7 +162,7 @@ tinkey create-keyset --key-template AES128_GCM --out encrypted-keyset.cfg \
     `credentials.json`
 
 ```shell
-tinkey create-keyset --in encrypted-keyset.cfg \
+tinkey list-keyset --in encrypted-keyset.cfg \
 --master-key-uri gcp-kms://projects/tink-examples/locations/global/keyRings/foo/cryptoKeys/bar
 --credential credential.json
 ```
@@ -161,18 +183,20 @@ tinkey convert-keyset --in cleartext-keyset.cfg --out encrypted-keyset.cfg \
 --new-master-key-uri gcp-kms://projects/tink-examples/locations/global/keyRings/foo/cryptoKeys/bar
 ```
 
--   Add a new key to an encrypted keyset, using default credentials
+-   Add a new key to an encrypted keyset, using default credentials. This does
+    not change the primary key.
 
 ```shell
 tinkey add-key --key-template AES256_GCM --in encrypted-keyset.cfg \
---out encrypted-keyset.cfg \
+  --out new-encrypted-keyset.cfg \
 --master-key-uri gcp-kms://projects/tink-examples/locations/global/keyRings/foo/cryptoKeys/bar
 ```
 
--   Rotate an encrypted keyset by adding a primary key
+-   Make the key with key ID 1234567890 the primary key in an encrypted keyset.
+    (You can get the key ID using the `list-keyset` command.)
 
 ```shell
-tinkey rotate-keyset --key-template AES256_GCM --in encrypted-keyset.cfg \
---out encrypted-keyset.cfg \
+tinkey promote-key--in encrypted-keyset.cfg --key-id 1234567890 \
+  --out new-encrypted-keyset.cfg \
 --master-key-uri gcp-kms://projects/tink-examples/locations/global/keyRings/foo/cryptoKeys/bar
 ```

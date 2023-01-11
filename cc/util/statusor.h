@@ -17,24 +17,37 @@
 #ifndef TINK_UTIL_STATUSOR_H_
 #define TINK_UTIL_STATUSOR_H_
 
+#include <cstdlib>
 #include <iostream>
 #include <utility>
 
+#include "absl/status/statusor.h"
 #include "tink/util/status.h"
 
 namespace crypto {
 namespace tink {
 namespace util {
 
+#ifndef TINK_USE_ABSL_STATUSOR
+
 #ifndef CPP_TINK_TEMPORARY_STATUS_MUST_NOT_USE_RESULT
 template <typename T>
 class ABSL_MUST_USE_RESULT StatusOr;
 #endif
 
+// TODO(b/122292096): Migrate this to absl::StatusOr
 // A StatusOr holds a Status (in the case of an error), or a value T.
 template <typename T>
 class StatusOr {
  public:
+  // StatusOr<T>::value_type
+  //
+  // This instance data provides a generic `value_type` member for use within
+  // generic programming. This usage is analogous to that of
+  // `optional::value_type` in the case of `std::optional`.
+  using value_type = T;
+
+  using type = T;
   // Has status UNKNOWN.
   inline StatusOr();
 
@@ -74,51 +87,106 @@ class StatusOr {
 
   // Returns value or crashes if ok() is false.
   inline const T& ValueOrDie() const& {
-    if (!ok()) {
-      std::cerr << "Attempting to fetch value of non-OK StatusOr\n";
-      std::cerr << status() << std::endl;
-      exit(1);
-    }
-    return value_;
+    EnsureOk();
+    return *value_;
   }
   inline T& ValueOrDie() & {
-    if (!ok()) {
-      std::cerr << "Attempting to fetch value of non-OK StatusOr\n";
-      std::cerr << status() << std::endl;
-      exit(1);
-    }
-    return value_;
+    EnsureOk();
+    return *value_;
   }
   inline const T&& ValueOrDie() const&& {
-    if (!ok()) {
-      std::cerr << "Attempting to fetch value of non-OK StatusOr\n";
-      std::cerr << status() << std::endl;
-      exit(1);
-    }
-    return std::move(value_);
+    EnsureOk();
+    return *std::move(value_);
   }
   inline T&& ValueOrDie() && {
-    if (!ok()) {
-      std::cerr << "Attempting to fetch value of non-OK StatusOr\n";
-      std::cerr << status() << std::endl;
-      exit(1);
-    }
-    return std::move(value_);
+    EnsureOk();
+    return *std::move(value_);
+  }
+
+  // Returns value if ok(), otherwise crashes if exceptions are disabled OR
+  // throws if exceptions are enabled.
+  inline const T& value() const& {
+    if (!ok()) AbortWithMessageFrom(status_);
+    return *value_;
+  }
+  inline T& value() & {
+    if (!ok()) AbortWithMessageFrom(status_);
+    return *value_;
+  }
+  inline const T&& value() const&& {
+    if (!ok()) AbortWithMessageFrom(std::move(status_));
+    return *std::move(value_);
+  }
+  inline T&& value() && {
+    if (!ok()) AbortWithMessageFrom(std::move(status_));
+    return *std::move(value_);
+  }
+
+  // Implicitly convertible to absl::StatusOr. Implicit conversions explicitly
+  // allowed by style arbiter waiver in cl/351594378.
+  operator ::absl::StatusOr<T>() const&;  // NOLINT
+  operator ::absl::StatusOr<T>() &&;      // NOLINT
+
+  // Returns value or crashes if ok() is false.
+  inline const T& operator*() const& {
+    EnsureOk();
+    return *value_;
+  }
+
+  inline T& operator*() & {
+    EnsureOk();
+    return *value_;
+  }
+
+  inline T&& operator*() && {
+    EnsureOk();
+    return *std::move(value_);
+  }
+
+  inline const T&& operator*() const&& {
+    EnsureOk();
+    return *std::move(value_);
+  }
+
+  // Returns reference to value or crashes if ok() is false.
+  T* operator->() {
+    EnsureOk();
+    return &(value_.value());
+  }
+
+  const T* operator->() const {
+    EnsureOk();
+    return &(value_.value());
   }
 
   template <typename U>
   friend class StatusOr;
 
  private:
+  void EnsureOk() const {
+    if (ABSL_PREDICT_FALSE(!ok())) {
+      std::cerr << "Attempting to fetch value of non-OK StatusOr\n";
+      std::cerr << status() << std::endl;
+      std::_Exit(1);
+    }
+  }
+
+  void AbortWithMessageFrom(crypto::tink::util::Status status) const {
+    std::cerr << "Attempting to fetch value instead of handling error\n";
+    std::cerr << status.ToString();
+    std::abort();
+  }
+
+
   Status status_;
-  T value_;
+  absl::optional<T> value_;
 };
 
 // Implementation.
 
 template <typename T>
 inline StatusOr<T>::StatusOr()
-    : status_(::crypto::tink::util::error::UNKNOWN, "") {
+    : status_(absl::StatusCode::kUnknown, "") {
 }
 
 template <typename T>
@@ -127,7 +195,7 @@ inline StatusOr<T>::StatusOr(
   if (status.ok()) {
     std::cerr << "::crypto::tink::util::OkStatus() "
               << "is not a valid argument to StatusOr\n";
-    exit(1);
+    std::_Exit(1);
   }
 }
 
@@ -159,7 +227,9 @@ template <typename T>
 inline const StatusOr<T>& StatusOr<T>::operator=(const StatusOr& other) {
   status_ = other.status_;
   if (status_.ok()) {
-    value_ = other.value_;
+    value_ = *other.value_;
+  } else {
+    value_ = absl::nullopt;
   }
   return *this;
 }
@@ -169,10 +239,31 @@ template <typename U>
 inline const StatusOr<T>& StatusOr<T>::operator=(const StatusOr<U>& other) {
   status_ = other.status_;
   if (status_.ok()) {
-    value_ = other.value_;
+    value_ = *other.value_;
+  } else {
+    value_ = absl::nullopt;
   }
   return *this;
 }
+
+template <typename T>
+StatusOr<T>::operator ::absl::StatusOr<T>() const& {
+  if (!ok()) return ::absl::Status(status_);
+  return *value_;
+}
+
+template <typename T>
+StatusOr<T>::operator ::absl::StatusOr<T>() && {
+  if (!ok()) return ::absl::Status(std::move(status_));
+  return std::move(*value_);
+}
+
+#else
+
+template <typename T>
+using StatusOr = absl::StatusOr<T>;
+
+#endif  // TINK_USE_ABSL_STATUSOR
 
 }  // namespace util
 }  // namespace tink

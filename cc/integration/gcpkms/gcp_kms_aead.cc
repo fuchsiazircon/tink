@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -14,13 +16,17 @@
 
 #include "tink/integration/gcpkms/gcp_kms_aead.h"
 
+#include <memory>
+#include <string>
+#include <utility>
+
+#include "google/cloud/kms/v1/service.grpc.pb.h"
 #include "absl/memory/memory.h"
+#include "absl/status/status.h"
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
-#include "google/cloud/kms/v1/service.grpc.pb.h"
 #include "tink/aead.h"
-#include "tink/util/errors.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 
@@ -48,19 +54,19 @@ StatusOr<std::unique_ptr<Aead>>
 GcpKmsAead::New(absl::string_view key_name,
                 std::shared_ptr<KeyManagementService::Stub> kms_stub) {
   if (key_name.empty()) {
-    return Status(util::error::INVALID_ARGUMENT, "Key URI cannot be empty.");
+    return Status(absl::StatusCode::kInvalidArgument,
+                        "Key URI cannot be empty.");
   }
   if (kms_stub == nullptr) {
-    return Status(util::error::INVALID_ARGUMENT,
-                  "KMS stub cannot be null.");
+    return Status(absl::StatusCode::kInvalidArgument,
+                        "KMS stub cannot be null.");
   }
   std::unique_ptr<Aead> aead(new GcpKmsAead(key_name, kms_stub));
   return std::move(aead);
 }
 
 StatusOr<std::string> GcpKmsAead::Encrypt(
-    absl::string_view plaintext,
-    absl::string_view associated_data) const {
+    absl::string_view plaintext, absl::string_view associated_data) const {
   EncryptRequest req;
   req.set_name(key_name_);
   req.set_plaintext(std::string(plaintext));
@@ -68,17 +74,19 @@ StatusOr<std::string> GcpKmsAead::Encrypt(
 
   EncryptResponse resp;
   ClientContext context;
+  context.AddMetadata("x-goog-request-params",
+                      absl::StrCat("name=", key_name_));
+
   auto status =  kms_stub_->Encrypt(&context, req, &resp);
 
   if (status.ok()) return resp.ciphertext();
-  return ToStatusF(util::error::INVALID_ARGUMENT,
-                   "GCP KMS encryption failed: %s",
-                   status.error_message().c_str());
+  return Status(
+      absl::StatusCode::kInvalidArgument,
+      absl::StrCat("GCP KMS encryption failed: ", status.error_message()));
 }
 
 StatusOr<std::string> GcpKmsAead::Decrypt(
-    absl::string_view ciphertext,
-    absl::string_view associated_data) const {
+    absl::string_view ciphertext, absl::string_view associated_data) const {
   DecryptRequest req;
   req.set_name(key_name_);
   req.set_ciphertext(std::string(ciphertext));
@@ -86,12 +94,15 @@ StatusOr<std::string> GcpKmsAead::Decrypt(
 
   DecryptResponse resp;
   ClientContext context;
+  context.AddMetadata("x-goog-request-params",
+                      absl::StrCat("name=", key_name_));
+
   auto status =  kms_stub_->Decrypt(&context, req, &resp);
 
   if (status.ok()) return resp.plaintext();
-  return ToStatusF(util::error::INVALID_ARGUMENT,
-                   "GCP KMS encryption failed: %s",
-                   status.error_message().c_str());
+  return Status(
+      absl::StatusCode::kInvalidArgument,
+      absl::StrCat("GCP KMS encryption failed: ", status.error_message()));
 }
 
 }  // namespace gcpkms
