@@ -1,3 +1,5 @@
+// Copyright 2018 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -18,10 +20,19 @@ import (
 	"fmt"
 
 	"github.com/google/tink/go/core/cryptofmt"
-	"github.com/google/tink/go/keyset"
 	"github.com/google/tink/go/core/primitiveset"
 	"github.com/google/tink/go/core/registry"
+	"github.com/google/tink/go/internal/internalregistry"
+	"github.com/google/tink/go/internal/monitoringutil"
+	"github.com/google/tink/go/keyset"
+	"github.com/google/tink/go/monitoring"
 	"github.com/google/tink/go/tink"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
+)
+
+const (
+	intSize = 32 << (^uint(0) >> 63) // 32 or 64
+	maxInt  = 1<<(intSize-1) - 1
 )
 
 // New creates a MAC primitive from the given keyset handle.
@@ -30,77 +41,161 @@ func New(h *keyset.Handle) (tink.MAC, error) {
 }
 
 // NewWithKeyManager creates a MAC primitive from the given keyset handle and a custom key manager.
+//
+// Deprecated: Use [New].
 func NewWithKeyManager(h *keyset.Handle, km registry.KeyManager) (tink.MAC, error) {
 	ps, err := h.PrimitivesWithKeyManager(km)
 	if err != nil {
 		return nil, fmt.Errorf("mac_factory: cannot obtain primitive set: %s", err)
 	}
-	return newPrimitiveSet(ps), nil
+	return newWrappedMAC(ps)
 }
 
-// primitiveSet is a MAC implementation that uses the underlying primitive set to compute and
+// wrappedMAC is a MAC implementation that uses the underlying primitive set to compute and
 // verify MACs.
-type primitiveSet struct {
-	ps *primitiveset.PrimitiveSet
+type wrappedMAC struct {
+	ps            *primitiveset.PrimitiveSet
+	computeLogger monitoring.Logger
+	verifyLogger  monitoring.Logger
 }
 
-// Asserts that primitiveSet implements the Mac interface.
-var _ tink.MAC = (*primitiveSet)(nil)
+var _ (tink.MAC) = (*wrappedMAC)(nil)
 
-func newPrimitiveSet(ps *primitiveset.PrimitiveSet) *primitiveSet {
-	ret := new(primitiveSet)
-	ret.ps = ps
-	return ret
+func newWrappedMAC(ps *primitiveset.PrimitiveSet) (*wrappedMAC, error) {
+	if _, ok := (ps.Primary.Primitive).(tink.MAC); !ok {
+		return nil, fmt.Errorf("mac_factory: not a MAC primitive")
+	}
+	for _, primitives := range ps.Entries {
+		for _, p := range primitives {
+			if _, ok := (p.Primitive).(tink.MAC); !ok {
+				return nil, fmt.Errorf("mac_factory: not an MAC primitive")
+			}
+		}
+	}
+	computeLogger, verifyLogger, err := createLoggers(ps)
+	if err != nil {
+		return nil, err
+	}
+	return &wrappedMAC{
+		ps:            ps,
+		computeLogger: computeLogger,
+		verifyLogger:  verifyLogger,
+	}, nil
+}
+
+func createLoggers(ps *primitiveset.PrimitiveSet) (monitoring.Logger, monitoring.Logger, error) {
+	if len(ps.Annotations) == 0 {
+		return &monitoringutil.DoNothingLogger{}, &monitoringutil.DoNothingLogger{}, nil
+	}
+	client := internalregistry.GetMonitoringClient()
+	keysetInfo, err := monitoringutil.KeysetInfoFromPrimitiveSet(ps)
+	if err != nil {
+		return nil, nil, err
+	}
+	computeLogger, err := client.NewLogger(&monitoring.Context{
+		Primitive:   "mac",
+		APIFunction: "compute",
+		KeysetInfo:  keysetInfo,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	verifyLogger, err := client.NewLogger(&monitoring.Context{
+		Primitive:   "mac",
+		APIFunction: "verify",
+		KeysetInfo:  keysetInfo,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return computeLogger, verifyLogger, nil
 }
 
 // ComputeMAC calculates a MAC over the given data using the primary primitive
 // and returns the concatenation of the primary's identifier and the calculated mac.
-func (m *primitiveSet) ComputeMAC(data []byte) ([]byte, error) {
+func (m *wrappedMAC) ComputeMAC(data []byte) ([]byte, error) {
 	primary := m.ps.Primary
-	var primitive = (primary.Primitive).(tink.MAC)
+	primitive, ok := (primary.Primitive).(tink.MAC)
+	if !ok {
+		return nil, fmt.Errorf("mac_factory: not a MAC primitive")
+	}
+	if m.ps.Primary.PrefixType == tinkpb.OutputPrefixType_LEGACY {
+		d := data
+		if len(d) >= maxInt {
+			m.computeLogger.LogFailure()
+			return nil, fmt.Errorf("mac_factory: data too long")
+		}
+		data = make([]byte, 0, len(d)+1)
+		data = append(data, d...)
+		data = append(data, byte(0))
+	}
 	mac, err := primitive.ComputeMAC(data)
 	if err != nil {
+		m.computeLogger.LogFailure()
 		return nil, err
 	}
-	ret := make([]byte, 0, len(primary.Prefix) + len(mac))
-	ret = append(ret, primary.Prefix...)
-	ret = append(ret, mac...)
-	return ret, nil
+	m.computeLogger.Log(primary.KeyID, len(data))
+	return append([]byte(primary.Prefix), mac...), nil
 }
 
 var errInvalidMAC = fmt.Errorf("mac_factory: invalid mac")
 
 // VerifyMAC verifies whether the given mac is a correct authentication code
 // for the given data.
-func (m *primitiveSet) VerifyMAC(mac, data []byte) error {
+func (m *wrappedMAC) VerifyMAC(mac, data []byte) error {
 	// This also rejects raw MAC with size of 4 bytes or fewer. Those MACs are
 	// clearly insecure, thus should be discouraged.
 	prefixSize := cryptofmt.NonRawPrefixSize
 	if len(mac) <= prefixSize {
+		m.verifyLogger.LogFailure()
 		return errInvalidMAC
 	}
+
 	// try non raw keys
 	prefix := mac[:prefixSize]
 	macNoPrefix := mac[prefixSize:]
 	entries, err := m.ps.EntriesForPrefix(string(prefix))
 	if err == nil {
 		for i := 0; i < len(entries); i++ {
-			var p = (entries[i].Primitive).(tink.MAC)
+			entry := entries[i]
+			p, ok := (entry.Primitive).(tink.MAC)
+			if !ok {
+				return fmt.Errorf("mac_factory internal error: not a MAC primitive")
+			}
+			if entry.PrefixType == tinkpb.OutputPrefixType_LEGACY {
+				d := data
+				if len(d) >= maxInt {
+					m.verifyLogger.LogFailure()
+					return fmt.Errorf("mac_factory: data too long")
+				}
+				data = make([]byte, 0, len(d)+1)
+				data = append(data, d...)
+				data = append(data, byte(0))
+			}
 			if err = p.VerifyMAC(macNoPrefix, data); err == nil {
+				m.verifyLogger.Log(entry.KeyID, len(data))
 				return nil
 			}
 		}
 	}
+
 	// try raw keys
 	entries, err = m.ps.RawEntries()
 	if err == nil {
 		for i := 0; i < len(entries); i++ {
-			var p = (entries[i].Primitive).(tink.MAC)
+			p, ok := (entries[i].Primitive).(tink.MAC)
+			if !ok {
+				return fmt.Errorf("mac_factory internal error: not a MAC primitive")
+			}
+
 			if err = p.VerifyMAC(mac, data); err == nil {
+				m.verifyLogger.Log(entries[i].KeyID, len(data))
 				return nil
 			}
 		}
 	}
+
 	// nothing worked
+	m.verifyLogger.LogFailure()
 	return errInvalidMAC
 }

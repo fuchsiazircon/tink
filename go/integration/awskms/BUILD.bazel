@@ -1,13 +1,11 @@
-package(default_visibility = ["//tools/build_defs:internal_pkg"])
+load("@io_bazel_rules_go//go:def.bzl", "go_library", "go_test")
+
+package(default_visibility = ["//:__subpackages__"])
 
 licenses(["notice"])  # keep
 
-
-load("@io_bazel_rules_go//go:def.bzl", "go_library", "go_test")
-
-
 go_library(
-    name = "go_default_library",
+    name = "awskms",
     srcs = [
         "aws_kms_aead.go",
         "aws_kms_client.go",
@@ -15,31 +13,42 @@ go_library(
     importpath = "github.com/google/tink/go/integration/awskms",
     visibility = ["//visibility:public"],
     deps = [
-        "@com_github_aws_sdk_go//aws:go_default_library",
-        "@com_github_aws_sdk_go//service/kms:go_default_library",
-        "@com_github_aws_sdk_go//aws/credentials:go_default_library",
-        "@com_github_aws_sdk_go//aws/session:go_default_library",
-        "//go/aead:go_default_library",
-        "//go/tink:go_default_library",
-        "//go/core/registry:go_default_library",
+        "//core/registry",
+        "//tink",
+        "@com_github_aws_aws_sdk_go//aws",
+        "@com_github_aws_aws_sdk_go//aws/credentials",
+        "@com_github_aws_aws_sdk_go//aws/session",
+        "@com_github_aws_aws_sdk_go//service/kms",
+        "@com_github_aws_aws_sdk_go//service/kms/kmsiface",
     ],
 )
 
 go_test(
-    name = "go_default_test",
-    srcs = ["aws_kms_aead_test.go"],
+    name = "awskms_test",
+    srcs = [
+        "aws_kms_aead_test.go",
+        "aws_kms_client_test.go",
+    ],
     data = [
-        "@google_root_pem//file", #keep
-        "//testdata:credentials",
+        "//testdata/aws:bad_credentials",
+        "//testdata/aws:credentials",
+        "@google_root_pem//file",  #keep
     ],
-    embed = [":go_default_library",],
+    tags = [
+        "manual",
+        "no_rbe",
+    ],
     deps = [
-        "//go/aead:go_default_library",
-        "//go/subtle/random:go_default_library",
-        "//go/subtle/aead:go_default_library",
-        "//go/tink:go_default_library",
-        "//go/keyset:go_default_library",
-        "//go/core/registry:go_default_library",
+        ":awskms",
+        "//aead",
+        "//core/registry",
+        "//keyset",
+        "//subtle/random",
     ],
-    tags = ["no_rbe"],
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":awskms",
+    visibility = ["//visibility:public"],
 )

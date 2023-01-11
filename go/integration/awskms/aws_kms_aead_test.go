@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -12,143 +14,88 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-package awskms
+package awskms_test
 
 import (
 	"bytes"
-	"errors"
 	"os"
-	// ignore-placeholder1
-	// ignore-placeholder2
+	"path/filepath"
 	"testing"
 
 	"flag"
 	// context is used to cancel outstanding requests
-	// TEST_SRCDIR to read the roots.pem
 	"github.com/google/tink/go/aead"
 	"github.com/google/tink/go/core/registry"
 	"github.com/google/tink/go/keyset"
-	// ignore-placeholder3
 	"github.com/google/tink/go/subtle/random"
-	"github.com/google/tink/go/tink"
+
+	"github.com/google/tink/go/integration/awskms"
 )
 
 const (
-	keyURI  = "aws-kms://arn:aws:kms:us-east-2:235739564943:key/3ee50705-5a82-4f5b-9753-05c4f473922f"
-	profile = "tink-user1"
+	keyAliasURI = "aws-kms://arn:aws:kms:us-east-2:235739564943:alias/unit-and-integration-testing"
+	keyURI      = "aws-kms://arn:aws:kms:us-east-2:235739564943:key/3ee50705-5a82-4f5b-9753-05c4f473922f"
+	profile     = "tink-user1"
 )
 
 var (
-	// lint placeholder header, please ignore
-	credFile    = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "testdata/credentials_aws.csv"
-	badCredFile = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "testdata/bad_access_keys_aws.csv"
-	credINIFile = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "testdata/credentials_aws.cred"
-	// lint placeholder footer, please ignore
+	credFile    = "tink_go/testdata/aws/credentials.csv"
+	credINIFile = "tink_go/testdata/aws/credentials.ini"
 )
 
-// lint placeholder header, please ignore
 func init() {
-	certPath := os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "roots.pem"
+	certPath := filepath.Join(os.Getenv("TEST_SRCDIR"), "tink_base/roots.pem")
 	flag.Set("cacerts", certPath)
 	os.Setenv("SSL_CERT_FILE", certPath)
 }
 
-// lint placeholder footer, please ignore
-
-func setupKMS(t *testing.T, cf string) {
+func setupKMS(t *testing.T, cf string, uri string) {
 	t.Helper()
-	g, err := NewAWSClient(keyURI)
+	g, err := awskms.NewClientWithCredentials(uri, cf)
 	if err != nil {
 		t.Fatalf("error setting up aws client: %v", err)
 	}
-	_, err = g.LoadCredentials(cf)
-	if err != nil {
-		t.Fatalf("error loading credentials : %v", err)
-	}
+	// The registry will return the first KMS client that claims support for
+	// the keyURI.  The tests re-use the same keyURI, so clear any clients
+	// registered by earlier tests before registering the new client.
+	registry.ClearKMSClients()
 	registry.RegisterKMSClient(g)
 }
 
-func basicAEADTest(t *testing.T, a tink.AEAD) error {
-	t.Helper()
-	for i := 0; i < 100; i++ {
-		pt := random.GetRandomBytes(20)
-		ad := random.GetRandomBytes(20)
-		ct, err := a.Encrypt(pt, ad)
-		if err != nil {
-			return err
-		}
-		dt, err := a.Decrypt(ct, ad)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(dt, pt) {
-			return errors.New("decrypt not inverse of encrypt")
-		}
+func TestKMSEnvelopeAEADEncryptAndDecrypt(t *testing.T) {
+	srcDir, ok := os.LookupEnv("TEST_SRCDIR")
+	if !ok {
+		t.Skip("TEST_SRCDIR not set")
 	}
-	return nil
-}
 
-func TestBasicAead(t *testing.T) {
 	for _, file := range []string{credFile, credINIFile} {
-		setupKMS(t, file)
-		// ignore-placeholder4
+		setupKMS(t, filepath.Join(srcDir, file), keyURI)
 		dek := aead.AES128CTRHMACSHA256KeyTemplate()
-		kh, err := keyset.NewHandle(aead.KMSEnvelopeAEADKeyTemplate(keyURI, dek))
+		template, err := aead.CreateKMSEnvelopeAEADKeyTemplate(keyURI, dek)
 		if err != nil {
-			t.Fatalf("error getting a new keyset handle: %v", err)
+			t.Fatalf("aead.CreateKMSEnvelopeAEADKeyTemplate() err = %v, want nil", err)
 		}
-		a, err := awsaead(kh)
+		handle, err := keyset.NewHandle(template)
 		if err != nil {
-			t.Fatalf("error getting the primitive: %v", err)
+			t.Fatalf("keyset.NewHandle() err = %v, want nil", err)
 		}
-		if err := basicAEADTest(t, a); err != nil {
-			t.Errorf("error in basic aead tests: %v", err)
-		}
-	}
-}
-
-func TestBasicAeadWithoutAdditionalData(t *testing.T) {
-	for _, file := range []string{credFile, credINIFile} {
-		setupKMS(t, file)
-		// ignore-placeholder4
-		dek := aead.AES128CTRHMACSHA256KeyTemplate()
-		kh, err := keyset.NewHandle(aead.KMSEnvelopeAEADKeyTemplate(keyURI, dek))
+		a, err := aead.New(handle)
 		if err != nil {
-			t.Fatalf("error getting a new keyset handle: %v", err)
+			t.Fatalf("aead.New() err = %v, want nil", err)
 		}
-		a, err := awsaead(kh)
-		if err != nil {
-			t.Fatalf("error getting the primitive: %v", err)
-		}
-		for i := 0; i < 100; i++ {
+		for _, ad := range [][]byte{nil, random.GetRandomBytes(20)} {
 			pt := random.GetRandomBytes(20)
-			ct, err := a.Encrypt(pt, nil)
+			ct, err := a.Encrypt(pt, ad)
 			if err != nil {
-				t.Fatalf("error encrypting data: %v", err)
+				t.Fatalf("a.Encrypt(pt, ad) err = %v, want nil", err)
 			}
-			dt, err := a.Decrypt(ct, nil)
+			dt, err := a.Decrypt(ct, ad)
 			if err != nil {
-				t.Fatalf("error decrypting data: %v", err)
+				t.Fatalf("a.Decrypt(ct, ad) err = %v, want nil", err)
 			}
 			if !bytes.Equal(dt, pt) {
-				t.Fatalf("decrypt not inverse of encrypt")
+				t.Errorf("a.Decrypt() = %q, want %q", dt, pt)
 			}
 		}
-	}
-}
-
-// ignore-placeholder5
-
-func TestLoadBadCSVCredential(t *testing.T) {
-	g, err := NewAWSClient(keyURI)
-	if err != nil {
-		t.Fatalf("error setting up aws client: %v", err)
-	}
-	_, err = g.LoadCredentials(badCredFile)
-	if err == nil {
-		t.Fatalf("does not reject two-column csv file, expect error : %v", errCredCSV)
-	}
-	if err != errCredCSV {
-		t.Fatalf("expect error : %v, got: %v", errCredCSV, err)
 	}
 }

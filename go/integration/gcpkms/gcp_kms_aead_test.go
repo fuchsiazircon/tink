@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -12,19 +14,20 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-package gcpkms
+package gcpkms_test
 
 import (
 	"bytes"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"flag"
 	// context is used to cancel outstanding requests
-	// TEST_SRCDIR to read the roots.pem
 	"github.com/google/tink/go/aead"
 	"github.com/google/tink/go/core/registry"
+	"github.com/google/tink/go/integration/gcpkms"
 	"github.com/google/tink/go/keyset"
 	"github.com/google/tink/go/subtle/random"
 	"github.com/google/tink/go/tink"
@@ -35,28 +38,26 @@ const (
 )
 
 var (
-	// lint placeholder header, please ignore
-	credFile = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "testdata/credential.json"
-	// lint placeholder footer, please ignore
+	credFile = "tink_go/testdata/gcp/credential.json"
 )
 
-// lint placeholder header, please ignore
 func init() {
-	certPath := os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "roots.pem"
+	certPath := filepath.Join(os.Getenv("TEST_SRCDIR"), "tink_base/roots.pem")
 	flag.Set("cacerts", certPath)
 	os.Setenv("SSL_CERT_FILE", certPath)
 }
 
-// lint placeholder footer, please ignore
-
 func setupKMS(t *testing.T) {
 	t.Helper()
-	g, err := NewGCPClient(keyURI)
+
+	srcDir, ok := os.LookupEnv("TEST_SRCDIR")
+	if !ok {
+		t.Skip("TEST_SRCDIR not set")
+	}
+
+	g, err := gcpkms.NewClientWithCredentials(keyURI, filepath.Join(srcDir, credFile))
 	if err != nil {
 		t.Errorf("error setting up gcp client: %v", err)
-	}
-	if _, err = g.LoadCredentials(credFile); err != nil {
-		t.Fatalf("error loading credentials : %v", err)
 	}
 	registry.RegisterKMSClient(g)
 }
@@ -80,16 +81,21 @@ func basicAEADTest(t *testing.T, a tink.AEAD) error {
 	}
 	return nil
 }
+
 func TestBasicAead(t *testing.T) {
 	setupKMS(t)
 	dek := aead.AES128CTRHMACSHA256KeyTemplate()
-	kh, err := keyset.NewHandle(aead.KMSEnvelopeAEADKeyTemplate(keyURI, dek))
+	template, err := aead.CreateKMSEnvelopeAEADKeyTemplate(keyURI, dek)
 	if err != nil {
-		t.Errorf("error getting a new keyset handle: %v", err)
+		t.Fatalf("error creating key template: %v", err)
 	}
-	a, err := aead.New(kh)
+	handle, err := keyset.NewHandle(template)
 	if err != nil {
-		t.Errorf("error getting the primitive: %v", err)
+		t.Fatalf("error getting a new keyset handle: %v", err)
+	}
+	a, err := aead.New(handle)
+	if err != nil {
+		t.Fatalf("error getting the primitive: %v", err)
 	}
 	if err := basicAEADTest(t, a); err != nil {
 		t.Errorf("error in basic aead tests: %v", err)

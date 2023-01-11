@@ -18,8 +18,10 @@
 
 #include "absl/memory/memory.h"
 #include "tink/config/config_util.h"
+#include "tink/config/tink_fips.h"
 #include "tink/mac/aes_cmac_key_manager.h"
 #include "tink/mac/hmac_key_manager.h"
+#include "tink/mac/internal/chunked_mac_wrapper.h"
 #include "tink/mac/mac_wrapper.h"
 #include "tink/registry.h"
 #include "tink/util/status.h"
@@ -30,24 +32,42 @@ using google::crypto::tink::RegistryConfig;
 namespace crypto {
 namespace tink {
 
-// static
+// NOLINTBEGIN(whitespace/line_length) (Formatted when commented in)
+// TINK-PENDING-REMOVAL-IN-2.0.0-START
 const RegistryConfig& MacConfig::Latest() {
   static const RegistryConfig* config = new RegistryConfig();
   return *config;
 }
+// TINK-PENDING-REMOVAL-IN-2.0.0-END
+// NOLINTEND(whitespace/line_length)
 
 // static
 util::Status MacConfig::Register() {
-  // Register key managers.
-  auto status = Registry::RegisterKeyTypeManager(
-      absl::make_unique<HmacKeyManager>(), true);
+  // Register primitive wrappers.
+  auto status =
+      Registry::RegisterPrimitiveWrapper(absl::make_unique<MacWrapper>());
   if (!status.ok()) return status;
+
+  status = Registry::RegisterPrimitiveWrapper(
+      absl::make_unique<internal::ChunkedMacWrapper>());
+  if (!status.ok()) return status;
+
+  // Register key managers which utilize the FIPS validated BoringCrypto
+  // implementations.
+  status = Registry::RegisterKeyTypeManager(absl::make_unique<HmacKeyManager>(),
+                                            true);
+  if (!status.ok()) return status;
+
+  if (IsFipsModeEnabled()) {
+    return util::OkStatus();
+  }
+
+  // CMac in BoringSSL is not FIPS validated.
   status = Registry::RegisterKeyTypeManager(
       absl::make_unique<AesCmacKeyManager>(), true);
   if (!status.ok()) return status;
 
-  // Register primitive wrapper.
-  return Registry::RegisterPrimitiveWrapper(absl::make_unique<MacWrapper>());
+  return util::OkStatus();
 }
 
 }  // namespace tink

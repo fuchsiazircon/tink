@@ -15,6 +15,7 @@ config("tink_config") {
 
   include_dirs = [
     "$target_gen_dir",
+    "$root_gen_dir/third_party/tink/cc",
     "//third_party/tink",
   ]
 }

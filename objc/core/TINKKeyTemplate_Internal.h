@@ -16,9 +16,11 @@
  **************************************************************************
  */
 
-#import "objc/TINKKeyTemplate.h"
+#ifdef __cplusplus
 
-#include "proto/tink.pb.h"
+#import "TINKKeyTemplate.h"
+
+#include "third_party/tink/objc/proto_redirect/tink_cc_pb_redirect.h"
 
 @interface TINKKeyTemplate ()
 
@@ -27,3 +29,5 @@
 - (google::crypto::tink::KeyTemplate *)ccKeyTemplate;
 
 @end
+
+#endif  // __cplusplus
