@@ -16,6 +16,23 @@
       "message": "ptal",
       "revId": "f03e7f7f29cbefadfa1f159b6f731ee06a51751d",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "17e18a51_4532c319",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 19094
+      },
+      "writtenOn": "2023-01-11T23:20:47Z",
+      "side": 1,
+      "message": "It\u0027s hard to verify this change since it\u0027s so big, but based on the steps you described, they should work fine.",
+      "revId": "f03e7f7f29cbefadfa1f159b6f731ee06a51751d",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }
