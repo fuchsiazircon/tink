@@ -16,16 +16,21 @@
 
 #include "tink/json_keyset_writer.h"
 
+#include <memory>
 #include <ostream>
 #include <sstream>
+#include <string>
+#include <utility>
 
+#include "gtest/gtest.h"
 #include "absl/strings/escaping.h"
+#include "absl/strings/substitute.h"
 #include "include/rapidjson/document.h"
 #include "include/rapidjson/error/en.h"
 #include "tink/json_keyset_reader.h"
 #include "tink/util/protobuf_helper.h"
+#include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
-#include "gtest/gtest.h"
 #include "proto/aes_eax.pb.h"
 #include "proto/aes_gcm.pb.h"
 #include "proto/tink.pb.h"
@@ -33,68 +38,64 @@
 namespace crypto {
 namespace tink {
 
-using crypto::tink::test::AddRawKey;
-using crypto::tink::test::AddTinkKey;
-
-using google::crypto::tink::AesEaxKey;
-using google::crypto::tink::AesGcmKey;
-using google::crypto::tink::EncryptedKeyset;
-using google::crypto::tink::KeyData;
-using google::crypto::tink::Keyset;
-using google::crypto::tink::KeyStatusType;
-using google::crypto::tink::OutputPrefixType;
+using ::crypto::tink::test::AddRawKey;
+using ::crypto::tink::test::AddTinkKey;
+using ::crypto::tink::test::IsOk;
+using ::google::crypto::tink::AesEaxKey;
+using ::google::crypto::tink::AesGcmKey;
+using ::google::crypto::tink::EncryptedKeyset;
+using ::google::crypto::tink::KeyData;
+using ::google::crypto::tink::Keyset;
+using ::google::crypto::tink::KeyStatusType;
+using ::google::crypto::tink::OutputPrefixType;
+using ::testing::HasSubstr;
 
 namespace {
 
 class JsonKeysetWriterTest : public ::testing::Test {
  protected:
-  void SetUp() {
-    AesGcmKey gcm_key;
-    gcm_key.set_key_value("some gcm key value");
-    gcm_key.set_version(0);
-    std::string gcm_key_base64;
-    absl::Base64Escape(gcm_key.SerializeAsString(), &gcm_key_base64);
+  void SetUp() override {
+    gcm_key_.set_key_value("some gcm key value");
+    gcm_key_.set_version(0);
 
-    AesEaxKey eax_key;
-    eax_key.set_key_value("some eax key value");
-    eax_key.set_version(0);
-    eax_key.mutable_params()->set_iv_size(16);
-    std::string eax_key_base64;
-    absl::Base64Escape(eax_key.SerializeAsString(), &eax_key_base64);
+    eax_key_.set_key_value("some eax key value");
+    eax_key_.set_version(0);
+    eax_key_.mutable_params()->set_iv_size(16);
 
-    AddTinkKey("type.googleapis.com/google.crypto.tink.AesGcmKey",
-               42, gcm_key, KeyStatusType::ENABLED,
-               KeyData::SYMMETRIC, &keyset_);
-    AddRawKey("type.googleapis.com/google.crypto.tink.AesEaxKey",
-              711, eax_key, KeyStatusType::ENABLED,
-              KeyData::SYMMETRIC, &keyset_);
+    AddTinkKey("type.googleapis.com/google.crypto.tink.AesGcmKey", 42, gcm_key_,
+               KeyStatusType::ENABLED, KeyData::SYMMETRIC, &keyset_);
+    AddRawKey("type.googleapis.com/google.crypto.tink.AesEaxKey", 711, eax_key_,
+              KeyStatusType::ENABLED, KeyData::SYMMETRIC, &keyset_);
     keyset_.set_primary_key_id(42);
-    std::string json_string = "{"
-           "\"primaryKeyId\": 42,"
-           "\"key\": ["
-           "  {"
-           "    \"keyData\": {"
-           "      \"typeUrl\":"
-           "        \"type.googleapis.com/google.crypto.tink.AesGcmKey\","
-           "      \"keyMaterialType\": \"SYMMETRIC\","
-           "      \"value\": \"" + gcm_key_base64 + "\""
-           "    },"
-           "    \"outputPrefixType\": \"TINK\","
-           "    \"keyId\": 42,"
-           "    \"status\": \"ENABLED\""
-           "  },"
-           "  {"
-           "    \"keyData\": {"
-           "      \"typeUrl\":"
-           "        \"type.googleapis.com/google.crypto.tink.AesEaxKey\","
-           "      \"keyMaterialType\": \"SYMMETRIC\","
-           "      \"value\": \"" + eax_key_base64 + "\""
-           "    },"
-           "    \"outputPrefixType\": \"RAW\","
-           "    \"keyId\": 711,"
-           "    \"status\": \"ENABLED\""
-           "  }"
-           "]}";
+    std::string json_string =
+        absl::Substitute(R"(
+      {
+         "primaryKeyId":42,
+         "key":[
+            {
+               "keyData":{
+                  "typeUrl":"type.googleapis.com/google.crypto.tink.AesGcmKey",
+                  "keyMaterialType":"SYMMETRIC",
+                  "value": "$0"
+               },
+               "outputPrefixType":"TINK",
+               "keyId":42,
+               "status":"ENABLED"
+            },
+            {
+               "keyData":{
+                  "typeUrl":"type.googleapis.com/google.crypto.tink.AesEaxKey",
+                  "keyMaterialType":"SYMMETRIC",
+                  "value":"$1"
+               },
+               "outputPrefixType":"RAW",
+               "keyId":711,
+               "status":"ENABLED"
+            }
+         ]
+      })",
+                         absl::Base64Escape(gcm_key_.SerializeAsString()),
+                         absl::Base64Escape(eax_key_.SerializeAsString()));
     ASSERT_FALSE(good_json_keyset_.Parse(json_string.c_str()).HasParseError());
 
     std::string enc_keyset = "some ciphertext with keyset";
@@ -131,6 +132,8 @@ class JsonKeysetWriterTest : public ::testing::Test {
   rapidjson::Document good_json_keyset_;
   rapidjson::Document good_json_encrypted_keyset_;
   std::string good_json_encrypted_keyset_string_;
+  AesGcmKey gcm_key_;
+  AesEaxKey eax_key_;
 };
 
 TEST_F(JsonKeysetWriterTest, testWriterCreation) {
@@ -138,8 +141,8 @@ TEST_F(JsonKeysetWriterTest, testWriterCreation) {
     std::unique_ptr<std::ostream> null_stream(nullptr);
     auto writer_result = JsonKeysetWriter::New(std::move(null_stream));
     EXPECT_FALSE(writer_result.ok());
-    EXPECT_EQ(util::error::INVALID_ARGUMENT,
-              writer_result.status().error_code());
+    EXPECT_EQ(absl::StatusCode::kInvalidArgument,
+              writer_result.status().code());
   }
 
   {  // Stream with good keyset.
@@ -154,7 +157,7 @@ TEST_F(JsonKeysetWriterTest, testWriteKeyset) {
   std::unique_ptr<std::ostream> destination_stream(new std::ostream(&buffer));
   auto writer_result = JsonKeysetWriter::New(std::move(destination_stream));
   ASSERT_TRUE(writer_result.ok()) << writer_result.status();
-  auto writer = std::move(writer_result.ValueOrDie());
+  auto writer = std::move(writer_result.value());
   auto status = writer->Write(keyset_);
   EXPECT_TRUE(status.ok()) << status;
   rapidjson::Document json_keyset(rapidjson::kObjectType);
@@ -167,16 +170,16 @@ TEST_F(JsonKeysetWriterTest, testWriteAndReadKeyset) {
   std::unique_ptr<std::ostream> destination_stream(new std::ostream(&buffer));
   auto writer_result = JsonKeysetWriter::New(std::move(destination_stream));
   ASSERT_TRUE(writer_result.ok()) << writer_result.status();
-  auto writer = std::move(writer_result.ValueOrDie());
+  auto writer = std::move(writer_result.value());
   auto status = writer->Write(keyset_);
   EXPECT_TRUE(status.ok()) << status;
 
   auto reader_result = JsonKeysetReader::New(buffer.str());
   EXPECT_TRUE(reader_result.ok()) << reader_result.status();
-  auto reader = std::move(reader_result.ValueOrDie());
+  auto reader = std::move(reader_result.value());
   auto read_result = reader->Read();
   EXPECT_TRUE(read_result.ok()) << read_result.status();
-  auto keyset = std::move(read_result.ValueOrDie());
+  auto keyset = std::move(read_result.value());
   EXPECT_EQ(keyset_.SerializeAsString(), keyset->SerializeAsString());
 }
 
@@ -185,7 +188,7 @@ TEST_F(JsonKeysetWriterTest, testWriteEncryptedKeyset) {
   std::unique_ptr<std::ostream> destination_stream(new std::ostream(&buffer));
   auto writer_result = JsonKeysetWriter::New(std::move(destination_stream));
   ASSERT_TRUE(writer_result.ok()) << writer_result.status();
-  auto writer = std::move(writer_result.ValueOrDie());
+  auto writer = std::move(writer_result.value());
   auto status = writer->Write(encrypted_keyset_);
   EXPECT_TRUE(status.ok()) << status;
   rapidjson::Document json_encrypted_keyset(rapidjson::kObjectType);
@@ -206,16 +209,16 @@ TEST_F(JsonKeysetWriterTest, testWriteAndReadEncryptedKeyset) {
   std::unique_ptr<std::ostream> destination_stream(new std::ostream(&buffer));
   auto writer_result = JsonKeysetWriter::New(std::move(destination_stream));
   ASSERT_TRUE(writer_result.ok()) << writer_result.status();
-  auto writer = std::move(writer_result.ValueOrDie());
+  auto writer = std::move(writer_result.value());
   auto status = writer->Write(encrypted_keyset_);
   EXPECT_TRUE(status.ok()) << status;
 
   auto reader_result = JsonKeysetReader::New(buffer.str());
   EXPECT_TRUE(reader_result.ok()) << reader_result.status();
-  auto reader = std::move(reader_result.ValueOrDie());
+  auto reader = std::move(reader_result.value());
   auto read_result = reader->ReadEncrypted();
   EXPECT_TRUE(read_result.ok()) << read_result.status();
-  auto encrypted_keyset = std::move(read_result.ValueOrDie());
+  auto encrypted_keyset = std::move(read_result.value());
   EXPECT_EQ(encrypted_keyset_.SerializeAsString(),
             encrypted_keyset->SerializeAsString());
 }
@@ -226,17 +229,33 @@ TEST_F(JsonKeysetWriterTest, testDestinationStreamErrors) {
   destination_stream->setstate(std::ostream::badbit);
   auto writer_result = JsonKeysetWriter::New(std::move(destination_stream));
   ASSERT_TRUE(writer_result.ok()) << writer_result.status();
-  auto writer = std::move(writer_result.ValueOrDie());
+  auto writer = std::move(writer_result.value());
   {  // Write keyset.
     auto status = writer->Write(keyset_);
     EXPECT_FALSE(status.ok()) << status;
-    EXPECT_EQ(util::error::UNKNOWN, status.error_code());
+    EXPECT_EQ(absl::StatusCode::kUnknown, status.code());
   }
   {  // Write encrypted keyset.
     auto status = writer->Write(encrypted_keyset_);
     EXPECT_FALSE(status.ok()) << status;
-    EXPECT_EQ(util::error::UNKNOWN, status.error_code());
+    EXPECT_EQ(absl::StatusCode::kUnknown, status.code());
   }
+}
+
+TEST_F(JsonKeysetWriterTest, WriteLargeKeyId) {
+  Keyset keyset;
+  AddTinkKey("type.googleapis.com/google.crypto.tink.AesGcmKey", 4123456789,
+             gcm_key_, KeyStatusType::ENABLED, KeyData::SYMMETRIC, &keyset);
+  keyset.set_primary_key_id(4123456789);  // 4123456789 > 2^31
+
+  std::stringbuf buffer;
+  std::unique_ptr<std::ostream> destination_stream(new std::ostream(&buffer));
+  auto writer_result = JsonKeysetWriter::New(std::move(destination_stream));
+  ASSERT_THAT(writer_result, IsOk());
+  auto writer = std::move(writer_result.value());
+  ASSERT_THAT(writer->Write(keyset), IsOk());
+  EXPECT_THAT(buffer.str(), HasSubstr("\"primaryKeyId\": 4123456789"));
+  EXPECT_THAT(buffer.str(), HasSubstr("\"keyId\": 4123456789"));
 }
 
 }  // namespace

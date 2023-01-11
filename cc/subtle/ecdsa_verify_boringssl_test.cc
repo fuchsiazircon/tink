@@ -17,51 +17,62 @@
 #include "tink/subtle/ecdsa_verify_boringssl.h"
 
 #include <iostream>
+#include <memory>
 #include <string>
+#include <utility>
 
+#include "gtest/gtest.h"
+#include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 #include "include/rapidjson/document.h"
+#include "tink/config/tink_fips.h"
 #include "tink/public_key_sign.h"
 #include "tink/public_key_verify.h"
-#include "tink/subtle/ecdsa_sign_boringssl.h"
 #include "tink/subtle/common_enums.h"
+#include "tink/subtle/ecdsa_sign_boringssl.h"
 #include "tink/subtle/subtle_util_boringssl.h"
 #include "tink/subtle/wycheproof_util.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
+#include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
-#include "gtest/gtest.h"
 
 namespace crypto {
 namespace tink {
 namespace subtle {
 namespace {
 
+using ::crypto::tink::test::StatusIs;
+
 class EcdsaVerifyBoringSslTest : public ::testing::Test {};
 
 TEST_F(EcdsaVerifyBoringSslTest, BasicSigning) {
+  if (IsFipsModeEnabled() && !FIPS_mode()) {
+    GTEST_SKIP()
+        << "Test is skipped if kOnlyUseFips but BoringCrypto is unavailable.";
+  }
   subtle::EcdsaSignatureEncoding encodings[2] = {
       EcdsaSignatureEncoding::DER, EcdsaSignatureEncoding::IEEE_P1363};
   for (EcdsaSignatureEncoding encoding : encodings) {
     auto ec_key_result =
         SubtleUtilBoringSSL::GetNewEcKey(EllipticCurveType::NIST_P256);
     ASSERT_TRUE(ec_key_result.ok()) << ec_key_result.status();
-    auto ec_key = std::move(ec_key_result.ValueOrDie());
+    auto ec_key = std::move(ec_key_result.value());
 
     auto signer_result =
         EcdsaSignBoringSsl::New(ec_key, HashType::SHA256, encoding);
     ASSERT_TRUE(signer_result.ok()) << signer_result.status();
-    auto signer = std::move(signer_result.ValueOrDie());
+    auto signer = std::move(signer_result.value());
 
     auto verifier_result =
         EcdsaVerifyBoringSsl::New(ec_key, HashType::SHA256, encoding);
     ASSERT_TRUE(verifier_result.ok()) << verifier_result.status();
-    auto verifier = std::move(verifier_result.ValueOrDie());
+    auto verifier = std::move(verifier_result.value());
 
     std::string message = "some data to be signed";
     auto sign_result = signer->Sign(message);
     ASSERT_TRUE(sign_result.ok()) << sign_result.status();
-    std::string signature = sign_result.ValueOrDie();
+    std::string signature = sign_result.value();
     EXPECT_NE(signature, message);
     auto status = verifier->Verify(signature, message);
     EXPECT_TRUE(status.ok()) << status;
@@ -78,18 +89,22 @@ TEST_F(EcdsaVerifyBoringSslTest, BasicSigning) {
 }
 
 TEST_F(EcdsaVerifyBoringSslTest, EncodingsMismatch) {
+  if (IsFipsModeEnabled() && !FIPS_mode()) {
+    GTEST_SKIP()
+        << "Test is skipped if kOnlyUseFips but BoringCrypto is unavailable.";
+  }
   subtle::EcdsaSignatureEncoding encodings[2] = {
       EcdsaSignatureEncoding::DER, EcdsaSignatureEncoding::IEEE_P1363};
   for (EcdsaSignatureEncoding encoding : encodings) {
     auto ec_key_result =
         SubtleUtilBoringSSL::GetNewEcKey(EllipticCurveType::NIST_P256);
     ASSERT_TRUE(ec_key_result.ok()) << ec_key_result.status();
-    auto ec_key = std::move(ec_key_result.ValueOrDie());
+    auto ec_key = std::move(ec_key_result.value());
 
     auto signer_result =
         EcdsaSignBoringSsl::New(ec_key, HashType::SHA256, encoding);
     ASSERT_TRUE(signer_result.ok()) << signer_result.status();
-    auto signer = std::move(signer_result.ValueOrDie());
+    auto signer = std::move(signer_result.value());
 
     auto verifier_result =
         EcdsaVerifyBoringSsl::New(ec_key, HashType::SHA256,
@@ -97,12 +112,12 @@ TEST_F(EcdsaVerifyBoringSslTest, EncodingsMismatch) {
                                       ? EcdsaSignatureEncoding::IEEE_P1363
                                       : EcdsaSignatureEncoding::DER);
     ASSERT_TRUE(verifier_result.ok()) << verifier_result.status();
-    auto verifier = std::move(verifier_result.ValueOrDie());
+    auto verifier = std::move(verifier_result.value());
 
     std::string message = "some data to be signed";
     auto sign_result = signer->Sign(message);
     ASSERT_TRUE(sign_result.ok()) << sign_result.status();
-    std::string signature = sign_result.ValueOrDie();
+    std::string signature = sign_result.value();
     EXPECT_NE(signature, message);
     auto status = verifier->Verify(signature, message);
     EXPECT_FALSE(status.ok()) << status;
@@ -110,8 +125,12 @@ TEST_F(EcdsaVerifyBoringSslTest, EncodingsMismatch) {
 }
 
 TEST_F(EcdsaVerifyBoringSslTest, NewErrors) {
-  auto ec_key = SubtleUtilBoringSSL::GetNewEcKey(EllipticCurveType::NIST_P256)
-                    .ValueOrDie();
+  if (IsFipsModeEnabled() && !FIPS_mode()) {
+    GTEST_SKIP()
+        << "Test is skipped if kOnlyUseFips but BoringCrypto is unavailable.";
+  }
+  auto ec_key =
+      SubtleUtilBoringSSL::GetNewEcKey(EllipticCurveType::NIST_P256).value();
   auto verifier_result = EcdsaVerifyBoringSsl::New(
       ec_key, HashType::SHA1, EcdsaSignatureEncoding::IEEE_P1363);
   EXPECT_FALSE(verifier_result.ok()) << verifier_result.status();
@@ -160,13 +179,13 @@ bool TestSignatures(const std::string& filename, bool allow_skipping,
       }
       continue;
     }
-    auto verifier = std::move(verifier_result.ValueOrDie());
+    auto verifier = std::move(verifier_result.value());
     for (const rapidjson::Value& test : test_group["tests"].GetArray()) {
       std::string expected = test["result"].GetString();
       std::string msg = WycheproofUtil::GetBytes(test["msg"]);
       std::string sig = WycheproofUtil::GetBytes(test["sig"]);
-      std::string id = absl::StrCat(test["tcId"].GetInt(), " ",
-                               test["comment"].GetString());
+      std::string id =
+          absl::StrCat(test["tcId"].GetInt(), " ", test["comment"].GetString());
       auto status = verifier->Verify(sig, msg);
       if (expected == "valid") {
         if (status.ok()) {
@@ -203,23 +222,68 @@ bool TestSignatures(const std::string& filename, bool allow_skipping,
 }
 
 TEST_F(EcdsaVerifyBoringSslTest, WycheproofCurveP256) {
+  if (IsFipsModeEnabled() && !FIPS_mode()) {
+    GTEST_SKIP()
+        << "Test is skipped if kOnlyUseFips but BoringCrypto is unavailable.";
+  }
   ASSERT_TRUE(TestSignatures("ecdsa_secp256r1_sha256_test.json", false,
                              subtle::EcdsaSignatureEncoding::DER));
 }
 
 TEST_F(EcdsaVerifyBoringSslTest, WycheproofCurveP384) {
+  if (IsFipsModeEnabled() && !FIPS_mode()) {
+    GTEST_SKIP()
+        << "Test is skipped if kOnlyUseFips but BoringCrypto is unavailable.";
+  }
   ASSERT_TRUE(TestSignatures("ecdsa_secp384r1_sha512_test.json", false,
                              subtle::EcdsaSignatureEncoding::DER));
 }
 
 TEST_F(EcdsaVerifyBoringSslTest, WycheproofCurveP521) {
+  if (IsFipsModeEnabled() && !FIPS_mode()) {
+    GTEST_SKIP()
+        << "Test is skipped if kOnlyUseFips but BoringCrypto is unavailable.";
+  }
   ASSERT_TRUE(TestSignatures("ecdsa_secp521r1_sha512_test.json", false,
                              subtle::EcdsaSignatureEncoding::DER));
 }
 
 TEST_F(EcdsaVerifyBoringSslTest, WycheproofWithIeeeP1363Encoding) {
+  if (IsFipsModeEnabled() && !FIPS_mode()) {
+    GTEST_SKIP()
+        << "Test is skipped if kOnlyUseFips but BoringCrypto is unavailable.";
+  }
   ASSERT_TRUE(TestSignatures("ecdsa_webcrypto_test.json", true,
                              subtle::EcdsaSignatureEncoding::IEEE_P1363));
+}
+
+// FIPS-only mode test
+TEST_F(EcdsaVerifyBoringSslTest, TestFipsFailWithoutBoringCrypto) {
+  if (!IsFipsModeEnabled() || FIPS_mode()) {
+    GTEST_SKIP()
+        << "Test assumes kOnlyUseFips but BoringCrypto is unavailable.";
+  }
+
+  auto ec_key =
+      SubtleUtilBoringSSL::GetNewEcKey(EllipticCurveType::NIST_P256).value();
+  EXPECT_THAT(EcdsaVerifyBoringSsl::New(ec_key, HashType::SHA256,
+                                        EcdsaSignatureEncoding::DER)
+                  .status(),
+              StatusIs(absl::StatusCode::kInternal));
+
+  ec_key =
+      SubtleUtilBoringSSL::GetNewEcKey(EllipticCurveType::NIST_P384).value();
+  EXPECT_THAT(EcdsaVerifyBoringSsl::New(ec_key, HashType::SHA256,
+                                        EcdsaSignatureEncoding::DER)
+                  .status(),
+              StatusIs(absl::StatusCode::kInternal));
+
+  ec_key =
+      SubtleUtilBoringSSL::GetNewEcKey(EllipticCurveType::NIST_P521).value();
+  EXPECT_THAT(EcdsaVerifyBoringSsl::New(ec_key, HashType::SHA256,
+                                        EcdsaSignatureEncoding::DER)
+                  .status(),
+              StatusIs(absl::StatusCode::kInternal));
 }
 
 }  // namespace

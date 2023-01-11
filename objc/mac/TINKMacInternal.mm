@@ -16,10 +16,10 @@
  **************************************************************************
  */
 
-#import "objc/mac/TINKMacInternal.h"
+#import "mac/TINKMacInternal.h"
 
-#import "objc/util/TINKErrors.h"
-#import "objc/util/TINKStrings.h"
+#import "util/TINKErrors.h"
+#import "util/TINKStrings.h"
 
 #include "absl/strings/string_view.h"
 #include "tink/mac.h"
@@ -49,7 +49,7 @@
     return nil;
   }
 
-  return TINKStringToNSData(st.ValueOrDie());
+  return TINKStringToNSData(st.value());
 }
 
 - (BOOL)verifyMac:(NSData *)mac forData:(NSData *)data error:(NSError **)error {

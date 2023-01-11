@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -32,8 +34,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/golang/protobuf/proto"
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	"google.golang.org/protobuf/proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 var (
@@ -92,6 +94,8 @@ func NewKey(kt *tinkpb.KeyTemplate) (proto.Message, error) {
 }
 
 // PrimitiveFromKeyData creates a new primitive for the key given in the given KeyData.
+// Note that the returned primitive does not add/remove the output prefix.
+// It is the caller's responsibility to handle this correctly, based on the key's output_prefix_type.
 func PrimitiveFromKeyData(kd *tinkpb.KeyData) (interface{}, error) {
 	if kd == nil {
 		return nil, fmt.Errorf("registry.PrimitiveFromKeyData: invalid key data")
@@ -101,6 +105,8 @@ func PrimitiveFromKeyData(kd *tinkpb.KeyData) (interface{}, error) {
 
 // Primitive creates a new primitive for the given serialized key using the KeyManager
 // identified by the given typeURL.
+// Note that the returned primitive does not add/remove the output prefix.
+// It is the caller's responsibility to handle this correctly, based on the key's output_prefix_type.
 func Primitive(typeURL string, sk []byte) (interface{}, error) {
 	if len(sk) == 0 {
 		return nil, fmt.Errorf("registry.Primitive: invalid serialized key")
@@ -129,4 +135,11 @@ func GetKMSClient(keyURI string) (KMSClient, error) {
 		}
 	}
 	return nil, fmt.Errorf("KMS client supporting %s not found", keyURI)
+}
+
+// ClearKMSClients removes all registered KMS clients.
+func ClearKMSClients() {
+	kmsClientsMu.Lock()
+	defer kmsClientsMu.Unlock()
+	kmsClients = []KMSClient{}
 }

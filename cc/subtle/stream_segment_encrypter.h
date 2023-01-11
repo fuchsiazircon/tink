@@ -17,6 +17,7 @@
 #ifndef TINK_SUBTLE_STREAM_SEGMENT_ENCRYPTER_H_
 #define TINK_SUBTLE_STREAM_SEGMENT_ENCRYPTER_H_
 
+#include <cstdint>
 #include <vector>
 
 #include "tink/util/status.h"
@@ -97,7 +98,7 @@ class StreamSegmentEncrypter {
   //   segment_overhead = ciphertext_segment_size - get_plaintext_segment_size()
   virtual int get_ciphertext_offset() const = 0;
 
-  virtual ~StreamSegmentEncrypter() {}
+  virtual ~StreamSegmentEncrypter() = default;
 
  protected:
   // Increments the segment number.

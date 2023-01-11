@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -35,7 +37,7 @@ func createKMSEnvelopeAEAD(t *testing.T) tink.AEAD {
 		t.Fatalf("failed to create parent AEAD: %v", err)
 	}
 
-	return aead.NewKMSEnvelopeAEAD(*aead.AES256GCMKeyTemplate(), parentAEAD)
+	return aead.NewKMSEnvelopeAEAD2(aead.AES256GCMKeyTemplate(), parentAEAD)
 }
 
 func TestKMSEnvelopeRoundtrip(t *testing.T) {

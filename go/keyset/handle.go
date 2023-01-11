@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -18,12 +20,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/golang/protobuf/proto"
+	"google.golang.org/protobuf/encoding/prototext"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/google/tink/go/core/primitiveset"
 	"github.com/google/tink/go/core/registry"
 	"github.com/google/tink/go/tink"
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 var errInvalidKeyset = fmt.Errorf("keyset.Handle: invalid keyset")
@@ -31,7 +34,16 @@ var errInvalidKeyset = fmt.Errorf("keyset.Handle: invalid keyset")
 // Handle provides access to a Keyset protobuf, to limit the exposure of actual protocol
 // buffers that hold sensitive key material.
 type Handle struct {
-	ks *tinkpb.Keyset
+	ks          *tinkpb.Keyset
+	annotations map[string]string
+}
+
+func newWithOptions(ks *tinkpb.Keyset, opts ...Option) (*Handle, error) {
+	h := &Handle{ks: ks}
+	if err := applyOptions(h, opts...); err != nil {
+		return nil, err
+	}
+	return h, nil
 }
 
 // NewHandle creates a keyset handle that contains a single fresh key generated according
@@ -55,7 +67,7 @@ func NewHandleWithNoSecrets(ks *tinkpb.Keyset) (*Handle, error) {
 	if ks == nil {
 		return nil, errors.New("keyset.Handle: nil keyset")
 	}
-	h := &Handle{ks}
+	h := &Handle{ks: ks}
 	if h.hasSecrets() {
 		// If you need to do this, you have to use func insecurecleartextkeyset.Read() instead.
 		return nil, errors.New("importing unencrypted secret key material is forbidden")
@@ -65,15 +77,20 @@ func NewHandleWithNoSecrets(ks *tinkpb.Keyset) (*Handle, error) {
 
 // Read tries to create a Handle from an encrypted keyset obtained via reader.
 func Read(reader Reader, masterKey tink.AEAD) (*Handle, error) {
+	return ReadWithAssociatedData(reader, masterKey, []byte{})
+}
+
+// ReadWithAssociatedData tries to create a Handle from an encrypted keyset obtained via reader using the provided associated data.
+func ReadWithAssociatedData(reader Reader, masterKey tink.AEAD, associatedData []byte) (*Handle, error) {
 	encryptedKeyset, err := reader.ReadEncrypted()
 	if err != nil {
 		return nil, err
 	}
-	ks, err := decrypt(encryptedKeyset, masterKey)
+	ks, err := decrypt(encryptedKeyset, masterKey, associatedData)
 	if err != nil {
 		return nil, err
 	}
-	return &Handle{ks}, nil
+	return &Handle{ks: ks}, nil
 }
 
 // ReadWithNoSecrets tries to create a keyset.Handle from a keyset obtained via reader.
@@ -110,22 +127,33 @@ func (h *Handle) Public() (*Handle, error) {
 		PrimaryKeyId: h.ks.PrimaryKeyId,
 		Key:          pubKeys,
 	}
-	return &Handle{ks}, nil
+	return &Handle{ks: ks}, nil
 }
 
 // String returns a string representation of the managed keyset.
 // The result does not contain any sensitive key material.
 func (h *Handle) String() string {
-	info, err := getKeysetInfo(h.ks)
+	c, err := prototext.MarshalOptions{}.Marshal(getKeysetInfo(h.ks))
 	if err != nil {
 		return ""
 	}
-	return info.String()
+	return string(c)
+}
+
+// KeysetInfo returns KeysetInfo representation of the managed keyset.
+// The result does not contain any sensitive key material.
+func (h *Handle) KeysetInfo() *tinkpb.KeysetInfo {
+	return getKeysetInfo(h.ks)
 }
 
 // Write encrypts and writes the enclosing keyset.
 func (h *Handle) Write(writer Writer, masterKey tink.AEAD) error {
-	encrypted, err := encrypt(h.ks, masterKey)
+	return h.WriteWithAssociatedData(writer, masterKey, []byte{})
+}
+
+// WriteWithAssociatedData encrypts and writes the enclosing keyset using the provided associated data.
+func (h *Handle) WriteWithAssociatedData(writer Writer, masterKey tink.AEAD, associatedData []byte) error {
+	encrypted, err := encrypt(h.ks, masterKey, associatedData)
 	if err != nil {
 		return err
 	}
@@ -169,6 +197,7 @@ func (h *Handle) PrimitivesWithKeyManager(km registry.KeyManager) (*primitiveset
 		return nil, fmt.Errorf("registry.PrimitivesWithKeyManager: invalid keyset: %s", err)
 	}
 	primitiveSet := primitiveset.New()
+	primitiveSet.Annotations = h.annotations
 	for _, key := range h.ks.Key {
 		if key.Status != tinkpb.KeyStatusType_ENABLED {
 			continue
@@ -208,9 +237,9 @@ func (h *Handle) hasSecrets() bool {
 		if k.KeyData.KeyMaterialType == tinkpb.KeyData_ASYMMETRIC_PRIVATE {
 			return true
 		}
-    if k.KeyData.KeyMaterialType == tinkpb.KeyData_SYMMETRIC {
-    	return true
-    }
+		if k.KeyData.KeyMaterialType == tinkpb.KeyData_SYMMETRIC {
+			return true
+		}
 	}
 	return false
 }
@@ -230,11 +259,11 @@ func publicKeyData(privKeyData *tinkpb.KeyData) (*tinkpb.KeyData, error) {
 	return pkm.PublicKeyData(privKeyData.Value)
 }
 
-func decrypt(encryptedKeyset *tinkpb.EncryptedKeyset, masterKey tink.AEAD) (*tinkpb.Keyset, error) {
+func decrypt(encryptedKeyset *tinkpb.EncryptedKeyset, masterKey tink.AEAD, associatedData []byte) (*tinkpb.Keyset, error) {
 	if encryptedKeyset == nil || masterKey == nil {
 		return nil, fmt.Errorf("keyset.Handle: invalid encrypted keyset")
 	}
-	decrypted, err := masterKey.Decrypt(encryptedKeyset.EncryptedKeyset, []byte{})
+	decrypted, err := masterKey.Decrypt(encryptedKeyset.EncryptedKeyset, associatedData)
 	if err != nil {
 		return nil, fmt.Errorf("keyset.Handle: decryption failed: %s", err)
 	}
@@ -245,56 +274,45 @@ func decrypt(encryptedKeyset *tinkpb.EncryptedKeyset, masterKey tink.AEAD) (*tin
 	return keyset, nil
 }
 
-func encrypt(keyset *tinkpb.Keyset, masterKey tink.AEAD) (*tinkpb.EncryptedKeyset, error) {
+func encrypt(keyset *tinkpb.Keyset, masterKey tink.AEAD, associatedData []byte) (*tinkpb.EncryptedKeyset, error) {
 	serializedKeyset, err := proto.Marshal(keyset)
 	if err != nil {
 		return nil, errInvalidKeyset
 	}
-	encrypted, err := masterKey.Encrypt(serializedKeyset, []byte{})
+	encrypted, err := masterKey.Encrypt(serializedKeyset, associatedData)
 	if err != nil {
 		return nil, fmt.Errorf("keyset.Handle: encrypted failed: %s", err)
 	}
 	// get keyset info
-	info, err := getKeysetInfo(keyset)
-	if err != nil {
-		return nil, fmt.Errorf("keyset.Handle: cannot get keyset info: %s", err)
-	}
 	encryptedKeyset := &tinkpb.EncryptedKeyset{
 		EncryptedKeyset: encrypted,
-		KeysetInfo:      info,
+		KeysetInfo:      getKeysetInfo(keyset),
 	}
 	return encryptedKeyset, nil
 }
 
 // getKeysetInfo returns a KeysetInfo from a Keyset protobuf.
-func getKeysetInfo(keyset *tinkpb.Keyset) (*tinkpb.KeysetInfo, error) {
+func getKeysetInfo(keyset *tinkpb.Keyset) *tinkpb.KeysetInfo {
 	if keyset == nil {
-		return nil, errors.New("keyset.Handle: keyset must be non nil")
+		panic("keyset.Handle: keyset must be non nil")
 	}
 	nKey := len(keyset.Key)
 	keyInfos := make([]*tinkpb.KeysetInfo_KeyInfo, nKey)
 	for i, key := range keyset.Key {
-		info, err := getKeyInfo(key)
-		if err != nil {
-			return nil, err
-		}
-		keyInfos[i] = info
+		keyInfos[i] = getKeyInfo(key)
 	}
 	return &tinkpb.KeysetInfo{
 		PrimaryKeyId: keyset.PrimaryKeyId,
 		KeyInfo:      keyInfos,
-	}, nil
+	}
 }
 
 // getKeyInfo returns a KeyInfo from a Key protobuf.
-func getKeyInfo(key *tinkpb.Keyset_Key) (*tinkpb.KeysetInfo_KeyInfo, error) {
-	if key == nil {
-		return nil, errors.New("keyset.Handle: keyset must be non nil")
-	}
+func getKeyInfo(key *tinkpb.Keyset_Key) *tinkpb.KeysetInfo_KeyInfo {
 	return &tinkpb.KeysetInfo_KeyInfo{
 		TypeUrl:          key.KeyData.TypeUrl,
 		Status:           key.Status,
 		KeyId:            key.KeyId,
 		OutputPrefixType: key.OutputPrefixType,
-	}, nil
+	}
 }
