@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -24,14 +26,12 @@ import (
 
 	"github.com/google/tink/go/internal"
 	"github.com/google/tink/go/keyset"
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 var (
-	// KeysetHandle creates a keyset.Handle from cleartext key material.
-	KeysetHandle = internal.KeysetHandle.(func(*tinkpb.Keyset) *keyset.Handle)
-	// KeysetMaterial returns the key material contained in a keyset.Handle.
-	KeysetMaterial = internal.KeysetMaterial.(func(*keyset.Handle) *tinkpb.Keyset)
+	keysetHandle   = internal.KeysetHandle.(func(*tinkpb.Keyset, ...keyset.Option) (*keyset.Handle, error))
+	keysetMaterial = internal.KeysetMaterial.(func(*keyset.Handle) *tinkpb.Keyset)
 
 	errInvalidKeyset = errors.New("insecurecleartextkeyset: invalid keyset")
 	errInvalidHandle = errors.New("insecurecleartextkeyset: invalid handle")
@@ -39,8 +39,8 @@ var (
 	errInvalidWriter = errors.New("insecurecleartextkeyset: invalid writer")
 )
 
-// Read creates a keyset.Handle from a a cleartext keyset obtained via r.
-func Read(r keyset.Reader) (*keyset.Handle, error) {
+// Read creates a keyset.Handle from a cleartext keyset obtained via r.
+func Read(r keyset.Reader, opts ...keyset.Option) (*keyset.Handle, error) {
 	if r == nil {
 		return nil, errInvalidReader
 	}
@@ -48,13 +48,13 @@ func Read(r keyset.Reader) (*keyset.Handle, error) {
 	if err != nil || ks == nil || len(ks.Key) == 0 {
 		return nil, errInvalidKeyset
 	}
-	return KeysetHandle(ks), nil
+	return keysetHandle(ks, opts...)
 }
 
 // Write exports the keyset from h to the given writer w without encrypting it.
 //
 // Storing secret key material in an unencrypted fashion is dangerous. If
-// feasible, you should use func keyset.Handle.Write() instead.
+// feasible, you should use [keyset.Handle.Write] instead.
 func Write(h *keyset.Handle, w keyset.Writer) error {
 	if h == nil {
 		return errInvalidHandle
@@ -63,4 +63,34 @@ func Write(h *keyset.Handle, w keyset.Writer) error {
 		return errInvalidWriter
 	}
 	return w.Write(KeysetMaterial(h))
+}
+
+// KeysetMaterial returns the key material contained in a keyset.Handle.
+func KeysetMaterial(h *keyset.Handle) *tinkpb.Keyset {
+	return keysetMaterial(h)
+}
+
+// KeysetHandle creates a keyset.Handle from cleartext key material.
+//
+// Callers should verify that the returned *keyset.Handle isn't nil.
+//
+// Deprecated: Use [Read] instead with a serialized keyset.
+//
+//	sks, err := proto.Marshal(ks)
+//	if err != nil {
+//		return err
+//	}
+//	h, err := insecurecleartextkeyset.Read(keyset.NewBinaryReader(bytes.NewBuffer(sks)))
+//	if err != nil {
+//		return err
+//	}
+func KeysetHandle(ks *tinkpb.Keyset) *keyset.Handle {
+	kh, err := keysetHandle(ks)
+	if err != nil {
+		// this *keyset.Handle can only return errors when *keyset.Option arguments
+		// are provided. To maintain backwards compatibility and avoid panic, it returns
+		// a nil value if an error happens.
+		return nil
+	}
+	return kh
 }

@@ -16,17 +16,16 @@
  **************************************************************************
  */
 
-#import "objc/TINKAeadFactory.h"
+#import "TINKAeadFactory.h"
 
 #import <Foundation/Foundation.h>
 
-#import "objc/TINKAead.h"
-#import "objc/TINKKeysetHandle.h"
-#import "objc/aead/TINKAeadInternal.h"
-#import "objc/core/TINKKeysetHandle_Internal.h"
-#import "objc/util/TINKErrors.h"
+#import "TINKAead.h"
+#import "TINKKeysetHandle.h"
+#import "aead/TINKAeadInternal.h"
+#import "core/TINKKeysetHandle_Internal.h"
+#import "util/TINKErrors.h"
 
-#include "tink/aead/aead_factory.h"
 #include "tink/keyset_handle.h"
 #include "tink/util/status.h"
 
@@ -42,11 +41,11 @@
     }
     return nil;
   }
-  id<TINKAead> aead = [[TINKAeadInternal alloc] initWithCCAead:std::move(st.ValueOrDie())];
+  id<TINKAead> aead = [[TINKAeadInternal alloc] initWithCCAead:std::move(st.value())];
   if (!aead) {
     if (error) {
       *error = TINKStatusToError(crypto::tink::util::Status(
-          crypto::tink::util::error::RESOURCE_EXHAUSTED, "Cannot initialize TINKAead"));
+          absl::StatusCode::kResourceExhausted, "Cannot initialize TINKAead"));
     }
     return nil;
   }

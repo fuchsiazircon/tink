@@ -16,12 +16,16 @@
 
 #include "tink/binary_keyset_reader.h"
 
+#include <ios>
 #include <iostream>
 #include <istream>
+#include <memory>
 #include <sstream>
+#include <string>
+#include <utility>
 
-#include "tink/util/test_util.h"
 #include "gtest/gtest.h"
+#include "tink/util/test_util.h"
 #include "proto/tink.pb.h"
 
 using crypto::tink::test::AddRawKey;
@@ -38,7 +42,7 @@ namespace {
 
 class BinaryKeysetReaderTest : public ::testing::Test {
  protected:
-  void SetUp() {
+  void SetUp() override {
     Keyset::Key key;
     AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
                KeyData::SYMMETRIC, &keyset_);
@@ -70,8 +74,8 @@ TEST_F(BinaryKeysetReaderTest, testReaderCreation) {
     std::unique_ptr<std::istream> null_stream(nullptr);
     auto reader_result = BinaryKeysetReader::New(std::move(null_stream));
     EXPECT_FALSE(reader_result.ok());
-    EXPECT_EQ(util::error::INVALID_ARGUMENT,
-              reader_result.status().error_code());
+    EXPECT_EQ(absl::StatusCode::kInvalidArgument,
+              reader_result.status().code());
   }
 
   {  // Good serialized keyset.
@@ -80,9 +84,8 @@ TEST_F(BinaryKeysetReaderTest, testReaderCreation) {
   }
 
   {  // Stream with good keyset.
-    std::unique_ptr<std::istream> good_keyset_stream(
-        new std::stringstream(std::string(good_serialized_keyset_),
-                              std::ios_base::in));
+    std::unique_ptr<std::istream> good_keyset_stream(new std::stringstream(
+        std::string(good_serialized_keyset_), std::ios_base::in));
     auto reader_result = BinaryKeysetReader::New(std::move(good_keyset_stream));
     EXPECT_TRUE(reader_result.ok()) << reader_result.status();
   }
@@ -93,85 +96,80 @@ TEST_F(BinaryKeysetReaderTest, testReaderCreation) {
   }
 
   {  // Stream with bad keyset.
-    std::unique_ptr<std::istream> bad_keyset_stream(
-        new std::stringstream(std::string(bad_serialized_keyset_),
-                              std::ios_base::in));
+    std::unique_ptr<std::istream> bad_keyset_stream(new std::stringstream(
+        std::string(bad_serialized_keyset_), std::ios_base::in));
     auto reader_result = BinaryKeysetReader::New(std::move(bad_keyset_stream));
     EXPECT_TRUE(reader_result.ok()) << reader_result.status();
   }
 }
 
 TEST_F(BinaryKeysetReaderTest, testReadFromString) {
-  {  // Good std::string.
+  {  // Good string.
     auto reader_result = BinaryKeysetReader::New(good_serialized_keyset_);
     EXPECT_TRUE(reader_result.ok()) << reader_result.status();
-    auto reader = std::move(reader_result.ValueOrDie());
+    auto reader = std::move(reader_result.value());
     auto read_result = reader->Read();
     EXPECT_TRUE(read_result.ok()) << read_result.status();
-    auto keyset = std::move(read_result.ValueOrDie());
+    auto keyset = std::move(read_result.value());
     EXPECT_EQ(good_serialized_keyset_, keyset->SerializeAsString());
   }
 
-  {  // Bad std::string.
+  {  // Bad string.
     auto reader_result = BinaryKeysetReader::New(bad_serialized_keyset_);
     EXPECT_TRUE(reader_result.ok()) << reader_result.status();
-    auto reader = std::move(reader_result.ValueOrDie());
+    auto reader = std::move(reader_result.value());
     auto read_result = reader->Read();
     EXPECT_FALSE(read_result.ok());
-    EXPECT_EQ(util::error::INVALID_ARGUMENT,
-              read_result.status().error_code());
+    EXPECT_EQ(absl::StatusCode::kInvalidArgument, read_result.status().code());
   }
 }
 
 TEST_F(BinaryKeysetReaderTest, testReadFromStream) {
   {  // Good stream.
-    std::unique_ptr<std::istream> good_keyset_stream(
-        new std::stringstream(std::string(good_serialized_keyset_),
-                              std::ios_base::in));
+    std::unique_ptr<std::istream> good_keyset_stream(new std::stringstream(
+        std::string(good_serialized_keyset_), std::ios_base::in));
     auto reader_result = BinaryKeysetReader::New(std::move(good_keyset_stream));
     EXPECT_TRUE(reader_result.ok()) << reader_result.status();
-    auto reader = std::move(reader_result.ValueOrDie());
+    auto reader = std::move(reader_result.value());
     auto read_result = reader->Read();
     EXPECT_TRUE(read_result.ok()) << read_result.status();
-    auto keyset = std::move(read_result.ValueOrDie());
+    auto keyset = std::move(read_result.value());
     EXPECT_EQ(good_serialized_keyset_, keyset->SerializeAsString());
   }
 
   {  // Bad stream.
-    std::unique_ptr<std::istream> bad_keyset_stream(
-        new std::stringstream(std::string(bad_serialized_keyset_),
-                              std::ios_base::in));
+    std::unique_ptr<std::istream> bad_keyset_stream(new std::stringstream(
+        std::string(bad_serialized_keyset_), std::ios_base::in));
     auto reader_result = BinaryKeysetReader::New(std::move(bad_keyset_stream));
     EXPECT_TRUE(reader_result.ok()) << reader_result.status();
-    auto reader = std::move(reader_result.ValueOrDie());
+    auto reader = std::move(reader_result.value());
     auto read_result = reader->Read();
     EXPECT_FALSE(read_result.ok());
-    EXPECT_EQ(util::error::INVALID_ARGUMENT,
-              read_result.status().error_code());
+    EXPECT_EQ(absl::StatusCode::kInvalidArgument, read_result.status().code());
   }
 }
 
 TEST_F(BinaryKeysetReaderTest, testReadEncryptedFromString) {
-  {  // Good std::string.
+  {  // Good string.
     auto reader_result =
         BinaryKeysetReader::New(good_serialized_encrypted_keyset_);
     EXPECT_TRUE(reader_result.ok()) << reader_result.status();
-    auto reader = std::move(reader_result.ValueOrDie());
+    auto reader = std::move(reader_result.value());
     auto read_encrypted_result = reader->ReadEncrypted();
     EXPECT_TRUE(read_encrypted_result.ok()) << read_encrypted_result.status();
-    auto encrypted_keyset = std::move(read_encrypted_result.ValueOrDie());
+    auto encrypted_keyset = std::move(read_encrypted_result.value());
     EXPECT_EQ(good_serialized_encrypted_keyset_,
               encrypted_keyset->SerializeAsString());
   }
 
-  {  // Bad std::string.
+  {  // Bad string.
     auto reader_result = BinaryKeysetReader::New(bad_serialized_keyset_);
     EXPECT_TRUE(reader_result.ok()) << reader_result.status();
-    auto reader = std::move(reader_result.ValueOrDie());
+    auto reader = std::move(reader_result.value());
     auto read_encrypted_result = reader->ReadEncrypted();
     EXPECT_FALSE(read_encrypted_result.ok());
-    EXPECT_EQ(util::error::INVALID_ARGUMENT,
-              read_encrypted_result.status().error_code());
+    EXPECT_EQ(absl::StatusCode::kInvalidArgument,
+              read_encrypted_result.status().code());
   }
 }
 
@@ -183,25 +181,24 @@ TEST_F(BinaryKeysetReaderTest, testReadEncryptedFromStream) {
     auto reader_result =
         BinaryKeysetReader::New(std::move(good_encrypted_keyset_stream));
     EXPECT_TRUE(reader_result.ok()) << reader_result.status();
-    auto reader = std::move(reader_result.ValueOrDie());
+    auto reader = std::move(reader_result.value());
     auto read_encrypted_result = reader->ReadEncrypted();
     EXPECT_TRUE(read_encrypted_result.ok()) << read_encrypted_result.status();
-    auto encrypted_keyset = std::move(read_encrypted_result.ValueOrDie());
+    auto encrypted_keyset = std::move(read_encrypted_result.value());
     EXPECT_EQ(good_serialized_encrypted_keyset_,
               encrypted_keyset->SerializeAsString());
   }
 
-  {  // Bad std::string.
-    std::unique_ptr<std::istream> bad_keyset_stream(
-        new std::stringstream(std::string(bad_serialized_keyset_),
-                              std::ios_base::in));
+  {  // Bad string.
+    std::unique_ptr<std::istream> bad_keyset_stream(new std::stringstream(
+        std::string(bad_serialized_keyset_), std::ios_base::in));
     auto reader_result = BinaryKeysetReader::New(std::move(bad_keyset_stream));
     EXPECT_TRUE(reader_result.ok()) << reader_result.status();
-    auto reader = std::move(reader_result.ValueOrDie());
+    auto reader = std::move(reader_result.value());
     auto read_encrypted_result = reader->ReadEncrypted();
     EXPECT_FALSE(read_encrypted_result.ok());
-    EXPECT_EQ(util::error::INVALID_ARGUMENT,
-              read_encrypted_result.status().error_code());
+    EXPECT_EQ(absl::StatusCode::kInvalidArgument,
+              read_encrypted_result.status().code());
   }
 }
 

@@ -16,14 +16,16 @@
 #ifndef TINK_SIGNATURE_ED25519_SIGN_KEY_MANAGER_H_
 #define TINK_SIGNATURE_ED25519_SIGN_KEY_MANAGER_H_
 
-#include <algorithm>
-#include <vector>
+#include <memory>
+#include <string>
 
-#include "absl/strings/string_view.h"
+#include "absl/memory/memory.h"
+#include "absl/strings/str_cat.h"
 #include "tink/core/private_key_type_manager.h"
 #include "tink/public_key_sign.h"
 #include "tink/util/constants.h"
 #include "tink/util/errors.h"
+#include "tink/util/input_stream_util.h"
 #include "tink/util/protobuf_helper.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
@@ -72,10 +74,15 @@ class Ed25519SignKeyManager
     return private_key.public_key();
   }
 
+  crypto::tink::util::StatusOr<google::crypto::tink::Ed25519PrivateKey>
+  DeriveKey(const google::crypto::tink::Ed25519KeyFormat& key_format,
+            InputStream* input_stream) const override;
+
  private:
   const std::string key_type_ =
       absl::StrCat(kTypeGoogleapisCom,
                    google::crypto::tink::Ed25519PrivateKey().GetTypeName());
+  static constexpr int kEd25519SecretSeedSize = 32;
 };
 
 }  // namespace tink

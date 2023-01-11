@@ -16,38 +16,46 @@
  **************************************************************************
  */
 
-#import "objc/TINKDeterministicAeadFactory.h"
+#import "TINKDeterministicAeadFactory.h"
 
 #import <XCTest/XCTest.h>
 
-#import "objc/TINKDeterministicAead.h"
-#import "objc/TINKDeterministicAeadConfig.h"
-#import "objc/TINKDeterministicAeadFactory.h"
-#import "objc/TINKKeysetHandle.h"
-#import "objc/core/TINKKeysetHandle_Internal.h"
-#import "objc/util/TINKStrings.h"
+#include <memory>
+#include <string>
+#include <utility>
 
+#import "TINKDeterministicAead.h"
+#import "TINKDeterministicAeadConfig.h"
+#import "TINKDeterministicAeadFactory.h"
+#import "TINKKeysetHandle.h"
+#import "core/TINKKeysetHandle_Internal.h"
+#import "util/TINKStrings.h"
+
+#include "absl/status/status.h"
 #include "tink/crypto_format.h"
 #include "tink/daead/aes_siv_key_manager.h"
 #include "tink/daead/deterministic_aead_config.h"
 #include "tink/deterministic_aead.h"
+#include "tink/insecure_secret_key_access.h"
 #include "tink/keyset_handle.h"
-#include "tink/util/test_keyset_handle.h"
+#include "tink/proto_keyset_format.h"
 #include "tink/util/status.h"
 #include "tink/util/test_util.h"
-#include "proto/aes_siv.pb.h"
-#include "proto/tink.pb.h"
+#include "third_party/tink/objc/proto_redirect/tink_cc_pb_redirect.h"
+#include "third_party/tink/objc/proto_redirect/aes_siv_cc_pb_redirect.h"
 
-using crypto::tink::AesSivKeyManager;
-using crypto::tink::KeyFactory;
-using crypto::tink::TestKeysetHandle;
-using crypto::tink::test::AddRawKey;
-using crypto::tink::test::AddTinkKey;
-using google::crypto::tink::AesSivKey;
-using google::crypto::tink::AesSivKeyFormat;
-using google::crypto::tink::KeyData;
-using google::crypto::tink::Keyset;
-using google::crypto::tink::KeyStatusType;
+using ::crypto::tink::AesSivKeyManager;
+using ::crypto::tink::InsecureSecretKeyAccess;
+using ::crypto::tink::KeysetHandle;
+using ::crypto::tink::ParseKeysetFromProtoKeysetFormat;
+using ::crypto::tink::test::AddRawKey;
+using ::crypto::tink::test::AddTinkKey;
+using ::crypto::tink::util::StatusOr;
+using ::google::crypto::tink::AesSivKey;
+using ::google::crypto::tink::AesSivKeyFormat;
+using ::google::crypto::tink::KeyData;
+using ::google::crypto::tink::Keyset;
+using ::google::crypto::tink::KeyStatusType;
 
 @interface TINKDeterministicAeadFactoryTest : XCTestCase
 @end
@@ -55,17 +63,25 @@ using google::crypto::tink::KeyStatusType;
 @implementation TINKDeterministicAeadFactoryTest
 
 - (void)testEmptyKeyset {
+  NSError *error = nil;
+  TINKDeterministicAeadConfig *aeadConfig =
+      [[TINKDeterministicAeadConfig alloc] initWithError:&error];
+  XCTAssertNotNil(aeadConfig);
+  XCTAssertNil(error);
+
   Keyset keyset;
-  TINKKeysetHandle *handle =
-      [[TINKKeysetHandle alloc] initWithCCKeysetHandle:TestKeysetHandle::GetKeysetHandle(keyset)];
+  StatusOr<KeysetHandle> ccKeysetHandle =
+      ParseKeysetFromProtoKeysetFormat(keyset.SerializeAsString(), InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(ccKeysetHandle.ok());
+  TINKKeysetHandle *handle = [[TINKKeysetHandle alloc]
+      initWithCCKeysetHandle:absl::make_unique<KeysetHandle>(*ccKeysetHandle)];
   XCTAssertNotNil(handle);
 
-  NSError *error = nil;
   id<TINKDeterministicAead> aead = [TINKDeterministicAeadFactory primitiveWithKeysetHandle:handle
                                                                                      error:&error];
   XCTAssertNil(aead);
   XCTAssertNotNil(error);
-  XCTAssertTrue(error.code == crypto::tink::util::error::INVALID_ARGUMENT);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kInvalidArgument);
   XCTAssertTrue([error.localizedFailureReason containsString:@"at least one key"]);
 }
 
@@ -78,15 +94,15 @@ using google::crypto::tink::KeyStatusType;
   // Prepare a Keyset.
   Keyset keyset;
   uint32_t key_id_1 = 1234543;
-  auto new_key = AesSivKeyManager().CreateKey(key_format).ValueOrDie();
+  auto new_key = AesSivKeyManager().CreateKey(key_format).value();
   AddTinkKey(key_type, key_id_1, new_key, KeyStatusType::ENABLED, KeyData::SYMMETRIC, &keyset);
 
   uint32_t key_id_2 = 726329;
-  new_key = AesSivKeyManager().CreateKey(key_format).ValueOrDie();
+  new_key = AesSivKeyManager().CreateKey(key_format).value();
   AddRawKey(key_type, key_id_2, new_key, KeyStatusType::ENABLED, KeyData::SYMMETRIC, &keyset);
 
   uint32_t key_id_3 = 7213743;
-  new_key = AesSivKeyManager().CreateKey(key_format).ValueOrDie();
+  new_key = AesSivKeyManager().CreateKey(key_format).value();
   AddTinkKey(key_type, key_id_3, new_key, KeyStatusType::ENABLED, KeyData::SYMMETRIC, &keyset);
 
   keyset.set_primary_key_id(key_id_3);
@@ -97,8 +113,11 @@ using google::crypto::tink::KeyStatusType;
   XCTAssertNotNil(aeadConfig);
   XCTAssertNil(error);
 
-  TINKKeysetHandle *handle =
-      [[TINKKeysetHandle alloc] initWithCCKeysetHandle:TestKeysetHandle::GetKeysetHandle(keyset)];
+  StatusOr<KeysetHandle> ccKeysetHandle =
+      ParseKeysetFromProtoKeysetFormat(keyset.SerializeAsString(), InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(ccKeysetHandle.ok());
+  TINKKeysetHandle *handle = [[TINKKeysetHandle alloc]
+      initWithCCKeysetHandle:absl::make_unique<KeysetHandle>(*ccKeysetHandle)];
   XCTAssertNotNil(handle);
 
   id<TINKDeterministicAead> aead = [TINKDeterministicAeadFactory primitiveWithKeysetHandle:handle
@@ -124,12 +143,12 @@ using google::crypto::tink::KeyStatusType;
   // Create raw ciphertext with 2nd key, and decrypt with Aead-instance.
   AesSivKey raw_key;
   XCTAssertTrue(raw_key.ParseFromString(keyset.key(1).key_data().value()));
-  auto raw_aead = std::move(AesSivKeyManager()
-                            .GetPrimitive<crypto::tink::DeterministicAead>(raw_key).ValueOrDie());
+  auto raw_aead =
+      std::move(AesSivKeyManager().GetPrimitive<crypto::tink::DeterministicAead>(raw_key).value());
   std::string raw_ciphertext = raw_aead
                                    ->EncryptDeterministically(absl::string_view("some_plaintext"),
                                                               absl::string_view("some_aad"))
-                                   .ValueOrDie();
+                                   .value();
   ciphertext = TINKStringToNSData(raw_ciphertext);
 
   decrypted = [aead decryptDeterministically:ciphertext withAssociatedData:aad error:&error];
