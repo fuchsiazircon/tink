@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -15,10 +17,11 @@
 #ifndef TINK_INTEGRATION_GCPKMS_GCP_KMS_AEAD_H_
 #define TINK_INTEGRATION_GCPKMS_GCP_KMS_AEAD_H_
 
-#include "absl/strings/string_view.h"
+#include <memory>
+#include <string>
 
 #include "google/cloud/kms/v1/service.grpc.pb.h"
-
+#include "absl/strings/string_view.h"
 #include "tink/aead.h"
 #include "tink/util/statusor.h"
 
@@ -50,7 +53,7 @@ class GcpKmsAead : public Aead {
       absl::string_view ciphertext,
       absl::string_view associated_data) const override;
 
-  virtual ~GcpKmsAead() {}
+  virtual ~GcpKmsAead() = default;
 
  private:
   GcpKmsAead(

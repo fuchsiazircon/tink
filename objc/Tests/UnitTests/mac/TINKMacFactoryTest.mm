@@ -16,39 +16,46 @@
  **************************************************************************
  */
 
-#import "objc/TINKAeadFactory.h"
+#import "TINKAeadFactory.h"
 
 #import <XCTest/XCTest.h>
 
-#import "objc/TINKKeysetHandle.h"
-#import "objc/TINKMac.h"
-#import "objc/TINKMacConfig.h"
-#import "objc/TINKMacFactory.h"
-#import "objc/core/TINKKeysetHandle_Internal.h"
-#import "objc/util/TINKStrings.h"
+#include <memory>
+#include <string>
+#include <utility>
 
+#import "TINKKeysetHandle.h"
+#import "TINKMac.h"
+#import "TINKMacConfig.h"
+#import "TINKMacFactory.h"
+#import "core/TINKKeysetHandle_Internal.h"
+#import "util/TINKStrings.h"
+
+#include "absl/status/status.h"
 #include "tink/crypto_format.h"
+#include "tink/insecure_secret_key_access.h"
 #include "tink/keyset_handle.h"
 #include "tink/mac.h"
 #include "tink/mac/hmac_key_manager.h"
 #include "tink/mac/mac_config.h"
+#include "tink/proto_keyset_format.h"
 #include "tink/util/status.h"
-#include "tink/util/test_keyset_handle.h"
 #include "tink/util/test_util.h"
-#include "proto/hmac.pb.h"
-#include "proto/tink.pb.h"
+#include "third_party/tink/objc/proto_redirect/tink_cc_pb_redirect.h"
+#include "third_party/tink/objc/proto_redirect/hmac_cc_pb_redirect.h"
 
-using crypto::tink::HmacKeyManager;
-using crypto::tink::KeyFactory;
-using crypto::tink::TestKeysetHandle;
-using crypto::tink::test::AddRawKey;
-using crypto::tink::test::AddTinkKey;
-using google::crypto::tink::HashType;
-using google::crypto::tink::HmacKey;
-using google::crypto::tink::HmacKeyFormat;
-using google::crypto::tink::KeyData;
-using google::crypto::tink::Keyset;
-using google::crypto::tink::KeyStatusType;
+using ::crypto::tink::HmacKeyManager;
+using ::crypto::tink::InsecureSecretKeyAccess;
+using ::crypto::tink::KeysetHandle;
+using ::crypto::tink::test::AddRawKey;
+using ::crypto::tink::test::AddTinkKey;
+using ::crypto::tink::util::StatusOr;
+using ::google::crypto::tink::HashType;
+using ::google::crypto::tink::HmacKey;
+using ::google::crypto::tink::HmacKeyFormat;
+using ::google::crypto::tink::KeyData;
+using ::google::crypto::tink::Keyset;
+using ::google::crypto::tink::KeyStatusType;
 
 @interface TINKMacFactoryTest : XCTestCase
 @end
@@ -57,15 +64,18 @@ using google::crypto::tink::KeyStatusType;
 
 - (void)testEmptyKeyset {
   Keyset keyset;
-  TINKKeysetHandle *handle =
-      [[TINKKeysetHandle alloc] initWithCCKeysetHandle:TestKeysetHandle::GetKeysetHandle(keyset)];
+  StatusOr<KeysetHandle> cc_keyset_handle =
+      ParseKeysetFromProtoKeysetFormat(keyset.SerializeAsString(), InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(cc_keyset_handle.ok());
+  TINKKeysetHandle *handle = [[TINKKeysetHandle alloc]
+      initWithCCKeysetHandle:absl::make_unique<KeysetHandle>(*cc_keyset_handle)];
   XCTAssertNotNil(handle);
 
   NSError *error = nil;
   id<TINKMac> mac = [TINKMacFactory primitiveWithKeysetHandle:handle error:&error];
   XCTAssertNil(mac);
   XCTAssertNotNil(error);
-  XCTAssertTrue(error.code == crypto::tink::util::error::INVALID_ARGUMENT);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kInvalidArgument);
   XCTAssertTrue([error.localizedFailureReason containsString:@"at least one key"]);
 }
 
@@ -82,15 +92,15 @@ using google::crypto::tink::KeyStatusType;
   // Prepare a Keyset.
   Keyset keyset;
   uint32_t key_id_1 = 1234543;
-  HmacKey new_key = HmacKeyManager().CreateKey(key_format).ValueOrDie();
+  HmacKey new_key = HmacKeyManager().CreateKey(key_format).value();
   AddTinkKey(key_type, key_id_1, new_key, KeyStatusType::ENABLED, KeyData::SYMMETRIC, &keyset);
 
   uint32_t key_id_2 = 726329;
-  new_key = HmacKeyManager().CreateKey(key_format).ValueOrDie();
+  new_key = HmacKeyManager().CreateKey(key_format).value();
   AddRawKey(key_type, key_id_2, new_key, KeyStatusType::ENABLED, KeyData::SYMMETRIC, &keyset);
 
   uint32_t key_id_3 = 7213743;
-  new_key = HmacKeyManager().CreateKey(key_format).ValueOrDie();
+  new_key = HmacKeyManager().CreateKey(key_format).value();
   AddTinkKey(key_type, key_id_3, new_key, KeyStatusType::ENABLED, KeyData::SYMMETRIC, &keyset);
 
   keyset.set_primary_key_id(key_id_3);
@@ -100,8 +110,11 @@ using google::crypto::tink::KeyStatusType;
   XCTAssertNotNil(macConfig);
   XCTAssertNil(error);
 
-  TINKKeysetHandle *handle =
-      [[TINKKeysetHandle alloc] initWithCCKeysetHandle:TestKeysetHandle::GetKeysetHandle(keyset)];
+  StatusOr<KeysetHandle> cc_keyset_handle =
+      ParseKeysetFromProtoKeysetFormat(keyset.SerializeAsString(), InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(cc_keyset_handle.ok());
+  TINKKeysetHandle *handle = [[TINKKeysetHandle alloc]
+      initWithCCKeysetHandle:absl::make_unique<KeysetHandle>(*cc_keyset_handle)];
   XCTAssertNotNil(handle);
 
   id<TINKMac> mac = [TINKMacFactory primitiveWithKeysetHandle:handle error:&error];
@@ -123,18 +136,18 @@ using google::crypto::tink::KeyStatusType;
   XCTAssertFalse([mac verifyMac:computedMac
                         forData:[@"bad data for mac" dataUsingEncoding:NSUTF8StringEncoding]
                           error:&error]);
-  XCTAssertTrue(error.code == crypto::tink::util::error::INVALID_ARGUMENT);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kInvalidArgument);
   XCTAssertTrue([error.localizedFailureReason containsString:@"verification failed"]);
 
   // One more time with the wrong mac.
   XCTAssertFalse([mac verifyMac:[@"some bad mac value" dataUsingEncoding:NSUTF8StringEncoding]
                         forData:data
                           error:&error]);
-  XCTAssertTrue(error.code == crypto::tink::util::error::INVALID_ARGUMENT);
+  XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kInvalidArgument);
   XCTAssertTrue([error.localizedFailureReason containsString:@"verification failed"]);
 
   const char *dataBytes = (const char *)data.bytes;
-  XCTAssertTrue(dataBytes != NULL);
+  XCTAssertTrue(dataBytes != nullptr);
 
   // Flip all the bits in data one by one.
   for (NSUInteger byteIndex = 0; byteIndex < data.length; byteIndex++) {
@@ -152,13 +165,13 @@ using google::crypto::tink::KeyStatusType;
 
       XCTAssertFalse(
           [mac verifyMac:computedMac forData:[NSData dataWithData:mutableData] error:&error]);
-      XCTAssertTrue(error.code == crypto::tink::util::error::INVALID_ARGUMENT);
+      XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kInvalidArgument);
       XCTAssertTrue([error.localizedFailureReason containsString:@"verification failed"]);
     }
   }
 
   const char *macBytes = (const char *)computedMac.bytes;
-  XCTAssertTrue(macBytes != NULL);
+  XCTAssertTrue(macBytes != nullptr);
 
   // Flip all the bits in the MAC one by one.
   for (NSUInteger byteIndex = 0; byteIndex < computedMac.length; byteIndex++) {
@@ -175,7 +188,7 @@ using google::crypto::tink::KeyStatusType;
       mutableBytes[byteIndex] = flippedByte;
 
       XCTAssertFalse([mac verifyMac:[NSData dataWithData:mutableMac] forData:data error:&error]);
-      XCTAssertTrue(error.code == crypto::tink::util::error::INVALID_ARGUMENT);
+      XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kInvalidArgument);
       XCTAssertTrue([error.localizedFailureReason containsString:@"verification failed"]);
     }
   }

@@ -16,15 +16,16 @@
  **************************************************************************
  */
 
-#import "objc/TINKMacKeyTemplate.h"
+#import "TINKMacKeyTemplate.h"
 
-#import "objc/TINKKeyTemplate.h"
-#import "objc/core/TINKKeyTemplate_Internal.h"
-#import "objc/util/TINKErrors.h"
+#import "TINKKeyTemplate.h"
+#import "core/TINKKeyTemplate_Internal.h"
+#import "util/TINKErrors.h"
 
+#include "absl/status/status.h"
 #include "tink/mac/mac_key_templates.h"
 #include "tink/util/status.h"
-#include "proto/tink.pb.h"
+#include "third_party/tink/objc/proto_redirect/tink_cc_pb_redirect.h"
 
 @implementation TINKMacKeyTemplate
 
@@ -48,10 +49,14 @@
       ccKeyTemplate = const_cast<google::crypto::tink::KeyTemplate *>(
           &crypto::tink::MacKeyTemplates::HmacSha512());
       break;
+    case TINKAesCmac:
+      ccKeyTemplate = const_cast<google::crypto::tink::KeyTemplate *>(
+          &crypto::tink::MacKeyTemplates::AesCmac());
+      break;
     default:
       if (error) {
         *error = TINKStatusToError(crypto::tink::util::Status(
-            crypto::tink::util::error::INVALID_ARGUMENT, "Invalid TINKMacKeyTemplate"));
+            absl::StatusCode::kInvalidArgument, "Invalid TINKMacKeyTemplate"));
       }
       return nil;
   }

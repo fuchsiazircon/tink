@@ -17,6 +17,8 @@
 #ifndef TINK_AEAD_H_
 #define TINK_AEAD_H_
 
+#include <string>
+
 #include "absl/strings/string_view.h"
 #include "tink/util/statusor.h"
 
@@ -29,15 +31,16 @@ namespace tink {
 // chosen ciphertext attacks.  Encryption with associated data ensures
 // authenticity and integrity of that data, but not its secrecy.
 // (see RFC 5116, https://tools.ietf.org/html/rfc5116)
+//
+// Implementations are expected to be thread safe.
 class Aead {
  public:
   // Encrypts 'plaintext' with 'associated_data' as associated data,
   // and returns the resulting ciphertext.
   // The ciphertext allows for checking authenticity and integrity
-  // of the associated data , but does not guarantee its secrecy.
+  // of the associated data, but does not guarantee its secrecy.
   virtual crypto::tink::util::StatusOr<std::string> Encrypt(
-      absl::string_view plaintext,
-      absl::string_view associated_data) const = 0;
+      absl::string_view plaintext, absl::string_view associated_data) const = 0;
 
   // Decrypts 'ciphertext' with 'associated_data' as associated data,
   // and returns the resulting plaintext.
@@ -48,7 +51,7 @@ class Aead {
       absl::string_view ciphertext,
       absl::string_view associated_data) const = 0;
 
-  virtual ~Aead() {}
+  virtual ~Aead() = default;
 };
 
 }  // namespace tink

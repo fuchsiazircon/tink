@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -24,24 +26,28 @@ import (
 	"fmt"
 
 	"github.com/google/tink/go/core/cryptofmt"
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 // Entry represents a single entry in the keyset. In addition to the actual
 // primitive, it holds the identifier and status of the primitive.
 type Entry struct {
+	KeyID      uint32
 	Primitive  interface{}
 	Prefix     string
 	PrefixType tinkpb.OutputPrefixType
 	Status     tinkpb.KeyStatusType
+	TypeURL    string
 }
 
-func newEntry(p interface{}, prefix string, prefixType tinkpb.OutputPrefixType, status tinkpb.KeyStatusType) *Entry {
+func newEntry(keyID uint32, p interface{}, prefix string, prefixType tinkpb.OutputPrefixType, status tinkpb.KeyStatusType, typeURL string) *Entry {
 	return &Entry{
+		KeyID:      keyID,
 		Primitive:  p,
 		Prefix:     prefix,
 		Status:     status,
 		PrefixType: prefixType,
+		TypeURL:    typeURL,
 	}
 }
 
@@ -64,13 +70,16 @@ type PrimitiveSet struct {
 	// primitives sharing the prefix). This allows quickly retrieving the
 	// primitives sharing some particular prefix.
 	Entries map[string][]*Entry
+
+	Annotations map[string]string
 }
 
 // New returns an empty instance of PrimitiveSet.
 func New() *PrimitiveSet {
 	return &PrimitiveSet{
-		Primary: nil,
-		Entries: make(map[string][]*Entry),
+		Primary:     nil,
+		Entries:     make(map[string][]*Entry),
+		Annotations: nil,
 	}
 }
 
@@ -93,14 +102,24 @@ func (ps *PrimitiveSet) Add(p interface{}, key *tinkpb.Keyset_Key) (*Entry, erro
 	if key == nil || p == nil {
 		return nil, fmt.Errorf("primitive_set: key and primitive must not be nil")
 	}
-	if key.Status != tinkpb.KeyStatusType_ENABLED {
-		return nil, fmt.Errorf("The key must be ENABLED")
+	if key.GetKeyData() == nil {
+		return nil, fmt.Errorf("primitive_set: keyData must not be nil")
+	}
+	if key.GetStatus() != tinkpb.KeyStatusType_ENABLED {
+		return nil, fmt.Errorf("primitive_set: The key must be ENABLED")
 	}
 	prefix, err := cryptofmt.OutputPrefix(key)
 	if err != nil {
 		return nil, fmt.Errorf("primitive_set: %s", err)
 	}
-	e := newEntry(p, prefix, key.OutputPrefixType, key.Status)
+	e := newEntry(
+		key.GetKeyId(),
+		p,
+		prefix,
+		key.GetOutputPrefixType(),
+		key.GetStatus(),
+		key.GetKeyData().GetTypeUrl(),
+	)
 	ps.Entries[prefix] = append(ps.Entries[prefix], e)
 	return e, nil
 }
