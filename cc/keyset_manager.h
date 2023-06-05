@@ -16,6 +16,8 @@
 #ifndef TINK_KEYSET_MANAGER_H_
 #define TINK_KEYSET_MANAGER_H_
 
+#include <memory>
+
 #include "absl/base/thread_annotations.h"
 #include "absl/synchronization/mutex.h"
 #include "tink/util/status.h"
@@ -34,7 +36,7 @@ class KeysetHandle;
 class KeysetManager {
  public:
   // Constructs a KeysetManager with an empty Keyset.
-  KeysetManager() {}
+  KeysetManager() = default;
 
   // Creates a new KeysetManager that contains a Keyset with a single key
   // generated freshly according the specification in 'key_template'.

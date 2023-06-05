@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -17,12 +19,13 @@
 
 #include <memory>
 
-#include "absl/strings/string_view.h"
-#include "absl/synchronization/mutex.h"
 #include "aws/core/auth/AWSCredentialsProvider.h"
 #include "aws/kms/KMSClient.h"
+#include "absl/strings/string_view.h"
+#include "absl/synchronization/mutex.h"
 #include "tink/aead.h"
 #include "tink/kms_client.h"
+#include "tink/kms_clients.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 
@@ -31,40 +34,46 @@ namespace tink {
 namespace integration {
 namespace awskms {
 
-
-// AwsKmsClient is an implementation of KmsClient for
-// <a href="https://aws.amazon.com/kms/">AWS KMS</a>
-class AwsKmsClient : public crypto::tink::KmsClient  {
+// AwsKmsClient is an implementation of KmsClient for AWS KMS
+// (https://aws.amazon.com/kms/).
+class AwsKmsClient : public crypto::tink::KmsClient {
  public:
-  // Creates a new AwsKmsClient that is bound to the key specified in 'key_uri',
-  // and that uses the specifed credentials when communicating with the KMS.
-  //
-  // Either of arguments can be empty.
-  // If 'key_uri' is empty, then the client is not bound to any particular key.
-  // If 'credential_path' is empty, then default credentials will be used.
-  static crypto::tink::util::StatusOr<std::unique_ptr<AwsKmsClient>>
-  New(absl::string_view key_uri, absl::string_view credentials_path);
+  // Move only.
+  AwsKmsClient(AwsKmsClient&& other) = default;
+  AwsKmsClient& operator=(AwsKmsClient&& other) = default;
+  AwsKmsClient(const AwsKmsClient&) = delete;
+  AwsKmsClient& operator=(const AwsKmsClient&) = delete;
 
-  // Returns true iff this client does support KMS key specified by 'key_uri'.
+  // Creates a new AwsKmsClient that is bound to the key specified in `key_uri`,
+  // if not empty, and that uses the credentials in `credentials_path`, if not
+  // empty, or the default ones to authenticate to the KMS.
+  //
+  // If `key_uri` is empty, then the client is not bound to any particular key.
+  static crypto::tink::util::StatusOr<std::unique_ptr<AwsKmsClient>> New(
+      absl::string_view key_uri, absl::string_view credentials_path);
+
+  // Creates a new client and registers it in KMSClients.
+  static crypto::tink::util::Status RegisterNewClient(
+      absl::string_view key_uri, absl::string_view credentials_path);
+
+  // Returns true if: (1) `key_uri` is a valid AWS KMS key URI, and (2) the
+  // resulting AWS key ARN is equals to key_arn_, in case this client is bound
+  // to a specific key.
   bool DoesSupport(absl::string_view key_uri) const override;
 
-  // Returns an Aead-primitive backed by KMS key specified by 'key_uri',
-  // provided that this KmsClient does support 'key_uri'.
-  crypto::tink::util::StatusOr<std::unique_ptr<Aead>>
-  GetAead(absl::string_view key_uri) const override;
+  crypto::tink::util::StatusOr<std::unique_ptr<Aead>> GetAead(
+      absl::string_view key_uri) const override;
 
  private:
-  AwsKmsClient() {}
-  // Initializes AWS API.
-  static void InitAwsApi();
-  static bool aws_api_is_initialized_;
-  static absl::Mutex aws_api_init_mutex_;
+  AwsKmsClient(absl::string_view key_arn, Aws::Auth::AWSCredentials credentials)
+      : key_arn_(key_arn), credentials_(credentials) {}
+  AwsKmsClient(Aws::Auth::AWSCredentials credentials)
+      : credentials_(credentials) {}
 
   std::string key_arn_;
   Aws::Auth::AWSCredentials credentials_;
   std::shared_ptr<Aws::KMS::KMSClient> aws_client_;
 };
-
 
 }  // namespace awskms
 }  // namespace integration

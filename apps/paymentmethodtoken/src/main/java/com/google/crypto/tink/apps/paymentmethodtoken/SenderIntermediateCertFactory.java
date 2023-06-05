@@ -21,13 +21,18 @@ import com.google.crypto.tink.apps.paymentmethodtoken.PaymentMethodTokenConstant
 import com.google.crypto.tink.subtle.Base64;
 import com.google.crypto.tink.subtle.EcdsaSignJce;
 import com.google.crypto.tink.subtle.EllipticCurves.EcdsaEncoding;
+import com.google.errorprone.annotations.CanIgnoreReturnValue;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.internal.Streams;
+import com.google.gson.stream.JsonWriter;
+import java.io.IOException;
+import java.io.StringWriter;
 import java.security.GeneralSecurityException;
 import java.security.interfaces.ECPrivateKey;
 import java.util.ArrayList;
 import java.util.List;
-import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
 
 /**
  * Creates a signed certificate with the intermediate signing keys used by the sender in certain
@@ -81,7 +86,7 @@ public class SenderIntermediateCertFactory {
    * @since 1.1.0
    */
   public static class Builder {
-    private List<ECPrivateKey> senderSigningKeys = new ArrayList<>();
+    private final List<ECPrivateKey> senderSigningKeys = new ArrayList<>();
     private String intermediateSigningKey;
     private String protocolVersion = PaymentMethodTokenConstants.PROTOCOL_VERSION_EC_V2;
     private String senderId = PaymentMethodTokenConstants.GOOGLE_SENDER_ID;
@@ -90,18 +95,21 @@ public class SenderIntermediateCertFactory {
     public Builder() {}
 
     /** Sets the protocolVersion. */
+    @CanIgnoreReturnValue
     public Builder protocolVersion(String val) {
       protocolVersion = val;
       return this;
     }
 
     /** Sets the sender Id. */
+    @CanIgnoreReturnValue
     public Builder senderId(String val) {
       senderId = val;
       return this;
     }
 
     /** Sets the expiration in millis since epoch. */
+    @CanIgnoreReturnValue
     public Builder expiration(long millisSinceEpoch) {
       expiration = millisSinceEpoch;
       return this;
@@ -112,6 +120,7 @@ public class SenderIntermediateCertFactory {
      *
      * <p>It must be base64 encoded PKCS8 private key.
      */
+    @CanIgnoreReturnValue
     public Builder addSenderSigningKey(String val) throws GeneralSecurityException {
       return addSenderSigningKey(PaymentMethodTokenUtil.pkcs8EcPrivateKey(val));
     }
@@ -121,6 +130,7 @@ public class SenderIntermediateCertFactory {
      *
      * <p>It must be base64 encoded PKCS8 private key.
      */
+    @CanIgnoreReturnValue
     public Builder addSenderSigningKey(ECPrivateKey val) throws GeneralSecurityException {
       this.senderSigningKeys.add(val);
       return this;
@@ -132,9 +142,10 @@ public class SenderIntermediateCertFactory {
      * <p>The public key specified here is a base64 (no wrapping, padded) version of the key encoded
      * in ASN.1 type SubjectPublicKeyInfo defined in the X.509 standard.
      */
+    @CanIgnoreReturnValue
     public Builder senderIntermediateSigningKey(String val) throws GeneralSecurityException {
       // Parsing to validate the format
-      PaymentMethodTokenUtil.x509EcPublicKey(val);
+      Object unused = PaymentMethodTokenUtil.x509EcPublicKey(val);
       intermediateSigningKey = val;
       return this;
     }
@@ -142,6 +153,41 @@ public class SenderIntermediateCertFactory {
     public SenderIntermediateCertFactory build() throws GeneralSecurityException {
       return new SenderIntermediateCertFactory(
           protocolVersion, senderId, senderSigningKeys, intermediateSigningKey, expiration);
+    }
+  }
+
+  static String jsonEncodeSignedKey(String intermediateSigningKey, long expiration) {
+    try {
+      JsonObject jsonObj = new JsonObject();
+      jsonObj.addProperty(PaymentMethodTokenConstants.JSON_KEY_VALUE_KEY, intermediateSigningKey);
+      jsonObj.addProperty(
+          PaymentMethodTokenConstants.JSON_KEY_EXPIRATION_KEY, Long.toString(expiration));
+      StringWriter stringWriter = new StringWriter();
+      JsonWriter jsonWriter = new JsonWriter(stringWriter);
+      jsonWriter.setHtmlSafe(true);
+      Streams.write(jsonObj, jsonWriter);
+      return stringWriter.toString();
+    } catch (JsonParseException | IllegalStateException | IOException e) {
+      throw new AssertionError("Failed to perform JSON encoding", e);
+    }
+  }
+
+  static String jsonEncodeCertificate(String signedKey, ArrayList<String> signatures) {
+    try {
+      JsonArray jsonSignatures = new JsonArray();
+      for (String signature : signatures) {
+        jsonSignatures.add(signature);
+      }
+      JsonObject result = new JsonObject();
+      result.addProperty(PaymentMethodTokenConstants.JSON_SIGNED_KEY_KEY, signedKey);
+      result.add(PaymentMethodTokenConstants.JSON_SIGNATURES_KEY, jsonSignatures);
+      StringWriter stringWriter = new StringWriter();
+      JsonWriter jsonWriter = new JsonWriter(stringWriter);
+      jsonWriter.setHtmlSafe(true);
+      Streams.write(result, jsonWriter);
+      return stringWriter.toString();
+    } catch (JsonParseException | IllegalStateException | IOException e) {
+      throw new AssertionError("Failed to perform JSON encoding", e);
     }
   }
 
@@ -164,27 +210,16 @@ public class SenderIntermediateCertFactory {
    * </pre>
    */
   public String create() throws GeneralSecurityException {
-    try {
-      String signedKey =
-          new JSONObject()
-              .put(PaymentMethodTokenConstants.JSON_KEY_VALUE_KEY, intermediateSigningKey)
-              .put(PaymentMethodTokenConstants.JSON_KEY_EXPIRATION_KEY, Long.toString(expiration))
-              .toString();
-      byte[] toSignBytes =
-          PaymentMethodTokenUtil.toLengthValue(
-              // The order of the parameters matters.
-              senderId, protocolVersion, signedKey);
-      JSONArray signatures = new JSONArray();
-      for (PublicKeySign signer : signers) {
-        byte[] signature = signer.sign(toSignBytes);
-        signatures.put(Base64.encode(signature));
-      }
-      return new JSONObject()
-          .put(PaymentMethodTokenConstants.JSON_SIGNED_KEY_KEY, signedKey)
-          .put(PaymentMethodTokenConstants.JSON_SIGNATURES_KEY, signatures)
-          .toString();
-    } catch (JSONException e) {
-      throw new RuntimeException("Failed to perform JSON encoding", e);
+    String signedKey = jsonEncodeSignedKey(intermediateSigningKey, expiration);
+    byte[] toSignBytes =
+        PaymentMethodTokenUtil.toLengthValue(
+            // The order of the parameters matters.
+            senderId, protocolVersion, signedKey);
+    ArrayList<String> signatures = new ArrayList<>();
+    for (PublicKeySign signer : signers) {
+      byte[] signature = signer.sign(toSignBytes);
+      signatures.add(Base64.encode(signature));
     }
+    return jsonEncodeCertificate(signedKey, signatures);
   }
 }

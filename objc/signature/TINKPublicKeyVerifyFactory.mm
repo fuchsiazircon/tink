@@ -16,18 +16,17 @@
  **************************************************************************
  */
 
-#import "objc/TINKPublicKeyVerifyFactory.h"
+#import "TINKPublicKeyVerifyFactory.h"
 
 #import <Foundation/Foundation.h>
 
-#import "objc/TINKKeysetHandle.h"
-#import "objc/TINKPublicKeyVerify.h"
-#import "objc/core/TINKKeysetHandle_Internal.h"
-#import "objc/signature/TINKPublicKeyVerifyInternal.h"
-#import "objc/util/TINKErrors.h"
+#import "TINKKeysetHandle.h"
+#import "TINKPublicKeyVerify.h"
+#import "core/TINKKeysetHandle_Internal.h"
+#import "signature/TINKPublicKeyVerifyInternal.h"
+#import "util/TINKErrors.h"
 
 #include "tink/keyset_handle.h"
-#include "tink/signature/public_key_verify_factory.h"
 #include "tink/util/status.h"
 
 @implementation TINKPublicKeyVerifyFactory
@@ -44,11 +43,11 @@
     return nil;
   }
   id<TINKPublicKeyVerify> publicKeyVerify =
-      [[TINKPublicKeyVerifyInternal alloc] initWithCCPublicKeyVerify:std::move(st.ValueOrDie())];
+      [[TINKPublicKeyVerifyInternal alloc] initWithCCPublicKeyVerify:std::move(st.value())];
   if (!publicKeyVerify) {
     if (error) {
       *error = TINKStatusToError(crypto::tink::util::Status(
-          crypto::tink::util::error::RESOURCE_EXHAUSTED, "Cannot initialize TINKPublicKeyVerify"));
+          absl::StatusCode::kResourceExhausted, "Cannot initialize TINKPublicKeyVerify"));
     }
     return nil;
   }
