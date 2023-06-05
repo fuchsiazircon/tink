@@ -17,10 +17,12 @@
 #ifndef TINK_SUBTLE_TEST_UTIL_H_
 #define TINK_SUBTLE_TEST_UTIL_H_
 
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "absl/memory/memory.h"
+#include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
 #include "tink/input_stream.h"
@@ -52,8 +54,7 @@ util::Status WriteToStream(OutputStream* output_stream,
 // Returns a non-OK status only if reading fails for some reason.
 // If the end of stream is reached ('input_stream' returns OUT_OF_RANGE),
 // then this function returns OK.
-util::Status ReadFromStream(InputStream* input_stream,
-                            std::string* output);
+util::Status ReadFromStream(InputStream* input_stream, std::string* output);
 
 // A dummy encrypter that "encrypts" by just appending to the plaintext
 // the current segment number and a marker byte indicating whether
@@ -61,11 +62,11 @@ util::Status ReadFromStream(InputStream* input_stream,
 class DummyStreamSegmentEncrypter : public StreamSegmentEncrypter {
  public:
   // Size of the per-segment tag added upon encryption.
-  static const int kSegmentTagSize = sizeof(int64_t) + 1;
+  static constexpr int kSegmentTagSize = sizeof(int64_t) + 1;
 
   // Bytes for marking whether a given segment is the last one.
-  static const char kLastSegment = 'l';
-  static const char kNotLastSegment = 'n';
+  static constexpr char kLastSegment = 'l';
+  static constexpr char kNotLastSegment = 'n';
 
   DummyStreamSegmentEncrypter(int pt_segment_size,
                               int header_size,
@@ -114,7 +115,7 @@ class DummyStreamSegmentEncrypter : public StreamSegmentEncrypter {
         is_last_segment ? kLastSegment : kNotLastSegment;
     generated_output_size_ += ciphertext_buffer->size();
     IncSegmentNumber();
-    return util::Status::OK;
+    return util::OkStatus();
   }
 
   const std::vector<uint8_t>& get_header() const override {
@@ -137,7 +138,7 @@ class DummyStreamSegmentEncrypter : public StreamSegmentEncrypter {
     return ct_offset_;
   }
 
-  ~DummyStreamSegmentEncrypter() override {}
+  ~DummyStreamSegmentEncrypter() override = default;
 
   int get_generated_output_size() {
     return generated_output_size_;
@@ -174,10 +175,10 @@ class DummyStreamSegmentDecrypter : public StreamSegmentDecrypter {
   util::Status Init(const std::vector<uint8_t>& header) override {
     if (header_.size() != header.size() ||
         memcmp(header_.data(), header.data(), header_.size()) != 0) {
-      return util::Status(util::error::INVALID_ARGUMENT,
+      return util::Status(absl::StatusCode::kInvalidArgument,
                           "Invalid stream header");
     }
-    return util::Status::OK;
+    return util::OkStatus();
   }
 
   int get_header_size() const override {
@@ -190,13 +191,13 @@ class DummyStreamSegmentDecrypter : public StreamSegmentDecrypter {
       bool is_last_segment,
       std::vector<uint8_t>* plaintext_buffer) override {
     if (ciphertext.size() < DummyStreamSegmentEncrypter::kSegmentTagSize) {
-      return util::Status(util::error::INVALID_ARGUMENT,
+      return util::Status(absl::StatusCode::kInvalidArgument,
                           "Ciphertext segment too short");
     }
     if (ciphertext.back() !=
         (is_last_segment ? DummyStreamSegmentEncrypter::kLastSegment :
          DummyStreamSegmentEncrypter::kNotLastSegment)) {
-      return util::Status(util::error::INVALID_ARGUMENT,
+      return util::Status(absl::StatusCode::kInvalidArgument,
                           "unexpected last-segment marker");
     }
     int pt_size =
@@ -204,13 +205,13 @@ class DummyStreamSegmentDecrypter : public StreamSegmentDecrypter {
     if (memcmp(ciphertext.data() + pt_size,
                reinterpret_cast<const char*>(&segment_number),
                sizeof(segment_number)) != 0) {
-      return util::Status(util::error::INVALID_ARGUMENT,
+      return util::Status(absl::StatusCode::kInvalidArgument,
                           "wrong segment number");
     }
     plaintext_buffer->resize(pt_size);
     memcpy(plaintext_buffer->data(), ciphertext.data(), pt_size);
     generated_output_size_ += pt_size;
-    return util::Status::OK;
+    return util::OkStatus();
   }
 
 
@@ -226,7 +227,7 @@ class DummyStreamSegmentDecrypter : public StreamSegmentDecrypter {
     return ct_offset_;
   }
 
-  ~DummyStreamSegmentDecrypter() override {}
+  ~DummyStreamSegmentDecrypter() override = default;
 
   int get_generated_output_size() {
     return generated_output_size_;

@@ -16,11 +16,15 @@
  **************************************************************************
  */
 
-#import "objc/TINKHybridEncrypt.h"
+#ifdef __cplusplus
+
+#import "TINKHybridEncrypt.h"
 
 #import <Foundation/Foundation.h>
 
 #include "tink/hybrid_encrypt.h"
+
+NS_ASSUME_NONNULL_BEGIN
 
 /**
  * This interface is internal-only. Use TINKHybridEncryptFactory to get an instance that conforms to
@@ -28,7 +32,7 @@
  */
 @interface TINKHybridEncryptInternal : NSObject <TINKHybridEncrypt>
 
-- (nullable instancetype)init NS_UNAVAILABLE;
+- (instancetype)init NS_UNAVAILABLE;
 
 - (nullable instancetype)initWithCCHybridEncrypt:
     (std::unique_ptr<crypto::tink::HybridEncrypt>)ccHybridEncrypt NS_DESIGNATED_INITIALIZER;
@@ -36,3 +40,7 @@
 - (nullable crypto::tink::HybridEncrypt *)ccHybridEncrypt;
 
 @end
+
+NS_ASSUME_NONNULL_END
+
+#endif  // __cplusplus

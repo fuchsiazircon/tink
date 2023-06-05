@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -14,13 +16,27 @@
 
 package daead
 
-import tinkpb "github.com/google/tink/proto/tink_go_proto"
+import (
+	"fmt"
+
+	"google.golang.org/protobuf/proto"
+	"github.com/google/tink/go/internal/tinkerror"
+	aspb "github.com/google/tink/go/proto/aes_siv_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
+)
 
 // AESSIVKeyTemplate is a KeyTemplate that generates a AES-SIV key.
 func AESSIVKeyTemplate() *tinkpb.KeyTemplate {
+	format := &aspb.AesSivKeyFormat{
+		KeySize: 64,
+	}
+	serializedFormat, err := proto.Marshal(format)
+	if err != nil {
+		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+	}
 	return &tinkpb.KeyTemplate{
-		// Don't set value because KeyFormat is not required.
 		TypeUrl:          aesSIVTypeURL,
 		OutputPrefixType: tinkpb.OutputPrefixType_TINK,
+		Value:            serializedFormat,
 	}
 }

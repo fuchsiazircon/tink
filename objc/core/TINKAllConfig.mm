@@ -16,17 +16,14 @@
  **************************************************************************
  */
 
-#import "objc/TINKAllConfig.h"
+#import "TINKAllConfig.h"
 
 #include "tink/config/tink_config.h"
-#include "tink/util/errors.h"
-#include "proto/config.pb.h"
 
 #import <Foundation/Foundation.h>
 
-#import "objc/TINKRegistryConfig.h"
-#import "objc/core/TINKRegistryConfig_Internal.h"
-#import "objc/util/TINKErrors.h"
+#import "TINKRegistryConfig.h"
+#import "util/TINKErrors.h"
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wobjc-designated-initializers"
@@ -41,9 +38,7 @@
     return nil;
   }
 
-  google::crypto::tink::RegistryConfig ccConfig = crypto::tink::TinkConfig::Latest();
-
-  return (self = [super initWithCcConfig:ccConfig]);
+  return (self = [super initWithError:error]);
 }
 
 @end

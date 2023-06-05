@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -16,11 +18,10 @@ package keyset
 
 import (
 	"io"
-	"io/ioutil"
 
-	"github.com/golang/protobuf/proto"
+	"google.golang.org/protobuf/proto"
 
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 // BinaryReader deserializes a keyset from binary proto format.
@@ -54,7 +55,7 @@ func (bkr *BinaryReader) ReadEncrypted() (*tinkpb.EncryptedKeyset, error) {
 }
 
 func read(r io.Reader, msg proto.Message) error {
-	data, err := ioutil.ReadAll(r)
+	data, err := io.ReadAll(r)
 	if err != nil {
 		return err
 	}

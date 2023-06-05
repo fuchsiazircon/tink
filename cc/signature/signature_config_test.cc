@@ -16,10 +16,16 @@
 
 #include "tink/signature/signature_config.h"
 
+#include <list>
+#include <string>
+#include <utility>
+
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "absl/memory/memory.h"
-#include "tink/config.h"
+#include "absl/status/status.h"
+#include "openssl/crypto.h"
+#include "tink/internal/fips_utils.h"
 #include "tink/keyset_handle.h"
 #include "tink/public_key_sign.h"
 #include "tink/public_key_verify.h"
@@ -39,6 +45,7 @@ using ::crypto::tink::test::DummyPublicKeySign;
 using ::crypto::tink::test::DummyPublicKeyVerify;
 using ::crypto::tink::test::IsOk;
 using ::crypto::tink::test::StatusIs;
+using ::testing::Not;
 
 class SignatureConfigTest : public ::testing::Test {
  protected:
@@ -46,14 +53,19 @@ class SignatureConfigTest : public ::testing::Test {
 };
 
 TEST_F(SignatureConfigTest, testBasic) {
+  if (internal::IsFipsModeEnabled() && !internal::IsFipsEnabledInSsl()) {
+    GTEST_SKIP() << "Not supported if FIPS-mode is used and BoringCrypto is "
+                    "not available";
+  }
+
   EXPECT_THAT(Registry::get_key_manager<PublicKeySign>(
                   RsaSsaPssSignKeyManager().get_key_type())
                   .status(),
-              StatusIs(util::error::NOT_FOUND));
+              StatusIs(absl::StatusCode::kNotFound));
   EXPECT_THAT(Registry::get_key_manager<PublicKeyVerify>(
                   RsaSsaPssVerifyKeyManager().get_key_type())
                   .status(),
-              StatusIs(util::error::NOT_FOUND));
+              StatusIs(absl::StatusCode::kNotFound));
   EXPECT_THAT(SignatureConfig::Register(), IsOk());
   EXPECT_THAT(Registry::get_key_manager<PublicKeySign>(
                   RsaSsaPssSignKeyManager().get_key_type())
@@ -68,57 +80,120 @@ TEST_F(SignatureConfigTest, testBasic) {
 // Tests that the PublicKeySignWrapper has been properly registered and we
 // can wrap primitives.
 TEST_F(SignatureConfigTest, PublicKeySignWrapperRegistered) {
+  if (internal::IsFipsModeEnabled() && !internal::IsFipsEnabledInSsl()) {
+    GTEST_SKIP() << "Not supported if FIPS-mode is used and BoringCrypto is "
+                    "not available";
+  }
+
   ASSERT_TRUE(SignatureConfig::Register().ok());
 
-  google::crypto::tink::Keyset::Key key;
-  key.set_status(google::crypto::tink::KeyStatusType::ENABLED);
-  key.set_key_id(1234);
-  key.set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
+  google::crypto::tink::KeysetInfo::KeyInfo key_info;
+  key_info.set_status(google::crypto::tink::KeyStatusType::ENABLED);
+  key_info.set_key_id(1234);
+  key_info.set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
   auto primitive_set = absl::make_unique<PrimitiveSet<PublicKeySign>>();
-  ASSERT_THAT(primitive_set->set_primary(
-      primitive_set
-          ->AddPrimitive(absl::make_unique<DummyPublicKeySign>("dummy"), key)
-          .ValueOrDie()), IsOk());
+  ASSERT_THAT(
+      primitive_set->set_primary(
+          primitive_set
+              ->AddPrimitive(absl::make_unique<DummyPublicKeySign>("dummy"),
+                             key_info)
+              .value()),
+      IsOk());
 
   auto wrapped = Registry::Wrap(std::move(primitive_set));
 
   ASSERT_TRUE(wrapped.ok()) << wrapped.status();
-  auto signature_result = wrapped.ValueOrDie()->Sign("message");
+  auto signature_result = wrapped.value()->Sign("message");
   ASSERT_TRUE(signature_result.ok());
 
-  std::string prefix = CryptoFormat::get_output_prefix(key).ValueOrDie();
-  EXPECT_EQ(
-      signature_result.ValueOrDie(),
-      absl::StrCat(prefix,
-                   DummyPublicKeySign("dummy").Sign("message").ValueOrDie()));
+  std::string prefix = CryptoFormat::GetOutputPrefix(key_info).value();
+  EXPECT_EQ(signature_result.value(),
+            absl::StrCat(prefix,
+                         DummyPublicKeySign("dummy").Sign("message").value()));
 }
 
 
 // Tests that the PublicKeyVerifyWrapper has been properly registered and we
 // can wrap primitives.
 TEST_F(SignatureConfigTest, PublicKeyVerifyWrapperRegistered) {
+  if (internal::IsFipsModeEnabled() && !internal::IsFipsEnabledInSsl()) {
+    GTEST_SKIP() << "Not supported if FIPS-mode is used and BoringCrypto is "
+                    "not available";
+  }
+
   ASSERT_TRUE(SignatureConfig::Register().ok());
 
-  google::crypto::tink::Keyset::Key key;
-  key.set_status(google::crypto::tink::KeyStatusType::ENABLED);
-  key.set_key_id(1234);
-  key.set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
+  google::crypto::tink::KeysetInfo::KeyInfo key_info;
+  key_info.set_status(google::crypto::tink::KeyStatusType::ENABLED);
+  key_info.set_key_id(1234);
+  key_info.set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
   auto primitive_set = absl::make_unique<PrimitiveSet<PublicKeyVerify>>();
-  ASSERT_THAT(primitive_set->set_primary(
-                  primitive_set
-                      ->AddPrimitive(
-                          absl::make_unique<DummyPublicKeyVerify>("dummy"), key)
-                      .ValueOrDie()),
-              IsOk());
-  std::string prefix = CryptoFormat::get_output_prefix(key).ValueOrDie();
-  std::string signature = DummyPublicKeySign("dummy").Sign("message").ValueOrDie();
+  ASSERT_THAT(
+      primitive_set->set_primary(
+          primitive_set
+              ->AddPrimitive(absl::make_unique<DummyPublicKeyVerify>("dummy"),
+                             key_info)
+              .value()),
+      IsOk());
+  std::string prefix = CryptoFormat::GetOutputPrefix(key_info).value();
+  std::string signature = DummyPublicKeySign("dummy").Sign("message").value();
 
   auto wrapped = Registry::Wrap(std::move(primitive_set));
 
   ASSERT_TRUE(wrapped.ok()) << wrapped.status();
-  ASSERT_TRUE(wrapped.ValueOrDie()
-                  ->Verify(absl::StrCat(prefix, signature), "message")
-                  .ok());
+  ASSERT_TRUE(
+      wrapped.value()->Verify(absl::StrCat(prefix, signature), "message").ok());
+}
+
+// FIPS-only mode tests
+TEST_F(SignatureConfigTest, RegisterNonFipsTemplates) {
+  if (!internal::IsFipsModeEnabled() || !internal::IsFipsEnabledInSsl()) {
+    GTEST_SKIP() << "Only supported in FIPS-only mode with BoringCrypto.";
+  }
+
+  EXPECT_THAT(SignatureConfig::Register(), IsOk());
+
+  std::list<google::crypto::tink::KeyTemplate> non_fips_key_templates;
+  non_fips_key_templates.push_back(SignatureKeyTemplates::Ed25519());
+  non_fips_key_templates.push_back(
+      SignatureKeyTemplates::Ed25519WithRawOutput());
+  // 4096-bit RSA is not validated.
+  non_fips_key_templates.push_back(
+      SignatureKeyTemplates::RsaSsaPkcs14096Sha512F4());
+  non_fips_key_templates.push_back(
+      SignatureKeyTemplates::RsaSsaPss4096Sha384Sha384F4());
+  non_fips_key_templates.push_back(
+      SignatureKeyTemplates::RsaSsaPss4096Sha512Sha512F4());
+
+  for (auto key_template : non_fips_key_templates) {
+    EXPECT_THAT(KeysetHandle::GenerateNew(key_template).status(),
+                Not(IsOk()));
+  }
+}
+
+TEST_F(SignatureConfigTest, RegisterFipsValidTemplates) {
+  if (!internal::IsFipsModeEnabled() || !internal::IsFipsEnabledInSsl()) {
+    GTEST_SKIP() << "Only supported in FIPS-only mode with BoringCrypto.";
+  }
+
+  EXPECT_THAT(SignatureConfig::Register(), IsOk());
+
+  std::list<google::crypto::tink::KeyTemplate> fips_key_templates;
+  fips_key_templates.push_back(SignatureKeyTemplates::EcdsaP256());
+  fips_key_templates.push_back(SignatureKeyTemplates::EcdsaP256Ieee());
+  fips_key_templates.push_back(SignatureKeyTemplates::EcdsaP384Sha384());
+  fips_key_templates.push_back(SignatureKeyTemplates::EcdsaP384Sha512());
+  fips_key_templates.push_back(SignatureKeyTemplates::EcdsaP384Ieee());
+  fips_key_templates.push_back(SignatureKeyTemplates::EcdsaP521());
+  fips_key_templates.push_back(SignatureKeyTemplates::EcdsaP521Ieee());
+  fips_key_templates.push_back(
+      SignatureKeyTemplates::RsaSsaPkcs13072Sha256F4());
+  fips_key_templates.push_back(
+      SignatureKeyTemplates::RsaSsaPss3072Sha256Sha256F4());
+
+  for (auto key_template : fips_key_templates) {
+    EXPECT_THAT(KeysetHandle::GenerateNew(key_template), IsOk());
+  }
 }
 
 }  // namespace
