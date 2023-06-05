@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -12,13 +14,12 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-// Package hybrid provides subtle implementations of the HKDF and EC primitives.
+// Package hybrid provides implementations of the Hybrid Encryption primitive.
 //
 // The functionality of Hybrid Encryption is represented as a pair of
-// primitives (interfaces):
+// interfaces:
 //
 //  * HybridEncrypt for encryption of data
-//
 //  * HybridDecrypt for decryption of data
 //
 // Implementations of these interfaces are secure against adaptive chosen
@@ -27,38 +28,6 @@
 // context, but should be bound to the resulting ciphertext, i.e. the
 // ciphertext allows for checking the integrity of contextInfo (but there are
 // no guarantees wrt. the secrecy or authenticity of contextInfo).
-//
-// Example:
-//
-//   package main
-//
-//   import (
-//       "github.com/google/tink/go/hybrid"
-//       "github.com/google/tink/go/core/registry"
-//       "github.com/google/tink/go/keyset"
-//   )
-//
-//   func main() {
-//
-//       kh , err := keyset.NewHandle(hybrid.ECIESHKDFAES128CTRHMACSHA256KeyTemplate())
-//       if err != nil {
-//           //handle error
-//       }
-//       h := hybrid.NewHybridEncrypt(kh)
-//
-//       ct, err = h.Encrypt([]byte("secret message"), []byte("context info"))
-//       if err != nil {
-//           // handle error
-//       }
-//
-//       khd , err := keyset.NewHandle( .....); /// get a handle on the decryption key material
-//       hd := hybrid.NewHybridDecrypt(khd)
-//
-//       pt, err := hd.Decrypt(ct, []byte("context info"))
-//       if err != nil {
-//           // handle error
-//       }
-//   }
 package hybrid
 
 import (
@@ -68,10 +37,17 @@ import (
 )
 
 func init() {
-	if err := registry.RegisterKeyManager(newECIESAEADHKDFPrivateKeyKeyManager()); err != nil {
+	if err := registry.RegisterKeyManager(new(hpkePublicKeyManager)); err != nil {
 		panic(fmt.Sprintf("hybrid.init() failed: %v", err))
 	}
-	if err := registry.RegisterKeyManager(newECIESAEADHKDFPublicKeyKeyManager()); err != nil {
+	if err := registry.RegisterKeyManager(new(hpkePrivateKeyManager)); err != nil {
+		panic(fmt.Sprintf("hybrid.init() failed: %v", err))
+	}
+
+	if err := registry.RegisterKeyManager(new(eciesAEADHKDFPrivateKeyKeyManager)); err != nil {
+		panic(fmt.Sprintf("hybrid.init() failed: %v", err))
+	}
+	if err := registry.RegisterKeyManager(new(eciesAEADHKDFPublicKeyKeyManager)); err != nil {
 		panic(fmt.Sprintf("hybrid.init() failed: %v", err))
 	}
 }

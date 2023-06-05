@@ -16,11 +16,15 @@
 
 #include "tink/streamingaead/decrypting_input_stream.h"
 
+#include <memory>
 #include <sstream>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "absl/memory/memory.h"
+#include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
 #include "tink/input_stream.h"
@@ -34,18 +38,19 @@
 #include "tink/util/status.h"
 #include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
+#include "proto/tink.pb.h"
 
 namespace crypto {
 namespace tink {
 namespace streamingaead {
 namespace {
 
+using crypto::tink::test::DummyStreamingAead;
 using crypto::tink::test::IsOk;
 using crypto::tink::test::StatusIs;
-using crypto::tink::test::DummyStreamingAead;
-using crypto::tink::util::OstreamOutputStream;
 using crypto::tink::util::IstreamInputStream;
-using google::crypto::tink::Keyset;
+using crypto::tink::util::OstreamOutputStream;
+using google::crypto::tink::KeysetInfo;
 using google::crypto::tink::KeyStatusType;
 using google::crypto::tink::OutputPrefixType;
 using subtle::test::ReadFromStream;
@@ -56,7 +61,8 @@ static int kBufferSize = 128;
 // Creates an InputStream with the specified contents.
 std::unique_ptr<InputStream> GetInputStream(absl::string_view contents) {
   // Prepare ciphertext source stream.
-  auto string_stream = absl::make_unique<std::stringstream>(std::string(contents));
+  auto string_stream =
+      absl::make_unique<std::stringstream>(std::string(contents));
   std::unique_ptr<InputStream> input_stream(
       absl::make_unique<util::IstreamInputStream>(
           std::move(string_stream), kBufferSize));
@@ -78,8 +84,8 @@ std::unique_ptr<InputStream> GetCiphertextSource(StreamingAead* saead,
   // Compute the ciphertext.
   auto enc_stream_result =
       saead->NewEncryptingStream(std::move(ct_destination), aad);
-  EXPECT_THAT(enc_stream_result.status(), IsOk());
-  EXPECT_THAT(WriteToStream(enc_stream_result.ValueOrDie().get(), pt), IsOk());
+  EXPECT_THAT(enc_stream_result, IsOk());
+  EXPECT_THAT(WriteToStream(enc_stream_result.value().get(), pt), IsOk());
 
   // Return the ciphertext as InputStream.
   auto ct_stream3 = absl::make_unique<std::stringstream>(ct_buf->str());
@@ -102,22 +108,20 @@ struct StreamingAeadSpec {
 // The last entry in 'spec' will be the primary primitive in the returned set.
 std::shared_ptr<PrimitiveSet<StreamingAead>> GetTestStreamingAeadSet(
     const std::vector<StreamingAeadSpec>& spec) {
-  Keyset::Key* key;
-  Keyset keyset;
   std::shared_ptr<PrimitiveSet<StreamingAead>> saead_set =
       std::make_shared<PrimitiveSet<StreamingAead>>();
   int i = 0;
   for (auto& s : spec) {
-    key = keyset.add_key();
-    key->set_output_prefix_type(OutputPrefixType::RAW);
-    key->set_key_id(s.key_id);
-    key->set_status(KeyStatusType::ENABLED);
+    KeysetInfo::KeyInfo key_info;
+    key_info.set_output_prefix_type(OutputPrefixType::RAW);
+    key_info.set_key_id(s.key_id);
+    key_info.set_status(KeyStatusType::ENABLED);
     std::unique_ptr<StreamingAead> saead =
         absl::make_unique<DummyStreamingAead>(s.saead_name);
-    auto entry_result = saead_set->AddPrimitive(std::move(saead), *key);
+    auto entry_result = saead_set->AddPrimitive(std::move(saead), key_info);
     EXPECT_TRUE(entry_result.ok());
     if (i + 1 == spec.size()) {
-      EXPECT_THAT(saead_set->set_primary(entry_result.ValueOrDie()), IsOk());
+      EXPECT_THAT(saead_set->set_primary(entry_result.value()), IsOk());
     }
     i++;
   }
@@ -145,7 +149,7 @@ TEST(DecryptingInputStreamTest, BasicDecryption) {
       // in the primitive set, so that we can test decryption with both
       // the primary primitive, and the non-primary ones.
       std::vector<std::unique_ptr<InputStream>> ciphertexts;
-      for (const auto& p : *(saead_set->get_raw_primitives().ValueOrDie())) {
+      for (const auto& p : *(saead_set->get_raw_primitives().value())) {
         ciphertexts.push_back(
             GetCiphertextSource(&(p->get_primitive()), plaintext, aad));
       }
@@ -156,10 +160,10 @@ TEST(DecryptingInputStreamTest, BasicDecryption) {
         // Wrap the primitive set and test the resulting DecryptingInputStream.
         auto dec_stream_result =
             DecryptingInputStream::New(saead_set, std::move(ct), aad);
-        EXPECT_THAT(dec_stream_result.status(), IsOk());
+        EXPECT_THAT(dec_stream_result, IsOk());
         std::string decrypted;
-        auto status = ReadFromStream(dec_stream_result.ValueOrDie().get(),
-                                &decrypted);
+        auto status =
+            ReadFromStream(dec_stream_result.value().get(), &decrypted);
         EXPECT_THAT(status, IsOk());
         EXPECT_EQ(plaintext, decrypted);
       }
@@ -189,11 +193,10 @@ TEST(DecryptingInputStreamTest, WrongAssociatedData) {
           &(saead_set->get_primary()->get_primitive()), plaintext, aad);
       auto dec_stream_result =
           DecryptingInputStream::New(saead_set, std::move(ct), "wrong aad");
-      EXPECT_THAT(dec_stream_result.status(), IsOk());
+      EXPECT_THAT(dec_stream_result, IsOk());
       std::string decrypted;
-      auto status = ReadFromStream(dec_stream_result.ValueOrDie().get(),
-                                   &decrypted);
-      EXPECT_THAT(status, StatusIs(util::error::INVALID_ARGUMENT));
+      auto status = ReadFromStream(dec_stream_result.value().get(), &decrypted);
+      EXPECT_THAT(status, StatusIs(absl::StatusCode::kInvalidArgument));
     }
   }
 }
@@ -219,11 +222,10 @@ TEST(DecryptingInputStreamTest, WrongCiphertext) {
       auto wrong_ct = GetInputStream(subtle::Random::GetRandomBytes(pt_size));
       auto dec_stream_result =
           DecryptingInputStream::New(saead_set, std::move(wrong_ct), aad);
-      EXPECT_THAT(dec_stream_result.status(), IsOk());
+      EXPECT_THAT(dec_stream_result, IsOk());
       std::string decrypted;
-      auto status = ReadFromStream(dec_stream_result.ValueOrDie().get(),
-                                   &decrypted);
-      EXPECT_THAT(status, StatusIs(util::error::INVALID_ARGUMENT));
+      auto status = ReadFromStream(dec_stream_result.value().get(), &decrypted);
+      EXPECT_THAT(status, StatusIs(absl::StatusCode::kInvalidArgument));
     }
   }
 }

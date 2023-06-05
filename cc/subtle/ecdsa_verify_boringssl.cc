@@ -16,12 +16,21 @@
 
 #include "tink/subtle/ecdsa_verify_boringssl.h"
 
+#include <memory>
+#include <string>
+#include <utility>
+
+#include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 #include "openssl/bn.h"
 #include "openssl/ec.h"
 #include "openssl/ecdsa.h"
 #include "openssl/evp.h"
-#include "openssl/mem.h"
+#include "tink/internal/ec_util.h"
+#include "tink/internal/err_util.h"
+#include "tink/internal/md_util.h"
+#include "tink/internal/ssl_unique_ptr.h"
+#include "tink/internal/util.h"
 #include "tink/subtle/common_enums.h"
 #include "tink/subtle/subtle_util_boringssl.h"
 #include "tink/util/errors.h"
@@ -30,123 +39,76 @@ namespace crypto {
 namespace tink {
 namespace subtle {
 
-namespace {
-
-// Transforms ECDSA IEEE_P1363 signature encoding to DER encoding.
-//
-// The IEEE_P1363 signature's format is r || s, where r and s are zero-padded
-// and have the same size in bytes as the order of the curve. For example, for
-// NIST P-256 curve, r and s are zero-padded to 32 bytes.
-//
-// The DER signature is encoded using ASN.1
-// (https://tools.ietf.org/html/rfc5480#appendix-A): ECDSA-Sig-Value :: =
-// SEQUENCE { r INTEGER, s INTEGER }. In particular, the encoding is: 0x30 ||
-// totalLength || 0x02 || r's length || r || 0x02 || s's length || s.
-crypto::tink::util::StatusOr<std::string> IeeeToDer(absl::string_view ieee,
-                                               const EC_KEY* key) {
-  size_t field_size_in_bytes =
-      (EC_GROUP_get_degree(EC_KEY_get0_group(key)) + 7) / 8;
-  if (ieee.size() != field_size_in_bytes * 2) {
-    return util::Status(util::error::INVALID_ARGUMENT,
-                        "Signature is not valid.");
-  }
-  bssl::UniquePtr<ECDSA_SIG> ecdsa(ECDSA_SIG_new());
-  auto status_or_r =
-      SubtleUtilBoringSSL::str2bn(ieee.substr(0, ieee.size() / 2));
-  if (!status_or_r.ok()) {
-    return status_or_r.status();
-  }
-  auto status_or_s = SubtleUtilBoringSSL::str2bn(
-      ieee.substr(ieee.size() / 2, ieee.size() / 2));
-  if (!status_or_s.ok()) {
-    return status_or_s.status();
-  }
-  if (1 != ECDSA_SIG_set0(ecdsa.get(), status_or_r.ValueOrDie().get(),
-                          status_or_s.ValueOrDie().get())) {
-    return util::Status(util::error::INTERNAL, "ECDSA_SIG_set0 error.");
-  }
-  // ECDSA_SIG_set0 takes ownership of s and r's pointers.
-  status_or_r.ValueOrDie().release();
-  status_or_s.ValueOrDie().release();
-  uint8_t* der = nullptr;
-  size_t der_len;
-  if (!ECDSA_SIG_to_bytes(&der, &der_len, ecdsa.get())) {
-    return util::Status(util::error::INVALID_ARGUMENT,
-                        "ECDSA_SIG_to_bytes error");
-  }
-  std::string result = std::string(reinterpret_cast<char*>(der), der_len);
-  OPENSSL_free(der);
-  return result;
-}
-}  // namespace
-
-// static
 util::StatusOr<std::unique_ptr<EcdsaVerifyBoringSsl>> EcdsaVerifyBoringSsl::New(
     const SubtleUtilBoringSSL::EcKey& ec_key, HashType hash_type,
     EcdsaSignatureEncoding encoding) {
   // Check curve.
-  auto group_result(SubtleUtilBoringSSL::GetEcGroup(ec_key.curve));
+  auto group_result = internal::EcGroupFromCurveType(ec_key.curve);
   if (!group_result.ok()) return group_result.status();
-  bssl::UniquePtr<EC_GROUP> group(group_result.ValueOrDie());
-  bssl::UniquePtr<EC_KEY> key(EC_KEY_new());
+  internal::SslUniquePtr<EC_GROUP> group = std::move(group_result.value());
+  internal::SslUniquePtr<EC_KEY> key(EC_KEY_new());
   EC_KEY_set_group(key.get(), group.get());
 
   // Check key.
   auto ec_point_result =
-      SubtleUtilBoringSSL::GetEcPoint(ec_key.curve, ec_key.pub_x, ec_key.pub_y);
+      internal::GetEcPoint(ec_key.curve, ec_key.pub_x, ec_key.pub_y);
   if (!ec_point_result.ok()) return ec_point_result.status();
-  bssl::UniquePtr<EC_POINT> pub_key(ec_point_result.ValueOrDie());
+  internal::SslUniquePtr<EC_POINT> pub_key = std::move(ec_point_result.value());
   if (!EC_KEY_set_public_key(key.get(), pub_key.get())) {
-    return util::Status(util::error::INVALID_ARGUMENT,
-                        absl::StrCat("Invalid public key: ",
-                                     SubtleUtilBoringSSL::GetErrors()));
+    return util::Status(
+        absl::StatusCode::kInvalidArgument,
+        absl::StrCat("Invalid public key: ", internal::GetSslErrors()));
   }
   return New(std::move(key), hash_type, encoding);
 }
 
-// static
 util::StatusOr<std::unique_ptr<EcdsaVerifyBoringSsl>> EcdsaVerifyBoringSsl::New(
-    bssl::UniquePtr<EC_KEY> ec_key, HashType hash_type,
+    internal::SslUniquePtr<EC_KEY> ec_key, HashType hash_type,
     EcdsaSignatureEncoding encoding) {
-  // Check hash.
-  auto hash_status = SubtleUtilBoringSSL::ValidateSignatureHash(hash_type);
-  if (!hash_status.ok()) {
-    return hash_status;
+  util::Status status =
+      internal::CheckFipsCompatibility<EcdsaVerifyBoringSsl>();
+  if (!status.ok()) {
+    return status;
   }
-  auto hash_result = SubtleUtilBoringSSL::EvpHash(hash_type);
-  if (!hash_result.ok()) return hash_result.status();
-  const EVP_MD* hash = hash_result.ValueOrDie();
+
+  // Check if the hash type is safe to use.
+  util::Status is_safe = internal::IsHashTypeSafeForSignature(hash_type);
+  if (!is_safe.ok()) {
+    return is_safe;
+  }
+  util::StatusOr<const EVP_MD*> hash = internal::EvpHashFromHashType(hash_type);
+  if (!hash.ok()) {
+    return hash.status();
+  }
   std::unique_ptr<EcdsaVerifyBoringSsl> verify(
-      new EcdsaVerifyBoringSsl(ec_key.release(), hash, encoding));
+      new EcdsaVerifyBoringSsl(std::move(ec_key), *hash, encoding));
   return std::move(verify);
 }
 
-EcdsaVerifyBoringSsl::EcdsaVerifyBoringSsl(EC_KEY* key, const EVP_MD* hash,
-                                           EcdsaSignatureEncoding encoding)
-    : key_(key), hash_(hash), encoding_(encoding) {}
-
-util::Status EcdsaVerifyBoringSsl::Verify(
-    absl::string_view signature,
-    absl::string_view data) const {
+util::Status EcdsaVerifyBoringSsl::Verify(absl::string_view signature,
+                                          absl::string_view data) const {
   // BoringSSL expects a non-null pointer for data,
   // regardless of whether the size is 0.
-  data = SubtleUtilBoringSSL::EnsureNonNull(data);
+  data = internal::EnsureStringNonNull(data);
 
   // Compute the digest.
   unsigned int digest_size;
   uint8_t digest[EVP_MAX_MD_SIZE];
   if (1 != EVP_Digest(data.data(), data.size(), digest, &digest_size, hash_,
-                  nullptr)) {
-    return util::Status(util::error::INTERNAL, "Could not compute digest.");
+                      nullptr)) {
+    return util::Status(absl::StatusCode::kInternal,
+                        "Could not compute digest.");
   }
 
   std::string derSig(signature);
   if (encoding_ == subtle::EcdsaSignatureEncoding::IEEE_P1363) {
-    auto status_or_der = IeeeToDer(signature, key_.get());
+    const EC_GROUP* group = EC_KEY_get0_group(key_.get());
+    auto status_or_der = internal::EcSignatureIeeeToDer(group, signature);
+
     if (!status_or_der.ok()) {
       return status_or_der.status();
     }
-    derSig = status_or_der.ValueOrDie();
+    derSig = status_or_der.value();
   }
 
   // Verify the signature.
@@ -154,11 +116,11 @@ util::Status EcdsaVerifyBoringSsl::Verify(
                         reinterpret_cast<const uint8_t*>(derSig.data()),
                         derSig.size(), key_.get())) {
     // signature is invalid
-    return util::Status(util::error::INVALID_ARGUMENT,
+    return util::Status(absl::StatusCode::kInvalidArgument,
                         "Signature is not valid.");
   }
   // signature is valid
-  return util::Status::OK;
+  return util::OkStatus();
 }
 
 }  // namespace subtle

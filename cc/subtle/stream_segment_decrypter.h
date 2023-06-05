@@ -17,6 +17,7 @@
 #ifndef TINK_SUBTLE_STREAM_SEGMENT_DECRYPTER_H_
 #define TINK_SUBTLE_STREAM_SEGMENT_DECRYPTER_H_
 
+#include <cstdint>
 #include <vector>
 
 #include "tink/util/status.h"
@@ -71,7 +72,7 @@ class StreamSegmentDecrypter {
   //   segment_overhead = ciphertext_segment_size - get_plaintext_segment_size()
   virtual int get_ciphertext_offset() const = 0;
 
-  virtual ~StreamSegmentDecrypter() {}
+  virtual ~StreamSegmentDecrypter() = default;
 };
 
 }  // namespace subtle

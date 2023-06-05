@@ -16,7 +16,9 @@
  **************************************************************************
  */
 
-#import "objc/TINKKeysetReader.h"
+#ifdef __cplusplus
+
+#import "TINKKeysetReader.h"
 
 #include "tink/keyset_reader.h"
 
@@ -30,3 +32,5 @@
 - (std::unique_ptr<crypto::tink::KeysetReader>)ccReader;
 
 @end
+
+#endif  // __cplusplus

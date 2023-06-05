@@ -16,18 +16,17 @@
  **************************************************************************
  */
 
-#import "objc/TINKPublicKeySignFactory.h"
+#import "TINKPublicKeySignFactory.h"
 
 #import <Foundation/Foundation.h>
 
-#import "objc/TINKKeysetHandle.h"
-#import "objc/TINKPublicKeySign.h"
-#import "objc/core/TINKKeysetHandle_Internal.h"
-#import "objc/signature/TINKPublicKeySignInternal.h"
-#import "objc/util/TINKErrors.h"
+#import "TINKKeysetHandle.h"
+#import "TINKPublicKeySign.h"
+#import "core/TINKKeysetHandle_Internal.h"
+#import "signature/TINKPublicKeySignInternal.h"
+#import "util/TINKErrors.h"
 
 #include "tink/keyset_handle.h"
-#include "tink/signature/public_key_sign_factory.h"
 #include "tink/util/status.h"
 
 @implementation TINKPublicKeySignFactory
@@ -44,11 +43,11 @@
     return nil;
   }
   id<TINKPublicKeySign> publicKeySign =
-      [[TINKPublicKeySignInternal alloc] initWithCCPublicKeySign:std::move(st.ValueOrDie())];
+      [[TINKPublicKeySignInternal alloc] initWithCCPublicKeySign:std::move(st.value())];
   if (!publicKeySign) {
     if (error) {
       *error = TINKStatusToError(crypto::tink::util::Status(
-          crypto::tink::util::error::RESOURCE_EXHAUSTED, "Cannot initialize TINKPublicKeySign"));
+          absl::StatusCode::kResourceExhausted, "Cannot initialize TINKPublicKeySign"));
     }
     return nil;
   }
