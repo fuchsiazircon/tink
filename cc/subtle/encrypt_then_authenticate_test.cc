@@ -16,17 +16,20 @@
 
 #include "tink/subtle/encrypt_then_authenticate.h"
 
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "gtest/gtest.h"
+#include "absl/strings/string_view.h"
 #include "tink/subtle/aes_ctr_boringssl.h"
 #include "tink/subtle/common_enums.h"
 #include "tink/subtle/hmac_boringssl.h"
 #include "tink/subtle/random.h"
-#include "tink/util/status.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/statusor.h"
 #include "tink/util/test_util.h"
-#include "gtest/gtest.h"
 
 namespace crypto {
 namespace tink {
@@ -37,17 +40,18 @@ namespace {
 // https://tools.ietf.org/html/draft-mcgrew-aead-aes-cbc-hmac-sha2-05.
 // We use CTR but the RFC uses CBC mode, so it's not possible to compare
 // plaintexts. However, the tests are still valueable to ensure that we correcly
-// compute HMAC over ciphertext and aad.
+// compute HMAC over ciphertext and associated_data.
 struct TestVector {
-  std::string mac_key;
-  std::string enc_key;
-  std::string ciphertext;
-  std::string aad;
+  absl::string_view mac_key;
+  absl::string_view enc_key;
+  absl::string_view ciphertext;
+  absl::string_view associated_data;
   HashType hash_type;
   int iv_size;
   int tag_size;
 };
-static const std::vector<TestVector> test_vectors({
+
+constexpr TestVector test_vectors[] = {
     {"000102030405060708090a0b0c0d0e0f", "101112131415161718191a1b1c1d1e1f",
      "1af38c2dc2b96ffdd86694092341bc04"
      "c80edfa32ddf39d5ef00c0b468834279"
@@ -82,48 +86,53 @@ static const std::vector<TestVector> test_vectors({
      "69706c65206f66204175677573746520"
      "4b6572636b686f666673",
      HashType::SHA512, 16, 32},
-});
+};
 
-static util::StatusOr<std::unique_ptr<Aead>> createAead2(
-    const std::string& encryption_key, uint8_t iv_size,
-    const std::string& mac_key, uint8_t tag_size, HashType hash_type) {
-  auto ind_cipher_res = AesCtrBoringSsl::New(encryption_key, iv_size);
+util::StatusOr<std::unique_ptr<Aead>> createAead2(
+    util::SecretData encryption_key, int iv_size, util::SecretData mac_key,
+    uint8_t tag_size, HashType hash_type) {
+  auto ind_cipher_res =
+      AesCtrBoringSsl::New(std::move(encryption_key), iv_size);
   if (!ind_cipher_res.ok()) {
     return ind_cipher_res.status();
   }
 
-  auto mac_res = HmacBoringSsl::New(hash_type, tag_size, mac_key);
+  auto mac_res = HmacBoringSsl::New(hash_type, tag_size, std::move(mac_key));
   if (!mac_res.ok()) {
     return mac_res.status();
   }
-  auto cipher_res =
-      EncryptThenAuthenticate::New(std::move(ind_cipher_res.ValueOrDie()),
-                                   std::move(mac_res.ValueOrDie()), tag_size);
+  auto cipher_res = EncryptThenAuthenticate::New(
+      std::move(ind_cipher_res.value()), std::move(mac_res.value()), tag_size);
   if (!cipher_res.ok()) {
     return cipher_res.status();
   }
-  return std::move(cipher_res.ValueOrDie());
+  return std::move(cipher_res.value());
 }
 
-static util::StatusOr<std::unique_ptr<Aead>> createAead(
-    uint8_t encryption_key_size, uint8_t iv_size, uint8_t mac_key_size,
-    uint8_t tag_size, HashType hash_type) {
-  std::string encryption_key(Random::GetRandomBytes(encryption_key_size));
-  std::string mac_key(Random::GetRandomBytes(mac_key_size));
-  return createAead2(encryption_key, iv_size, mac_key, tag_size, hash_type);
+util::StatusOr<std::unique_ptr<Aead>> createAead(int encryption_key_size,
+                                                 int iv_size, int mac_key_size,
+                                                 int tag_size,
+                                                 HashType hash_type) {
+  util::SecretData encryption_key =
+      Random::GetRandomKeyBytes(encryption_key_size);
+  util::SecretData mac_key = Random::GetRandomKeyBytes(mac_key_size);
+  return createAead2(std::move(encryption_key), iv_size, std::move(mac_key),
+                     tag_size, hash_type);
 }
 
 TEST(AesGcmBoringSslTest, testRfcVectors) {
   for (const TestVector& test : test_vectors) {
-    std::string mac_key = test::HexDecodeOrDie(test.mac_key);
-    std::string enc_key = test::HexDecodeOrDie(test.enc_key);
+    util::SecretData mac_key =
+        util::SecretDataFromStringView(test::HexDecodeOrDie(test.mac_key));
+    util::SecretData enc_key =
+        util::SecretDataFromStringView(test::HexDecodeOrDie(test.enc_key));
     std::string ct = test::HexDecodeOrDie(test.ciphertext);
-    std::string aad = test::HexDecodeOrDie(test.aad);
-    auto res = createAead2(enc_key, test.iv_size, mac_key, test.tag_size,
-                           test.hash_type);
+    std::string associated_data = test::HexDecodeOrDie(test.associated_data);
+    auto res = createAead2(std::move(enc_key), test.iv_size, std::move(mac_key),
+                           test.tag_size, test.hash_type);
     EXPECT_TRUE(res.ok()) << res.status();
-    auto cipher = std::move(res.ValueOrDie());
-    auto pt = cipher->Decrypt(ct, aad);
+    auto cipher = std::move(res.value());
+    auto pt = cipher->Decrypt(ct, associated_data);
     EXPECT_TRUE(pt.ok()) << pt.status();
   }
 }
@@ -136,16 +145,16 @@ TEST(EncryptThenAuthenticateTest, testEncryptDecrypt) {
   auto res = createAead(encryption_key_size, iv_size, mac_key_size, tag_size,
                         HashType::SHA1);
   EXPECT_TRUE(res.ok()) << res.status();
-  auto cipher = std::move(res.ValueOrDie());
+  auto cipher = std::move(res.value());
 
   std::string message = "Some data to encrypt.";
-  std::string aad = "Some data to authenticate.";
-  auto ct = cipher->Encrypt(message, aad);
+  std::string associated_data = "Some associated data.";
+  auto ct = cipher->Encrypt(message, associated_data);
   EXPECT_TRUE(ct.ok()) << ct.status();
-  EXPECT_EQ(ct.ValueOrDie().size(), message.size() + iv_size + tag_size);
-  auto pt = cipher->Decrypt(ct.ValueOrDie(), aad);
+  EXPECT_EQ(ct.value().size(), message.size() + iv_size + tag_size);
+  auto pt = cipher->Decrypt(ct.value(), associated_data);
   EXPECT_TRUE(pt.ok()) << pt.status();
-  EXPECT_EQ(pt.ValueOrDie(), message);
+  EXPECT_EQ(pt.value(), message);
 }
 
 TEST(EncryptThenAuthenticateTest, testEncryptDecrypt_randomMessage) {
@@ -156,17 +165,17 @@ TEST(EncryptThenAuthenticateTest, testEncryptDecrypt_randomMessage) {
   auto res = createAead(encryption_key_size, iv_size, mac_key_size, tag_size,
                         HashType::SHA1);
   EXPECT_TRUE(res.ok()) << res.status();
-  auto cipher = std::move(res.ValueOrDie());
+  auto cipher = std::move(res.value());
 
   for (int i = 0; i < 256; i++) {
     std::string message = Random::GetRandomBytes(i);
-    std::string aad = Random::GetRandomBytes(i);
-    auto ct = cipher->Encrypt(message, aad);
+    std::string associated_data = Random::GetRandomBytes(i);
+    auto ct = cipher->Encrypt(message, associated_data);
     EXPECT_TRUE(ct.ok()) << ct.status();
-    EXPECT_EQ(ct.ValueOrDie().size(), message.size() + iv_size + tag_size);
-    auto pt = cipher->Decrypt(ct.ValueOrDie(), aad);
+    EXPECT_EQ(ct.value().size(), message.size() + iv_size + tag_size);
+    auto pt = cipher->Decrypt(ct.value(), associated_data);
     EXPECT_TRUE(pt.ok()) << pt.status();
-    EXPECT_EQ(pt.ValueOrDie(), message);
+    EXPECT_EQ(pt.value(), message);
   }
 }
 
@@ -178,13 +187,13 @@ TEST(AesCtrBoringSslTest, testMultipleEncrypt) {
   auto res = createAead(encryption_key_size, iv_size, mac_key_size, tag_size,
                         HashType::SHA1);
   EXPECT_TRUE(res.ok()) << res.status();
-  auto cipher = std::move(res.ValueOrDie());
+  auto cipher = std::move(res.value());
 
   std::string message = Random::GetRandomBytes(20);
-  std::string aad = Random::GetRandomBytes(20);
-  auto ct1 = cipher->Encrypt(message, aad);
-  auto ct2 = cipher->Encrypt(message, aad);
-  EXPECT_NE(ct1.ValueOrDie(), ct2.ValueOrDie());
+  std::string associated_data = Random::GetRandomBytes(20);
+  auto ct1 = cipher->Encrypt(message, associated_data);
+  auto ct2 = cipher->Encrypt(message, associated_data);
+  EXPECT_NE(ct1.value(), ct2.value());
 }
 
 TEST(EncryptThenAuthenticateTest, testEncryptDecrypt_invalidTagSize) {
@@ -205,31 +214,31 @@ TEST(EncryptThenAuthenticateTest, testDecrypt_modifiedCiphertext) {
   auto res = createAead(encryption_key_size, iv_size, mac_key_size, tag_size,
                         HashType::SHA1);
   EXPECT_TRUE(res.ok()) << res.status();
-  auto cipher = std::move(res.ValueOrDie());
+  auto cipher = std::move(res.value());
 
   std::string message = "Some data to encrypt.";
-  std::string aad = "Some data to authenticate.";
-  std::string ct = cipher->Encrypt(message, aad).ValueOrDie();
-  EXPECT_TRUE(cipher->Decrypt(ct, aad).ok());
+  std::string associated_data = "Some data to authenticate.";
+  std::string ct = cipher->Encrypt(message, associated_data).value();
+  EXPECT_TRUE(cipher->Decrypt(ct, associated_data).ok());
   // Modify the ciphertext
   for (size_t i = 0; i < ct.size() * 8; i++) {
     std::string modified_ct = ct;
     modified_ct[i / 8] ^= 1 << (i % 8);
-    EXPECT_FALSE(cipher->Decrypt(modified_ct, aad).ok()) << i;
+    EXPECT_FALSE(cipher->Decrypt(modified_ct, associated_data).ok()) << i;
   }
 
-  // Modify the additional data
-  for (size_t i = 0; i < aad.size() * 8; i++) {
-    std::string modified_aad = aad;
-    modified_aad[i / 8] ^= 1 << (i % 8);
-    auto decrypted = cipher->Decrypt(ct, modified_aad);
-    EXPECT_FALSE(decrypted.ok()) << i << " pt:" << decrypted.ValueOrDie();
+  // Modify the associated data
+  for (size_t i = 0; i < associated_data.size() * 8; i++) {
+    std::string modified_associated_data = associated_data;
+    modified_associated_data[i / 8] ^= 1 << (i % 8);
+    auto decrypted = cipher->Decrypt(ct, modified_associated_data);
+    EXPECT_FALSE(decrypted.ok()) << i << " pt:" << decrypted.value();
   }
 
   // Truncate the ciphertext
   for (size_t i = 0; i < ct.size(); i++) {
     std::string truncated_ct(ct, 0, i);
-    EXPECT_FALSE(cipher->Decrypt(truncated_ct, aad).ok()) << i;
+    EXPECT_FALSE(cipher->Decrypt(truncated_ct, associated_data).ok()) << i;
   }
 }
 
@@ -238,22 +247,63 @@ TEST(EncryptThenAuthenticateTest, testParamsEmptyVersusNullStringView) {
   int iv_size = 12;
   int mac_key_size = 16;
   int tag_size = 16;
-  auto cipher = std::move(
-      createAead(encryption_key_size, iv_size, mac_key_size, tag_size,
-                 HashType::SHA1).ValueOrDie());
+  auto cipher = std::move(createAead(encryption_key_size, iv_size, mac_key_size,
+                                     tag_size, HashType::SHA1)
+                              .value());
 
-  { // AAD null string_view.
+  {  // associated_data null string_view.
     const std::string message = "Some data to encrypt.";
-    const absl::string_view aad;
-    const std::string ct = cipher->Encrypt(message, "").ValueOrDie();
-    EXPECT_TRUE(cipher->Decrypt(ct, aad).ok());
+    const absl::string_view associated_data;
+    const std::string ct = cipher->Encrypt(message, "").value();
+    EXPECT_TRUE(cipher->Decrypt(ct, associated_data).ok());
   }
-  { // Both message and AAD null string_view.
+  {  // Both message and associated_data null string_view.
     const absl::string_view message;
-    const absl::string_view aad;
-    const std::string ct = cipher->Encrypt(message, "").ValueOrDie();
-    EXPECT_TRUE(cipher->Decrypt(ct, aad).ok());
+    const absl::string_view associated_data;
+    const std::string ct = cipher->Encrypt(message, "").value();
+    EXPECT_TRUE(cipher->Decrypt(ct, associated_data).ok());
   }
+}
+
+// EncryptThenAuthenticate computes the MAC over associated_data || ciphertext
+// || associated_data_size_in_bits, where associated_data_size_in_bits =
+// associated_data.size() * 8 [1]. associated_data.size() returns a size_t which
+// is usually unsigned long or unsigned long long. On 32-bit machines (and maybe
+// others), long is 32-bit int. If associated_data.size() returns a number equal
+// to or larger than 2^29, an overflow will occur when multiplying with 8 to get
+// the size in bits. This leads to an authentication bypass vulnerability. This
+// test ensures that the overflow issue and the auth bypass vulnerability are
+// fixed.
+TEST(EncryptThenAuthenticateTest, testAuthBypassShouldNotWork) {
+  int encryption_key_size = 16;
+  int iv_size = 12;
+  int mac_key_size = 16;
+  int tag_size = 16;
+  auto cipher = std::move(createAead(encryption_key_size, iv_size, mac_key_size,
+                                     tag_size, HashType::SHA1)
+                              .value());
+
+  // Encrypt a message...
+  const std::string message = "Some data to encrypt.";
+  // ...with a long associated_data whose size in bits converted to an unsigned
+  // 32-bit integer is 0.
+  std::string associated_data;
+  constexpr size_t kAssociatedDataSize = 1 << 29;
+  constexpr size_t kCiphertextSpace = 1000;
+  associated_data.reserve(kAssociatedDataSize + kCiphertextSpace);
+  associated_data.resize(kAssociatedDataSize, 'a');
+  auto encrypted = cipher->Encrypt(message, associated_data);
+  EXPECT_TRUE(encrypted.ok()) << encrypted.status();
+  auto ct = encrypted.value();
+  auto decrypted = cipher->Decrypt(ct, associated_data);
+  EXPECT_TRUE(decrypted.ok()) << decrypted.status();
+
+  // Test that the 2^29-byte associated_data is NOT considered equal to an empty
+  // associated_data. That is, test that a valid tag for (ciphertext,
+  // associated_data) is INVALID for (associated_data + ciphertext, "").
+  ct = std::move(associated_data) + ct;
+  decrypted = cipher->Decrypt(ct, "");
+  EXPECT_FALSE(decrypted.ok());
 }
 
 }  // namespace

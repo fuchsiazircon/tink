@@ -16,7 +16,9 @@
  **************************************************************************
  */
 
-#import "objc/TINKAead.h"
+#ifdef __cplusplus
+
+#import "TINKAead.h"
 
 #import <Foundation/Foundation.h>
 
@@ -30,7 +32,7 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @interface TINKAeadInternal : NSObject <TINKAead>
 
-- (nullable instancetype)init NS_UNAVAILABLE;
+- (instancetype)init NS_UNAVAILABLE;
 
 - (nullable instancetype)initWithCCAead:(std::unique_ptr<crypto::tink::Aead>)ccAead
     NS_DESIGNATED_INITIALIZER;
@@ -40,3 +42,5 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 NS_ASSUME_NONNULL_END
+
+#endif  // __cplusplus

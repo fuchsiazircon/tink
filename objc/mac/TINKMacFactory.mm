@@ -16,18 +16,17 @@
  **************************************************************************
  */
 
-#import "objc/TINKMacFactory.h"
+#import "TINKMacFactory.h"
 
 #import <Foundation/Foundation.h>
 
-#import "objc/TINKKeysetHandle.h"
-#import "objc/TINKMac.h"
-#import "objc/core/TINKKeysetHandle_Internal.h"
-#import "objc/mac/TINKMacInternal.h"
-#import "objc/util/TINKErrors.h"
+#import "TINKKeysetHandle.h"
+#import "TINKMac.h"
+#import "core/TINKKeysetHandle_Internal.h"
+#import "mac/TINKMacInternal.h"
+#import "util/TINKErrors.h"
 
 #include "tink/keyset_handle.h"
-#include "tink/mac/mac_factory.h"
 #include "tink/util/status.h"
 
 @implementation TINKMacFactory
@@ -42,11 +41,11 @@
     }
     return nil;
   }
-  id<TINKMac> mac = [[TINKMacInternal alloc] initWithCCMac:std::move(st.ValueOrDie())];
+  id<TINKMac> mac = [[TINKMacInternal alloc] initWithCCMac:std::move(st.value())];
   if (!mac) {
     if (error) {
       *error = TINKStatusToError(crypto::tink::util::Status(
-          crypto::tink::util::error::RESOURCE_EXHAUSTED, "Cannot initialize TINKMac"));
+          absl::StatusCode::kResourceExhausted, "Cannot initialize TINKMac"));
     }
     return nil;
   }

@@ -14,42 +14,24 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-#include <stdarg.h>
+#include "tink/util/errors.h"
 
 #include "gtest/gtest.h"
-#include "tink/util/errors.h"
+#include "absl/status/status.h"
 #include "tink/util/status.h"
-// placeholder_google3_status_header, please ignore
 
 namespace crypto {
 namespace tink {
 namespace {
 
-class ErrorsTest : public ::testing::Test {
- protected:
-  void SetUp() override {}
-  void TearDown() override {}
-};
-
-TEST_F(ErrorsTest, ToStatusFTest) {
-  const char* const msg1 = "test message 1";
-  const char* const msg2 = "test message %s 2 %d";
-  crypto::tink::util::Status status;
-
-  status = ToStatusF(crypto::tink::util::error::OK, msg1);
-  EXPECT_TRUE(status.ok());
-  // if status is OK, error message is ignored
-  EXPECT_EQ("", status.error_message());
-  EXPECT_EQ(crypto::tink::util::error::OK, status.error_code());
-
-  const char* expected_msg2 = "test message asdf 2 42";
-  status = ToStatusF(crypto::tink::util::error::UNKNOWN, msg2, "asdf", 42);
+TEST(ErrorsTest, ToStatusFAbslStatusCodeTest) {
+  const char* const msg = "test message %s 2 %d";
+  const char* expected_msg = "test message asdf 2 42";
+  util::Status status = ToStatusF(absl::StatusCode::kUnknown, msg, "asdf", 42);
   EXPECT_FALSE(status.ok());
-  EXPECT_EQ(expected_msg2, status.error_message());
-  EXPECT_EQ(crypto::tink::util::error::UNKNOWN, status.error_code());
+  EXPECT_EQ(expected_msg, status.message());
+  EXPECT_EQ(absl::StatusCode::kUnknown, status.code());
 }
-
-// placeholder_status_conversion_test, please ignore
 
 }  // namespace
 }  // namespace tink

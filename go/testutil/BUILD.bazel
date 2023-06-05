@@ -1,9 +1,10 @@
-package(default_visibility = ["//tools/build_defs:internal_pkg"])  # keep
-
 load("@io_bazel_rules_go//go:def.bzl", "go_library", "go_test")
 
+package(default_visibility = ["//:__subpackages__"])  # keep
+
 go_library(
-    name = "go_default_library",
+    name = "testutil",
+    testonly = 1,
     srcs = [
         "constant.go",
         "testutil.go",
@@ -11,41 +12,51 @@ go_library(
     ],
     importpath = "github.com/google/tink/go/testutil",
     deps = [
-        "//go/aead:go_default_library",
-        "//go/core/registry:go_default_library",
-        "//go/daead:go_default_library",
-        "//go/keyset:go_default_library",
-        "//go/mac:go_default_library",
-        "//go/signature:go_default_library",
-        "//go/subtle:go_default_library",
-        "//go/subtle/daead:go_default_library",
-        "//go/subtle/hybrid:go_default_library",
-        "//go/subtle/random:go_default_library",
-        "//go/tink:go_default_library",
-        "//proto:aes_gcm_go_proto",
-        "//proto:aes_siv_go_proto",
-        "//proto:common_go_proto",
-        "//proto:ecdsa_go_proto",
-        "//proto:ecies_aead_hkdf_go_proto",
-        "//proto:ed25519_go_proto",
-        "//proto:hmac_go_proto",
-        "//proto:tink_go_proto",
-        "@com_github_golang_protobuf//proto:go_default_library",
-        "@org_golang_x_crypto//ed25519:go_default_library",
+        "//core/registry",
+        "//daead/subtle",
+        "//hybrid/subtle",
+        "//keyset",
+        "//mac",
+        "//proto/aes_cmac_go_proto",
+        "//proto/aes_cmac_prf_go_proto",
+        "//proto/aes_ctr_hmac_streaming_go_proto",
+        "//proto/aes_gcm_go_proto",
+        "//proto/aes_gcm_hkdf_streaming_go_proto",
+        "//proto/aes_gcm_siv_go_proto",
+        "//proto/aes_siv_go_proto",
+        "//proto/common_go_proto",
+        "//proto/ecdsa_go_proto",
+        "//proto/ecies_aead_hkdf_go_proto",
+        "//proto/ed25519_go_proto",
+        "//proto/hkdf_prf_go_proto",
+        "//proto/hmac_go_proto",
+        "//proto/hmac_prf_go_proto",
+        "//proto/tink_go_proto",
+        "//subtle",
+        "//subtle/random",
+        "//tink",
+        "@org_golang_google_protobuf//proto",
     ],
 )
 
 go_test(
-    name = "go_default_test",
+    name = "testutil_test",
     srcs = [
         "testutil_test.go",
         "wycheproofutil_test.go",
     ],
     data = [
-        "//third_party/wycheproof:testvectors",
+        "@wycheproof//testvectors:all",
     ],
     deps = [
-        "//go/testutil:go_default_library",
-        "//go/tink:go_default_library",
+        ":testutil",
+        "//subtle/random",
+        "//tink",
     ],
+)
+
+alias(
+    name = "go_default_library",
+    actual = ":testutil",
+    visibility = ["//:__subpackages__"],
 )
