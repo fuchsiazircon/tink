@@ -1,4 +1,4 @@
-// Copyright 2019 Google LLC.
+// Copyright 2019 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -38,7 +38,7 @@ class SharedRandomAccessStream : public crypto::tink::RandomAccessStream {
       crypto::tink::RandomAccessStream* random_access_stream)
       : random_access_stream_(random_access_stream) {}
 
-  ~SharedRandomAccessStream() override {}
+  ~SharedRandomAccessStream() override = default;
 
   crypto::tink::util::Status PRead(
       int64_t position, int count,

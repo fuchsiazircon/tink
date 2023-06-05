@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -14,6 +16,11 @@
 #ifndef TINK_CORE_PRIVATE_KEY_MANAGER_IMPL_H_
 #define TINK_CORE_PRIVATE_KEY_MANAGER_IMPL_H_
 
+#include <memory>
+#include <string>
+#include <utility>
+
+#include "absl/status/status.h"
 #include "tink/core/key_manager_impl.h"
 #include "tink/core/private_key_type_manager.h"
 #include "tink/key_manager.h"
@@ -67,7 +74,7 @@ class PrivateKeyFactoryImpl : public PrivateKeyFactory {
     PrivateKeyProto private_key;
     if (!private_key.ParseFromString(std::string(serialized_private_key))) {
       return crypto::tink::util::Status(
-          util::error::INVALID_ARGUMENT,
+          absl::StatusCode::kInvalidArgument,
           absl::StrCat("Could not parse the passed string as proto '",
                        PrivateKeyProto().GetTypeName(), "'."));
     }
@@ -78,7 +85,7 @@ class PrivateKeyFactoryImpl : public PrivateKeyFactory {
         private_key_manager_->GetPublicKey(private_key);
     if (!public_key_result.ok()) return public_key_result.status();
     key_data->set_type_url(public_key_type_);
-    key_data->set_value(public_key_result.ValueOrDie().SerializeAsString());
+    key_data->set_value(public_key_result.value().SerializeAsString());
     key_data->set_key_material_type(public_key_material_type_);
     return std::move(key_data);
   }

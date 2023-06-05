@@ -16,64 +16,19 @@
 
 // Package gcpkms provides integration with the GCP Cloud KMS.
 // Tink APIs work with GCP and AWS KMS.
-// GCP Example below:
-//
-// package main
-//
-// import (
-//     "github.com/google/tink/go/aead"
-//     "github.com/google/tink/go/core/registry"
-//     "github.com/google/tink/go/integration/gcpkms"
-//     "github.com/google/tink/go/keyset"
-// )
-//
-// const (
-//     keyURI = "gcp-kms://......"
-// )
-//
-// func main() {
-//     gcpclient := gcpkms.NewGCPClient(keyURI)
-//     _, err := gcpclient.LoadCredentials("/mysecurestorage/credentials.json")
-//     if err != nil {
-//         //handle error
-//     }
-//     registry.RegisterKMSClient(gcpclient)
-//
-//     dek := aead.AES128CTRHMACSHA256KeyTemplate()
-//     kh, err := keyset.NewHandle(aead.KMSEnvelopeAEADKeyTemplate(keyURI, dek))
-//     if err != nil {
-//         // handle error
-//     }
-//     a, err := aead.New(kh)
-//     if err != nil {
-//         // handle error
-//     }
-//
-//     ct, err = a.Encrypt([]byte("secret message"), []byte("associated data"))
-//     if err != nil {
-//         // handle error
-//     }
-//
-//     pt, err = a.Decrypt(ct, []byte("associated data"))
-//     if err != nil {
-//         // handle error
-//     }
-// }
-
 package gcpkms
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"io/ioutil"
+	"runtime"
 	"strings"
 
+	"google.golang.org/api/cloudkms/v1"
+	"google.golang.org/api/option"
 	"github.com/google/tink/go/core/registry"
 	"github.com/google/tink/go/tink"
-	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/google"
-	"google.golang.org/api/cloudkms/v1"
 )
 
 const (
@@ -81,99 +36,49 @@ const (
 )
 
 var (
-	errCred = errors.New("invalid credential path")
+	errCred       = errors.New("invalid credential path")
+	tinkUserAgent = "Tink/" + tink.Version + " Golang/" + runtime.Version()
 )
 
-// GCPClient represents a client that connects to the GCP KMS backend.
-type GCPClient struct {
-	keyURI string
-	kms    *cloudkms.Service
+// gcpClient represents a client that connects to the GCP KMS backend.
+type gcpClient struct {
+	keyURIPrefix string
+	kms          *cloudkms.Service
 }
 
-var _ registry.KMSClient = (*GCPClient)(nil)
+var _ registry.KMSClient = (*gcpClient)(nil)
 
-// NewGCPClient returns a new client to GCP KMS. It does not have an established session.
-func NewGCPClient(URI string) (*GCPClient, error) {
-	if !strings.HasPrefix(strings.ToLower(URI), gcpPrefix) {
-		return nil, fmt.Errorf("key URI must start with %s", gcpPrefix)
+// NewClientWithOptions returns a new GCP KMS client with provided Google API
+// options to handle keys with uriPrefix prefix.
+// uriPrefix must have the following format: 'gcp-kms://[:path]'.
+func NewClientWithOptions(ctx context.Context, uriPrefix string, opts ...option.ClientOption) (registry.KMSClient, error) {
+	if !strings.HasPrefix(strings.ToLower(uriPrefix), gcpPrefix) {
+		return nil, fmt.Errorf("uriPrefix must start with %s", gcpPrefix)
 	}
 
-	return &GCPClient{
-		keyURI: URI,
-	}, nil
+	opts = append(opts, option.WithUserAgent(tinkUserAgent))
+	kmsService, err := cloudkms.NewService(ctx, opts...)
+	if err != nil {
+		return nil, err
+	}
 
+	return &gcpClient{
+		keyURIPrefix: uriPrefix,
+		kms:          kmsService,
+	}, nil
 }
 
 // Supported true if this client does support keyURI
-func (g *GCPClient) Supported(keyURI string) bool {
-	if (len(g.keyURI) > 0) && (strings.Compare(strings.ToLower(g.keyURI), strings.ToLower(keyURI)) == 0) {
-		return true
-	}
-	return ((len(g.keyURI) == 0) && (strings.HasPrefix(strings.ToLower(keyURI), gcpPrefix)))
-}
-
-// LoadCredentials loads the credentials in credentialPath. If credentialPath is  null, loads the
-// default credentials.
-func (g *GCPClient) LoadCredentials(credentialPath string) (*GCPClient, error) {
-	ctx := context.Background()
-	if len(credentialPath) <= 0 {
-		return nil, errCred
-	}
-	data, err := ioutil.ReadFile(credentialPath)
-	if err != nil {
-		return nil, errCred
-	}
-	creds, err := google.CredentialsFromJSON(ctx, data, "https://www.googleapis.com/auth/cloudkms")
-	if err != nil {
-		return nil, errCred
-	}
-	client := oauth2.NewClient(ctx, creds.TokenSource)
-	kmsService, err := cloudkms.New(client)
-	if err != nil {
-		return nil, err
-	}
-	g.kms = kmsService
-	return g, nil
-}
-
-// LoadDefaultCredentials loads with the default credentials.
-func (g *GCPClient) LoadDefaultCredentials() (*GCPClient, error) {
-	ctx := context.Background()
-	client, err := google.DefaultClient(ctx, cloudkms.CloudPlatformScope)
-	if err != nil {
-		return nil, err
-	}
-
-	kmsService, err := cloudkms.New(client)
-	if err != nil {
-		return nil, err
-	}
-	g.kms = kmsService
-	return g, nil
+func (c *gcpClient) Supported(keyURI string) bool {
+	return strings.HasPrefix(keyURI, c.keyURIPrefix)
 }
 
 // GetAEAD gets an AEAD backend by keyURI.
-func (g *GCPClient) GetAEAD(keyURI string) (tink.AEAD, error) {
-	if len(g.keyURI) > 0 && strings.Compare(strings.ToLower(g.keyURI), strings.ToLower(keyURI)) != 0 {
-		return nil, fmt.Errorf("this client is bound to %s, cannot load keys bound to %s", g.keyURI, keyURI)
+func (c *gcpClient) GetAEAD(keyURI string) (tink.AEAD, error) {
+	if !c.Supported(keyURI) {
+		return nil, errors.New("unsupported keyURI")
 	}
-	uri, err := validateTrimKMSPrefix(g.keyURI, gcpPrefix)
-	if err != nil {
-		return nil, err
-	}
-	return NewGCPAEAD(uri, g.kms), nil
-}
 
-func validateKMSPrefix(keyURI, prefix string) bool {
-	if len(keyURI) > 0 && strings.HasPrefix(strings.ToLower(keyURI), gcpPrefix) {
-		return true
-	}
-	return false
-}
-
-func validateTrimKMSPrefix(keyURI, prefix string) (string, error) {
-	if !validateKMSPrefix(keyURI, prefix) {
-		return "", fmt.Errorf("key URI must start with %s", prefix)
-	}
-	return strings.TrimPrefix(keyURI, prefix), nil
+	uri := strings.TrimPrefix(keyURI, gcpPrefix)
+	return newGCPAEAD(uri, c.kms), nil
 }

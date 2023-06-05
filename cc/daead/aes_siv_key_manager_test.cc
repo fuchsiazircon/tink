@@ -16,9 +16,14 @@
 
 #include "tink/daead/aes_siv_key_manager.h"
 
+#include <sstream>
+
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "absl/status/status.h"
 #include "tink/deterministic_aead.h"
+#include "tink/util/istream_input_stream.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 #include "tink/util/test_matchers.h"
@@ -28,9 +33,11 @@ namespace crypto {
 namespace tink {
 
 using ::crypto::tink::test::IsOk;
+using ::crypto::tink::test::StatusIs;
 using ::google::crypto::tink::AesSivKey;
 using ::google::crypto::tink::AesSivKeyFormat;
 using ::testing::Eq;
+using ::testing::HasSubstr;
 using ::testing::Ne;
 using ::testing::Not;
 using ::testing::SizeIs;
@@ -79,17 +86,17 @@ TEST(AesSivKeyManagerTest, CreateKey) {
   AesSivKeyFormat format;
   format.set_key_size(64);
   auto key_or = AesSivKeyManager().CreateKey(format);
-  ASSERT_THAT(key_or.status(), IsOk());
-  EXPECT_THAT(key_or.ValueOrDie().key_value(), SizeIs(format.key_size()));
-  EXPECT_THAT(key_or.ValueOrDie().version(), Eq(0));
+  ASSERT_THAT(key_or, IsOk());
+  EXPECT_THAT(key_or.value().key_value(), SizeIs(format.key_size()));
+  EXPECT_THAT(key_or.value().version(), Eq(0));
 }
 
 TEST(AesSivKeyManagerTest, CreateKeyIsValid) {
   AesSivKeyFormat format;
   format.set_key_size(64);
   auto key_or = AesSivKeyManager().CreateKey(format);
-  ASSERT_THAT(key_or.status(), IsOk());
-  EXPECT_THAT(AesSivKeyManager().ValidateKey(key_or.ValueOrDie()), IsOk());
+  ASSERT_THAT(key_or, IsOk());
+  EXPECT_THAT(AesSivKeyManager().ValidateKey(key_or.value()), IsOk());
 }
 
 TEST(AesSivKeyManagerTest, MultipleCreateCallsCreateDifferentKeys) {
@@ -97,11 +104,61 @@ TEST(AesSivKeyManagerTest, MultipleCreateCallsCreateDifferentKeys) {
   AesSivKeyManager manager;
   format.set_key_size(64);
   auto key1_or = manager.CreateKey(format);
-  ASSERT_THAT(key1_or.status(), IsOk());
+  ASSERT_THAT(key1_or, IsOk());
   auto key2_or = manager.CreateKey(format);
-  ASSERT_THAT(key2_or.status(), IsOk());
-  EXPECT_THAT(key1_or.ValueOrDie().key_value(),
-              Ne(key2_or.ValueOrDie().key_value()));
+  ASSERT_THAT(key2_or, IsOk());
+  EXPECT_THAT(key1_or.value().key_value(), Ne(key2_or.value().key_value()));
+}
+
+TEST(AesSivKeyManagerTest, DeriveKey) {
+  util::IstreamInputStream input_stream{absl::make_unique<std::stringstream>(
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")};
+  AesSivKeyFormat format;
+  format.set_key_size(64);
+  format.set_version(0);
+  auto key_or = AesSivKeyManager().DeriveKey(format, &input_stream);
+
+  ASSERT_THAT(key_or, IsOk());
+  EXPECT_THAT(key_or.value().key_value(), SizeIs(64));
+  EXPECT_THAT(key_or.value().version(), Eq(0));
+}
+
+TEST(AesSivKeyManagerTest, DeriveKeyFromLongSeed) {
+  util::IstreamInputStream input_stream{absl::make_unique<std::stringstream>(
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefXXXXX")};
+
+  AesSivKeyFormat format;
+  format.set_key_size(64);
+  format.set_version(0);
+  auto key_or = AesSivKeyManager().DeriveKey(format, &input_stream);
+
+  ASSERT_THAT(key_or, IsOk());
+  EXPECT_THAT(
+      key_or.value().key_value(),
+      Eq("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));
+}
+
+TEST(AesSivKeyManagerTest, DeriveKeyWithoutEnoughEntropy) {
+  AesSivKeyFormat format;
+  format.set_key_size(64);
+  format.set_version(0);
+  util::IstreamInputStream input_stream{
+      absl::make_unique<std::stringstream>("0123456789abcdef0123456789abcdef")};
+  auto key_or = AesSivKeyManager().DeriveKey(format, &input_stream);
+  ASSERT_THAT(key_or.status(), StatusIs(absl::StatusCode::kInvalidArgument,
+                                        HasSubstr("pseudorandomness")));
+}
+
+TEST(AesSivKeyManagerTest, DeriveKeyWrongVersion) {
+  util::IstreamInputStream input_stream{absl::make_unique<std::stringstream>(
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")};
+  AesSivKeyFormat format;
+  format.set_key_size(64);
+  format.set_version(1);
+  auto key_or = AesSivKeyManager().DeriveKey(format, &input_stream);
+
+  ASSERT_THAT(key_or.status(), StatusIs(absl::StatusCode::kInvalidArgument,
+                                        HasSubstr("version")));
 }
 
 TEST(AesSivKeyManagerTest, ValidateKey) {
@@ -135,23 +192,22 @@ TEST(AesSivKeyManagerTest, GetPrimitive) {
   AesSivKeyFormat format;
   format.set_key_size(64);
   auto key_or = AesSivKeyManager().CreateKey(format);
-  ASSERT_THAT(key_or.status(), IsOk());
+  ASSERT_THAT(key_or, IsOk());
   auto daead_or =
-      AesSivKeyManager().GetPrimitive<DeterministicAead>(key_or.ValueOrDie());
-  ASSERT_THAT(daead_or.status(), IsOk());
+      AesSivKeyManager().GetPrimitive<DeterministicAead>(key_or.value());
+  ASSERT_THAT(daead_or, IsOk());
 
-  auto direct_daead_or =
-      subtle::AesSivBoringSsl::New(key_or.ValueOrDie().key_value());
-  ASSERT_THAT(direct_daead_or.status(), IsOk());
+  auto direct_daead_or = subtle::AesSivBoringSsl::New(
+      util::SecretDataFromStringView(key_or.value().key_value()));
+  ASSERT_THAT(direct_daead_or, IsOk());
 
   auto encryption_or =
-      daead_or.ValueOrDie()->EncryptDeterministically("123", "abcd");
-  ASSERT_THAT(encryption_or.status(), IsOk());
+      daead_or.value()->EncryptDeterministically("123", "abcd");
+  ASSERT_THAT(encryption_or, IsOk());
   auto direct_encryption_or =
-      direct_daead_or.ValueOrDie()->EncryptDeterministically("123", "abcd");
-  ASSERT_THAT(direct_encryption_or.status(), IsOk());
-  ASSERT_THAT(encryption_or.ValueOrDie(),
-              Eq(direct_encryption_or.ValueOrDie()));
+      direct_daead_or.value()->EncryptDeterministically("123", "abcd");
+  ASSERT_THAT(direct_encryption_or, IsOk());
+  ASSERT_THAT(encryption_or.value(), Eq(direct_encryption_or.value()));
 }
 
 }  // namespace

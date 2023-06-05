@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -15,143 +17,310 @@
 package keyset_test
 
 import (
-	"strings"
+	"bytes"
 	"testing"
 
-	"github.com/golang/protobuf/proto"
+	"google.golang.org/protobuf/proto"
+	"github.com/google/tink/go/aead"
 	"github.com/google/tink/go/keyset"
 	"github.com/google/tink/go/mac"
-	"github.com/google/tink/go/subtle/aead"
+	"github.com/google/tink/go/signature"
 	"github.com/google/tink/go/testkeyset"
 	"github.com/google/tink/go/testutil"
-
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 func TestNewHandle(t *testing.T) {
+	template := mac.HMACSHA256Tag128KeyTemplate()
+	handle, err := keyset.NewHandle(template)
+	if err != nil {
+		t.Errorf("keyset.NewHandle(template) = %v, want nil", err)
+	}
+	ks := testkeyset.KeysetMaterial(handle)
+	if len(ks.Key) != 1 {
+		t.Errorf("len(ks.Key) = %d, want 1", len(ks.Key))
+	}
+	key := ks.Key[0]
+	if ks.PrimaryKeyId != key.KeyId {
+		t.Errorf("ks.PrimaryKeyId = %d, want %d", ks.PrimaryKeyId, key.KeyId)
+	}
+	if key.KeyData.TypeUrl != template.TypeUrl {
+		t.Errorf("key.KeyData.TypeUrl = %v, want %v", key.KeyData.TypeUrl, template.TypeUrl)
+	}
+	if _, err = mac.New(handle); err != nil {
+		t.Errorf("mac.New(handle) err = %v, want nil", err)
+	}
+}
+
+func TestNewHandleWithInvalidTypeURLFails(t *testing.T) {
+	// template with unknown TypeURL
+	invalidTemplate := mac.HMACSHA256Tag128KeyTemplate()
+	invalidTemplate.TypeUrl = "some unknown TypeURL"
+	if _, err := keyset.NewHandle(invalidTemplate); err == nil {
+		t.Errorf("keyset.NewHandle(invalidTemplate) err = nil, want error")
+	}
+}
+
+func TestNewHandleWithNilTemplateFails(t *testing.T) {
+	if _, err := keyset.NewHandle(nil); err == nil {
+		t.Error("keyset.NewHandle(nil) err = nil, want error")
+	}
+}
+
+func TestWriteAndReadInBinary(t *testing.T) {
+	keysetEncryptionHandle, err := keyset.NewHandle(aead.AES128GCMKeyTemplate())
+	if err != nil {
+		t.Errorf("keyset.NewHandle(aead.AES128GCMKeyTemplate()) err = %v, want nil", err)
+	}
+	keysetEncryptionAead, err := aead.New(keysetEncryptionHandle)
+	if err != nil {
+		t.Errorf("aead.New(keysetEncryptionHandle) err = %v, want nil", err)
+	}
+
+	handle, err := keyset.NewHandle(mac.HMACSHA256Tag128KeyTemplate())
+	if err != nil {
+		t.Fatalf("keyset.NewHandle(mac.HMACSHA256Tag128KeyTemplate()) err = %v, want nil", err)
+	}
+
+	buff := &bytes.Buffer{}
+	err = handle.Write(keyset.NewBinaryWriter(buff), keysetEncryptionAead)
+	if err != nil {
+		t.Fatalf("handle.Write(keyset.NewBinaryWriter(buff), keysetEncryptionAead) err = %v, want nil", err)
+	}
+	encrypted := buff.Bytes()
+
+	gotHandle, err := keyset.Read(keyset.NewBinaryReader(bytes.NewBuffer(encrypted)), keysetEncryptionAead)
+	if err != nil {
+		t.Fatalf("keyset.Read() err = %v, want nil", err)
+	}
+
+	if !proto.Equal(testkeyset.KeysetMaterial(gotHandle), testkeyset.KeysetMaterial(handle)) {
+		t.Fatalf("keyset.Read() = %v, want %v", gotHandle, handle)
+	}
+}
+
+func TestWriteAndReadInJSON(t *testing.T) {
+	keysetEncryptionHandle, err := keyset.NewHandle(aead.AES128GCMKeyTemplate())
+	if err != nil {
+		t.Errorf("keyset.NewHandle(aead.AES128GCMKeyTemplate()) err = %v, want nil", err)
+	}
+	keysetEncryptionAead, err := aead.New(keysetEncryptionHandle)
+	if err != nil {
+		t.Errorf("aead.New(keysetEncryptionHandle) err = %v, want nil", err)
+	}
+
+	handle, err := keyset.NewHandle(mac.HMACSHA256Tag128KeyTemplate())
+	if err != nil {
+		t.Fatalf("keyset.NewHandle(mac.HMACSHA256Tag128KeyTemplate()) err = %v, want nil", err)
+	}
+
+	buff := &bytes.Buffer{}
+	err = handle.Write(keyset.NewJSONWriter(buff), keysetEncryptionAead)
+	if err != nil {
+		t.Fatalf("h.Write(keyset.NewJSONWriter(buff), keysetEncryptionAead) err = %v, want nil", err)
+	}
+	encrypted := buff.Bytes()
+
+	gotHandle, err := keyset.Read(keyset.NewJSONReader(bytes.NewBuffer(encrypted)), keysetEncryptionAead)
+	if err != nil {
+		t.Fatalf("keyset.Read() err = %v, want nil", err)
+	}
+
+	if !proto.Equal(testkeyset.KeysetMaterial(gotHandle), testkeyset.KeysetMaterial(handle)) {
+		t.Fatalf("keyset.Read() = %v, want %v", gotHandle, handle)
+	}
+}
+
+func TestWriteAndReadWithAssociatedData(t *testing.T) {
+	keysetEncryptionHandle, err := keyset.NewHandle(aead.AES128GCMKeyTemplate())
+	if err != nil {
+		t.Errorf("keyset.NewHandle(aead.AES128GCMKeyTemplate()) err = %v, want nil", err)
+	}
+	keysetEncryptionAead, err := aead.New(keysetEncryptionHandle)
+	if err != nil {
+		t.Errorf("aead.New(keysetEncryptionHandle) err = %v, want nil", err)
+	}
+
+	handle, err := keyset.NewHandle(mac.HMACSHA256Tag128KeyTemplate())
+	if err != nil {
+		t.Fatalf("keyset.NewHandle(mac.HMACSHA256Tag128KeyTemplate()) err = %v, want nil", err)
+	}
+	associatedData := []byte{0x01, 0x02}
+
+	buff := &bytes.Buffer{}
+	err = handle.WriteWithAssociatedData(keyset.NewBinaryWriter(buff), keysetEncryptionAead, associatedData)
+	if err != nil {
+		t.Fatalf("handle.WriteWithAssociatedData() err = %v, want nil", err)
+	}
+	encrypted := buff.Bytes()
+
+	handle2, err := keyset.ReadWithAssociatedData(keyset.NewBinaryReader(bytes.NewBuffer(encrypted)), keysetEncryptionAead, associatedData)
+	if err != nil {
+		t.Fatalf("keyset.ReadWithAssociatedData() err = %v, want nil", err)
+	}
+
+	if !proto.Equal(testkeyset.KeysetMaterial(handle), testkeyset.KeysetMaterial(handle2)) {
+		t.Errorf("keyset.ReadWithAssociatedData() = %v, want %v", handle2, handle)
+	}
+}
+
+func TestReadWithMismatchedAssociatedData(t *testing.T) {
+	keysetEncryptionHandle, err := keyset.NewHandle(aead.AES128GCMKeyTemplate())
+	if err != nil {
+		t.Errorf("keyset.NewHandle(aead.AES128GCMKeyTemplate()) err = %v, want nil", err)
+	}
+	keysetEncryptionAead, err := aead.New(keysetEncryptionHandle)
+	if err != nil {
+		t.Errorf("aead.New(keysetEncryptionHandle) err = %v, want nil", err)
+	}
+
+	handle, err := keyset.NewHandle(mac.HMACSHA256Tag128KeyTemplate())
+	if err != nil {
+		t.Fatalf("keyset.NewHandle(mac.HMACSHA256Tag128KeyTemplate()) err = %v, want nil", err)
+	}
+	associatedData := []byte{0x01, 0x02}
+
+	buff := &bytes.Buffer{}
+	err = handle.WriteWithAssociatedData(keyset.NewBinaryWriter(buff), keysetEncryptionAead, associatedData)
+	if err != nil {
+		t.Fatalf("handle.WriteWithAssociatedData() err = %v, want nil", err)
+	}
+	encrypted := buff.Bytes()
+
+	invalidAssociatedData := []byte{0x01, 0x03}
+	_, err = keyset.ReadWithAssociatedData(keyset.NewBinaryReader(bytes.NewBuffer(encrypted)), keysetEncryptionAead, invalidAssociatedData)
+	if err == nil {
+		t.Errorf("keyset.ReadWithAssociatedData() err = nil, want err")
+	}
+}
+
+func TestWriteAndReadWithNoSecrets(t *testing.T) {
+	// Create a keyset that contains a public key.
+	privateHandle, err := keyset.NewHandle(signature.ECDSAP256KeyTemplate())
+	if err != nil {
+		t.Fatalf("keyset.NewHandle(signature.ECDSAP256KeyTemplate()) err = %v, want nil", err)
+	}
+	handle, err := privateHandle.Public()
+	if err != nil {
+		t.Fatalf("privateHandle.Public() err = %v, want nil", err)
+	}
+
+	buff := &bytes.Buffer{}
+	err = handle.WriteWithNoSecrets(keyset.NewBinaryWriter(buff))
+	if err != nil {
+		t.Fatalf("handle.WriteWithAssociatedData(keyset.NewBinaryWriter(buff), masterKey, associatedData) err = %v, want nil", err)
+	}
+	serialized := buff.Bytes()
+
+	handle2, err := keyset.ReadWithNoSecrets(keyset.NewBinaryReader(bytes.NewBuffer(serialized)))
+	if err != nil {
+		t.Fatalf("keyset.ReadWithNoSecrets() err = %v, want nil", err)
+	}
+
+	if !proto.Equal(testkeyset.KeysetMaterial(handle), testkeyset.KeysetMaterial(handle2)) {
+		t.Fatalf("keyset.ReadWithNoSecrets() = %v, want %v", handle2, handle)
+	}
+}
+
+func TestWriteWithNoSecretsFailsWithSymmetricSecretKey(t *testing.T) {
+	// Create a keyset that contains a symmetric secret key.
+	handle, err := keyset.NewHandle(mac.HMACSHA256Tag128KeyTemplate())
+	if err != nil {
+		t.Fatalf("keyset.NewHandle(aead.AES256GCMKeyTemplate()) err = %v, want nil", err)
+	}
+
+	buff := &bytes.Buffer{}
+	err = handle.WriteWithNoSecrets(keyset.NewBinaryWriter(buff))
+	if err == nil {
+		t.Error("handle.WriteWithNoSecrets() = nil, want error")
+	}
+}
+
+func TestReadWithNoSecretsFailsWithSymmetricSecretKey(t *testing.T) {
+	// Create a keyset that contains a symmetric secret key.
+	handle, err := keyset.NewHandle(mac.HMACSHA256Tag128KeyTemplate())
+	if err != nil {
+		t.Fatalf("keyset.NewHandle(aead.AES256GCMKeyTemplate()) err = %v, want nil", err)
+	}
+	buff := &bytes.Buffer{}
+	err = testkeyset.Write(handle, keyset.NewBinaryWriter(buff))
+	if err != nil {
+		t.Fatalf("insecurecleartextkeyset.Write(handle, keyset.NewBinaryWriter(buff)) err = %v, want nil", err)
+	}
+	serialized := buff.Bytes()
+
+	_, err = keyset.ReadWithNoSecrets(keyset.NewBinaryReader(bytes.NewBuffer(serialized)))
+	if err == nil {
+		t.Error("keyset.ReadWithNoSecrets() = nil, want error")
+	}
+}
+
+func TestWriteWithNoSecretsFailsWithPrivateKey(t *testing.T) {
+	// Create a keyset that contains a private key.
+	handle, err := keyset.NewHandle(signature.ECDSAP256KeyTemplate())
+	if err != nil {
+		t.Fatalf("keyset.NewHandle(signature.ECDSAP256KeyTemplate()) err = %v, want nil", err)
+	}
+
+	buff := &bytes.Buffer{}
+	if err := handle.WriteWithNoSecrets(keyset.NewBinaryWriter(buff)); err == nil {
+		t.Error("handle.WriteWithNoSecrets() = nil, want error")
+	}
+}
+
+func TestReadWithNoSecretsFailsWithPrivateKey(t *testing.T) {
+	// Create a keyset that contains a private key.
+	handle, err := keyset.NewHandle(signature.ECDSAP256KeyTemplate())
+	if err != nil {
+		t.Fatalf("keyset.NewHandle(signature.ECDSAP256KeyTemplate()) err = %v, want nil", err)
+	}
+	buff := &bytes.Buffer{}
+	err = testkeyset.Write(handle, keyset.NewBinaryWriter(buff))
+	if err != nil {
+		t.Fatalf("insecurecleartextkeyset.Write(handle, keyset.NewBinaryWriter(buff)) err = %v, want nil", err)
+	}
+	serialized := buff.Bytes()
+
+	_, err = keyset.ReadWithNoSecrets(keyset.NewBinaryReader(bytes.NewBuffer(serialized)))
+	if err == nil {
+		t.Error("keyset.ReadWithNoSecrets() = nil, want error")
+	}
+}
+
+func TestWriteAndReadWithNoSecretsFailsWithUnknownKeyMaterial(t *testing.T) {
+	// Create a keyset that contains unknown key material.
+	keyData := testutil.NewKeyData("some type url", []byte{0}, tinkpb.KeyData_UNKNOWN_KEYMATERIAL)
+	key := testutil.NewKey(keyData, tinkpb.KeyStatusType_ENABLED, 1, tinkpb.OutputPrefixType_TINK)
+	ks := testutil.NewKeyset(1, []*tinkpb.Keyset_Key{key})
+	handle, err := testkeyset.NewHandle(ks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serialized, err := proto.Marshal(ks)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	buff := &bytes.Buffer{}
+	err = handle.WriteWithNoSecrets(keyset.NewBinaryWriter(buff))
+	if err == nil {
+		t.Error("handle.WriteWithNoSecrets() = nil, want error")
+	}
+
+	_, err = keyset.ReadWithNoSecrets(keyset.NewBinaryReader(bytes.NewBuffer(serialized)))
+	if err == nil {
+		t.Error("handle.ReadWithNoSecrets() = nil, want error")
+	}
+}
+
+func TestKeysetInfo(t *testing.T) {
 	kt := mac.HMACSHA256Tag128KeyTemplate()
 	kh, err := keyset.NewHandle(kt)
 	if err != nil {
 		t.Errorf("unexpected error: %s", err)
 	}
-	ks := testkeyset.KeysetMaterial(kh)
-	if len(ks.Key) != 1 {
-		t.Errorf("incorrect number of keys in the keyset: %d", len(ks.Key))
-	}
-	key := ks.Key[0]
-	if ks.PrimaryKeyId != key.KeyId {
-		t.Errorf("incorrect primary key id, expect %d, got %d", key.KeyId, ks.PrimaryKeyId)
-	}
-	if key.KeyData.TypeUrl != kt.TypeUrl {
-		t.Errorf("incorrect type url, expect %s, got %s", kt.TypeUrl, key.KeyData.TypeUrl)
-	}
-	if _, err = mac.New(kh); err != nil {
-		t.Errorf("cannot get primitive from generated keyset handle: %s", err)
-	}
-}
-
-func TestNewHandleWithInvalidInput(t *testing.T) {
-	// template unregistered TypeUrl
-	template := mac.HMACSHA256Tag128KeyTemplate()
-	template.TypeUrl = "some unknown TypeUrl"
-	if _, err := keyset.NewHandle(template); err == nil {
-		t.Errorf("expect an error when TypeUrl is not registered")
-	}
-	// nil
-	if _, err := keyset.NewHandle(nil); err == nil {
-		t.Errorf("expect an error when template is nil")
-	}
-}
-
-func TestRead(t *testing.T) {
-	masterKey, err := aead.NewAESGCM([]byte(strings.Repeat("A", 32)))
-	if err != nil {
-		t.Errorf("aead.NewAESGCM(): %v", err)
-	}
-
-	// Create a keyset
-	keyData := testutil.NewKeyData("some type url", []byte{0}, tinkpb.KeyData_SYMMETRIC)
-	key := testutil.NewKey(keyData, tinkpb.KeyStatusType_ENABLED, 1, tinkpb.OutputPrefixType_TINK)
-	ks := testutil.NewKeyset(1, []*tinkpb.Keyset_Key{key})
-	h, _ := testkeyset.NewHandle(ks)
-
-	memKeyset := &keyset.MemReaderWriter{}
-	if err := h.Write(memKeyset, masterKey); err != nil {
-		t.Fatalf("handle.Write(): %v", err)
-	}
-	h2, err := keyset.Read(memKeyset, masterKey)
-	if err != nil {
-		t.Fatalf("keyset.Read(): %v", err)
-	}
-	if !proto.Equal(testkeyset.KeysetMaterial(h), testkeyset.KeysetMaterial(h2)) {
-		t.Fatalf("Decrypt failed: got %v, want %v", h2, h)
-	}
-}
-
-func TestReadWithNoSecrets(t *testing.T) {
-	// Create a keyset containing public key material
-	keyData := testutil.NewKeyData("some type url", []byte{0}, tinkpb.KeyData_ASYMMETRIC_PUBLIC)
-	key := testutil.NewKey(keyData, tinkpb.KeyStatusType_ENABLED, 1, tinkpb.OutputPrefixType_TINK)
-	ks := testutil.NewKeyset(1, []*tinkpb.Keyset_Key{key})
-	h, _ := testkeyset.NewHandle(ks)
-
-	memKeyset := &keyset.MemReaderWriter{}
-	if err := h.WriteWithNoSecrets(memKeyset); err != nil {
-		t.Fatalf("handle.WriteWithNoSecrets(): %v", err)
-	}
-	h2, err := keyset.ReadWithNoSecrets(memKeyset)
-	if err != nil {
-		t.Fatalf("keyset.ReadWithNoSecrets(): %v", err)
-	}
-	if !proto.Equal(testkeyset.KeysetMaterial(h), testkeyset.KeysetMaterial(h2)) {
-		t.Fatalf("Decrypt failed: got %v, want %v", h2, h)
-	}
-}
-
-func TestWithNoSecretsFunctionsFailWhenHandlingSecretKeyMaterial(t *testing.T) {
-	// Create a keyset containing secret key material (symmetric)
-	keyData := testutil.NewKeyData("some type url", []byte{0}, tinkpb.KeyData_SYMMETRIC)
-	key := testutil.NewKey(keyData, tinkpb.KeyStatusType_ENABLED, 1, tinkpb.OutputPrefixType_TINK)
-	ks := testutil.NewKeyset(1, []*tinkpb.Keyset_Key{key})
-	h, _ := testkeyset.NewHandle(ks)
-
-	if err := h.WriteWithNoSecrets(&keyset.MemReaderWriter{}); err == nil {
-		t.Error("handle.WriteWithNoSecrets() should fail when exporting secret key material")
-	}
-
-	if _, err := keyset.ReadWithNoSecrets(&keyset.MemReaderWriter{Keyset: testkeyset.KeysetMaterial(h)}); err == nil {
-		t.Error("keyset.ReadWithNoSecrets should fail when importing secret key material")
-	}
-}
-
-func TestWithNoSecretsFunctionsFailWhenUnknownKeyMaterial(t *testing.T) {
-	// Create a keyset containing secret key material (symmetric)
-	keyData := testutil.NewKeyData("some type url", []byte{0}, tinkpb.KeyData_UNKNOWN_KEYMATERIAL)
-	key := testutil.NewKey(keyData, tinkpb.KeyStatusType_ENABLED, 1, tinkpb.OutputPrefixType_TINK)
-	ks := testutil.NewKeyset(1, []*tinkpb.Keyset_Key{key})
-	h, _ := testkeyset.NewHandle(ks)
-
-	if err := h.WriteWithNoSecrets(&keyset.MemReaderWriter{}); err == nil {
-		t.Error("handle.WriteWithNoSecrets() should fail when exporting secret key material")
-	}
-
-	if _, err := keyset.ReadWithNoSecrets(&keyset.MemReaderWriter{Keyset: testkeyset.KeysetMaterial(h)}); err == nil {
-		t.Error("keyset.ReadWithNoSecrets should fail when importing secret key material")
-	}
-}
-
-func TestWithNoSecretsFunctionsFailWithAsymmetricPrivateKeyMaterial(t *testing.T) {
-	// Create a keyset containing secret key material (symmetric)
-	keyData := testutil.NewKeyData("some type url", []byte{0}, tinkpb.KeyData_ASYMMETRIC_PRIVATE)
-	key := testutil.NewKey(keyData, tinkpb.KeyStatusType_ENABLED, 1, tinkpb.OutputPrefixType_TINK)
-	ks := testutil.NewKeyset(1, []*tinkpb.Keyset_Key{key})
-	h, _ := testkeyset.NewHandle(ks)
-
-	if err := h.WriteWithNoSecrets(&keyset.MemReaderWriter{}); err == nil {
-		t.Error("handle.WriteWithNoSecrets() should fail when exporting secret key material")
-	}
-
-	if _, err := keyset.ReadWithNoSecrets(&keyset.MemReaderWriter{Keyset: testkeyset.KeysetMaterial(h)}); err == nil {
-		t.Error("keyset.ReadWithNoSecrets should fail when importing secret key material")
+	info := kh.KeysetInfo()
+	if info.PrimaryKeyId != info.KeyInfo[0].KeyId {
+		t.Errorf("Expected primary key id: %d, but got: %d", info.KeyInfo[0].KeyId, info.PrimaryKeyId)
 	}
 }

@@ -16,7 +16,9 @@
  **************************************************************************
  */
 
-#import "objc/TINKKeysetHandle.h"
+#ifdef __cplusplus
+
+#import "TINKKeysetHandle.h"
 
 #include "tink/keyset_handle.h"
 
@@ -27,3 +29,5 @@
 - (void)setCcKeysetHandle:(std::unique_ptr<crypto::tink::KeysetHandle>)handle;
 
 @end
+
+#endif  // __cplusplus
