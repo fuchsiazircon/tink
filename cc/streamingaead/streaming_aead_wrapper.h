@@ -17,10 +17,12 @@
 #ifndef TINK_STREAMINGAEAD_STREAMING_AEAD_WRAPPER_H_
 #define TINK_STREAMINGAEAD_STREAMING_AEAD_WRAPPER_H_
 
+#include <memory>
+
 #include "absl/strings/string_view.h"
-#include "tink/streaming_aead.h"
 #include "tink/primitive_set.h"
 #include "tink/primitive_wrapper.h"
+#include "tink/streaming_aead.h"
 #include "tink/util/statusor.h"
 #include "proto/tink.pb.h"
 
@@ -34,7 +36,8 @@ namespace tink {
 //     from the set
 //   * StreamingAead::NewDecryptingStream(...) uses the instance that matches
 //     the ciphertext prefix.
-class StreamingAeadWrapper : public PrimitiveWrapper<StreamingAead> {
+class StreamingAeadWrapper
+    : public PrimitiveWrapper<StreamingAead, StreamingAead> {
  public:
   // Returns a StreamingAead-primitive that uses StreamingAead-instances
   // provided in 'streaming_aead_set', which must be non-NULL and must contain

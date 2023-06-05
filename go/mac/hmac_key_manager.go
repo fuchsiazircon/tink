@@ -1,3 +1,5 @@
+// Copyright 2018 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -17,15 +19,15 @@ package mac
 import (
 	"errors"
 	"fmt"
+	"io"
 
-	"github.com/golang/protobuf/proto"
+	"google.golang.org/protobuf/proto"
 	"github.com/google/tink/go/keyset"
-	"github.com/google/tink/go/core/registry"
-	"github.com/google/tink/go/subtle/mac"
+	"github.com/google/tink/go/mac/subtle"
 	"github.com/google/tink/go/subtle/random"
-	commonpb "github.com/google/tink/proto/common_go_proto"
-	hmacpb "github.com/google/tink/proto/hmac_go_proto"
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	commonpb "github.com/google/tink/go/proto/common_go_proto"
+	hmacpb "github.com/google/tink/go/proto/hmac_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 const (
@@ -38,14 +40,6 @@ var errInvalidHMACKeyFormat = errors.New("hmac_key_manager: invalid key format")
 
 // hmacKeyManager generates new HMAC keys and produces new instances of HMAC.
 type hmacKeyManager struct{}
-
-// Assert that hmacKeyManager implements the KeyManager interface.
-var _ registry.KeyManager = (*hmacKeyManager)(nil)
-
-// newHMACKeyManager returns a new hmacKeyManager.
-func newHMACKeyManager() *hmacKeyManager {
-	return new(hmacKeyManager)
-}
 
 // Primitive constructs a HMAC instance for the given serialized HMACKey.
 func (km *hmacKeyManager) Primitive(serializedKey []byte) (interface{}, error) {
@@ -60,7 +54,7 @@ func (km *hmacKeyManager) Primitive(serializedKey []byte) (interface{}, error) {
 		return nil, err
 	}
 	hash := commonpb.HashType_name[int32(key.Params.Hash)]
-	hmac, err := mac.NewHMAC(hash, key.KeyValue, key.Params.TagSize)
+	hmac, err := subtle.NewHMAC(hash, key.KeyValue, key.Params.TagSize)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +96,7 @@ func (km *hmacKeyManager) NewKeyData(serializedKeyFormat []byte) (*tinkpb.KeyDat
 	return &tinkpb.KeyData{
 		TypeUrl:         hmacTypeURL,
 		Value:           serializedKey,
-		KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+		KeyMaterialType: km.KeyMaterialType(),
 	}, nil
 }
 
@@ -116,6 +110,38 @@ func (km *hmacKeyManager) TypeURL() string {
 	return hmacTypeURL
 }
 
+// KeyMaterialType returns the key material type of this key manager.
+func (km *hmacKeyManager) KeyMaterialType() tinkpb.KeyData_KeyMaterialType {
+	return tinkpb.KeyData_SYMMETRIC
+}
+
+// DeriveKey derives a new key from serializedKeyFormat and pseudorandomness.
+func (km *hmacKeyManager) DeriveKey(serializedKeyFormat []byte, pseudorandomness io.Reader) (proto.Message, error) {
+	if len(serializedKeyFormat) == 0 {
+		return nil, errInvalidHMACKeyFormat
+	}
+	keyFormat := new(hmacpb.HmacKeyFormat)
+	if err := proto.Unmarshal(serializedKeyFormat, keyFormat); err != nil {
+		return nil, errInvalidHMACKeyFormat
+	}
+	if err := km.validateKeyFormat(keyFormat); err != nil {
+		return nil, fmt.Errorf("hmac_key_manager: invalid key format: %v", err)
+	}
+	if err := keyset.ValidateKeyVersion(keyFormat.GetVersion(), hmacKeyVersion); err != nil {
+		return nil, fmt.Errorf("hmac_key_manager: invalid key version: %s", err)
+	}
+
+	keyValue := make([]byte, keyFormat.GetKeySize())
+	if _, err := io.ReadFull(pseudorandomness, keyValue); err != nil {
+		return nil, fmt.Errorf("hmac_key_manager: not enough pseudorandomness given")
+	}
+	return &hmacpb.HmacKey{
+		Version:  hmacKeyVersion,
+		Params:   keyFormat.Params,
+		KeyValue: keyValue,
+	}, nil
+}
+
 // validateKey validates the given HMACKey. It only validates the version of the
 // key because other parameters will be validated in primitive construction.
 func (km *hmacKeyManager) validateKey(key *hmacpb.HmacKey) error {
@@ -125,7 +151,7 @@ func (km *hmacKeyManager) validateKey(key *hmacpb.HmacKey) error {
 	}
 	keySize := uint32(len(key.KeyValue))
 	hash := commonpb.HashType_name[int32(key.Params.Hash)]
-	return mac.ValidateHMACParams(hash, keySize, key.Params.TagSize)
+	return subtle.ValidateHMACParams(hash, keySize, key.Params.TagSize)
 }
 
 // validateKeyFormat validates the given HMACKeyFormat
@@ -134,5 +160,5 @@ func (km *hmacKeyManager) validateKeyFormat(format *hmacpb.HmacKeyFormat) error 
 		return fmt.Errorf("null HMAC params")
 	}
 	hash := commonpb.HashType_name[int32(format.Params.Hash)]
-	return mac.ValidateHMACParams(hash, format.KeySize, format.Params.TagSize)
+	return subtle.ValidateHMACParams(hash, format.KeySize, format.Params.TagSize)
 }

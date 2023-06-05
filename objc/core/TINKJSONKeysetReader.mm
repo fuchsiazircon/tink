@@ -16,16 +16,17 @@
  **************************************************************************
  */
 
-#import "objc/TINKJSONKeysetReader.h"
+#import "TINKJSONKeysetReader.h"
 
-#import "objc/TINKKeysetReader.h"
-#import "objc/core/TINKKeysetReader_Internal.h"
-#import "objc/util/TINKErrors.h"
-#import "objc/util/TINKStrings.h"
+#import "TINKKeysetReader.h"
+#import "core/TINKKeysetReader_Internal.h"
+#import "util/TINKErrors.h"
+#import "util/TINKStrings.h"
 
+#include "absl/status/status.h"
 #include "absl/strings/string_view.h"
 #include "tink/json_keyset_reader.h"
-#include "proto/tink.pb.h"
+#include "third_party/tink/objc/proto_redirect/tink_cc_pb_redirect.h"
 
 @implementation TINKJSONKeysetReader
 
@@ -33,7 +34,7 @@
   if (keyset == nil) {
     if (error) {
       *error = TINKStatusToError(crypto::tink::util::Status(
-          crypto::tink::util::error::INVALID_ARGUMENT, "keyset must be non-nil."));
+          absl::StatusCode::kInvalidArgument, "keyset must be non-nil."));
     }
     return nil;
   }
@@ -47,7 +48,7 @@
       }
       return nil;
     }
-    self.ccReader = std::move(st.ValueOrDie());
+    self.ccReader = std::move(st.value());
     self.used = NO;
   }
   return self;

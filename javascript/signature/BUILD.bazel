@@ -1,122 +1,207 @@
-package(
-    default_visibility = [
-        "//tools/build_defs:internal_pkg",
-    ],
-)
+load("@npm//@bazel/typescript:index.bzl", "ts_library")
 
-licenses(["notice"])
+package(default_visibility = ["//:__subpackages__"])
 
-load("@io_bazel_rules_closure//closure:defs.bzl", "closure_js_library")
-
-closure_js_library(
+ts_library(
     name = "signature",
-    exports = [
-        ":config",
-        ":ecdsa_key_managers",
-        ":key_templates",
-        ":utils",
-        ":wrappers",
-    ],
-)
-
-closure_js_library(
-    name = "utils",
     srcs = [
-        "ecdsa_util.js",
+        "index.ts",
     ],
+    module_name = "tink-crypto/signature",
     deps = [
-        "//javascript:util",
-        "//javascript/exception",
-        "//javascript/subtle",
-        "//proto:common_closure_proto",
-        "//proto:ecdsa_closure_proto",
-        "@io_bazel_rules_closure//closure/library",
+        ":ecdsa_for_signing",
+        ":ecdsa_for_verifying",
+        ":public_key_sign",
+        ":public_key_sign_wrapper",
+        ":public_key_verify",
+        ":public_key_verify_wrapper",
     ],
 )
 
-closure_js_library(
-    name = "ecdsa_key_managers",
+ts_library(
+    name = "public_key_sign",
     srcs = [
-        "ecdsa_private_key_manager.js",
-        "ecdsa_public_key_manager.js",
+        "sign.ts",
     ],
     deps = [
-        ":utils",
-        "//javascript:key_manager",
-        "//javascript:primitives",
-        "//javascript:util",
-        "//javascript/exception",
-        "//javascript/subtle",
-        "//javascript/subtle:signature",
-        "//proto:ecdsa_closure_proto",
-        "//proto:tink_closure_proto",
-        "@io_bazel_rules_closure//closure/library",
-        "@io_bazel_rules_closure//closure/protobuf:jspb",
+        "//signature/internal",
     ],
 )
 
-closure_js_library(
-    name = "wrappers",
+ts_library(
+    name = "public_key_verify",
     srcs = [
-        "public_key_sign_wrapper.js",
-        "public_key_verify_wrapper.js",
+        "verify.ts",
     ],
     deps = [
-        "//javascript:crypto_format",
-        "//javascript:primitive_set",
-        "//javascript:primitive_wrapper",
-        "//javascript:primitives",
-        "//javascript/exception",
-        "//javascript/subtle",
-        "//proto:tink_closure_proto",
-        "@io_bazel_rules_closure//closure/library",
+        "//signature/internal",
     ],
 )
 
-closure_js_library(
-    name = "config",
+ts_library(
+    name = "signature_config",
     srcs = [
-        "signature_config.js",
+        "signature_config.ts",
     ],
     deps = [
-        ":ecdsa_key_managers",
-        ":wrappers",
-        "//javascript:registry",
-        "//javascript/aead:aead_config",
-        "@io_bazel_rules_closure//closure/library",
+        ":ecdsa_private_key_manager",
+        ":ecdsa_public_key_manager",
+        ":public_key_sign_wrapper",
+        ":public_key_verify_wrapper",
+        "//internal:registry",
     ],
 )
 
-closure_js_library(
-    name = "key_templates",
+ts_library(
+    name = "signature_key_templates",
     srcs = [
-        "signature_key_templates.js",
+        "signature_key_templates.ts",
     ],
     deps = [
-        ":config",
-        "//proto:common_closure_proto",
-        "//proto:ecdsa_closure_proto",
-        "//proto:tink_closure_proto",
-        "@io_bazel_rules_closure//closure/library",
+        ":signature_config",
+        "//internal:proto",
     ],
 )
 
-# test
-
-closure_js_library(
-    name = "test_lib",
-    testonly = 1,
-    srcs = glob([
-        "*_test.js",
-    ]),
+ts_library(
+    name = "ecdsa_util",
+    srcs = [
+        "ecdsa_util.ts",
+    ],
     deps = [
-        "//proto:common_closure_proto",
-        "//proto:ecdsa_closure_proto",
-        "//proto:tink_closure_proto",
-        "@io_bazel_rules_closure//closure/library",
-        "@io_bazel_rules_closure//closure/library/testing:asserts",
-        "@io_bazel_rules_closure//closure/library/testing:jsunit",
-        "@io_bazel_rules_closure//closure/library/testing:testsuite",
-        "@io_bazel_rules_closure//closure/library/useragent",
+        "//exception",
+        "//internal:proto",
+        "//internal:proto_shims",
+        "//internal:util",
+        "//subtle:elliptic_curves",
+        "//subtle:validators",
+    ],
+)
+
+ts_library(
+    name = "public_key_sign_wrapper",
+    srcs = [
+        "public_key_sign_wrapper.ts",
+        "sign_wrapper.ts",
+    ],
+    deps = [
+        "//exception",
+        "//internal:primitive_set",
+        "//internal:primitive_wrapper",
+        "//internal:registry",
+        "//signature/internal",
+        "//subtle:bytes",
+        "//subtle:validators",
+    ],
+)
+
+ts_library(
+    name = "public_key_verify_wrapper",
+    srcs = [
+        "public_key_verify_wrapper.ts",
+        "verify_wrapper.ts",
+    ],
+    deps = [
+        "//exception",
+        "//internal:crypto_format",
+        "//internal:primitive_set",
+        "//internal:primitive_wrapper",
+        "//internal:proto",
+        "//internal:registry",
+        "//signature/internal",
+        "//subtle:validators",
+    ],
+)
+
+ts_library(
+    name = "ecdsa_for_verifying",
+    srcs = [
+        "ecdsa_for_verifying.ts",
+    ],
+    deps = [
+        ":ecdsa_public_key_manager",
+        "//internal:registry",
+    ],
+)
+
+ts_library(
+    name = "ecdsa_public_key_manager",
+    srcs = [
+        "ecdsa_public_key_manager.ts",
+    ],
+    deps = [
+        ":ecdsa_util",
+        "//exception",
+        "//internal:key_manager",
+        "//internal:proto",
+        "//internal:util",
+        "//signature/internal",
+        "//subtle:ecdsa",
+    ],
+)
+
+ts_library(
+    name = "ecdsa_for_signing",
+    srcs = [
+        "ecdsa_for_signing.ts",
+    ],
+    deps = [
+        ":ecdsa_private_key_manager",
+        ":signature_key_templates",
+        "//internal:registry",
+    ],
+)
+
+ts_library(
+    name = "ecdsa_private_key_manager",
+    srcs = [
+        "ecdsa_private_key_manager.ts",
+    ],
+    deps = [
+        ":ecdsa_public_key_manager",
+        ":ecdsa_util",
+        "//exception",
+        "//internal:key_manager",
+        "//internal:proto",
+        "//internal:proto_shims",
+        "//internal:util",
+        "//signature/internal",
+        "//subtle:bytes",
+        "//subtle:ecdsa",
+        "//subtle:elliptic_curves",
+    ],
+)
+
+ts_library(
+    name = "signature_tests",
+    testonly = True,
+    srcs = [
+        "ecdsa_private_key_manager_test.ts",
+        "ecdsa_public_key_manager_test.ts",
+        "public_key_sign_wrapper_test.ts",
+        "public_key_verify_wrapper_test.ts",
+        "signature_config_test.ts",
+        "signature_key_templates_test.ts",
+    ],
+    deps = [
+        ":ecdsa_private_key_manager",
+        ":ecdsa_public_key_manager",
+        ":public_key_sign_wrapper",
+        ":public_key_verify_wrapper",
+        ":signature_config",
+        ":signature_key_templates",
+        "//internal:crypto_format",
+        "//internal:keyset_handle",
+        "//internal:primitive_set",
+        "//internal:proto",
+        "//internal:proto_shims",
+        "//internal:registry",
+        "//internal:util",
+        "//signature/internal",
+        "//subtle:bytes",
+        "//subtle:elliptic_curves",
+        "//subtle:random",
+        "//testing/internal",
+        "@npm//@types/jasmine",
     ],
 )

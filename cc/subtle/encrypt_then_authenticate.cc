@@ -16,23 +16,28 @@
 
 #include "tink/subtle/encrypt_then_authenticate.h"
 
+#include <cstdint>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "absl/status/status.h"
+#include "absl/strings/str_cat.h"
+#include "absl/strings/string_view.h"
 #include "tink/aead.h"
+#include "tink/internal/util.h"
 #include "tink/mac.h"
 #include "tink/subtle/ind_cpa_cipher.h"
-#include "tink/subtle/subtle_util_boringssl.h"
 #include "tink/util/errors.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
-
 
 namespace crypto {
 namespace tink {
 namespace subtle {
 
-static const std::string longToBigEndianStr(uint64_t value) {
+static std::string longToBigEndianStr(uint64_t value) {
   uint8_t bytes[8];
   for (int i = sizeof(bytes) - 1; i >= 0; i--) {
     bytes[i] = value & 0xff;
@@ -44,8 +49,9 @@ static const std::string longToBigEndianStr(uint64_t value) {
 util::StatusOr<std::unique_ptr<Aead>> EncryptThenAuthenticate::New(
     std::unique_ptr<IndCpaCipher> ind_cpa_cipher, std::unique_ptr<Mac> mac,
     uint8_t tag_size) {
-  if (tag_size < MIN_TAG_SIZE_IN_BYTES) {
-    return util::Status(util::error::INTERNAL, "tag size too small");
+  if (tag_size < kMinTagSizeInBytes) {
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "tag size too small");
   }
   std::unique_ptr<Aead> aead(new EncryptThenAuthenticate(
       std::move(ind_cpa_cipher), std::move(mac), tag_size));
@@ -53,51 +59,61 @@ util::StatusOr<std::unique_ptr<Aead>> EncryptThenAuthenticate::New(
 }
 
 util::StatusOr<std::string> EncryptThenAuthenticate::Encrypt(
-    absl::string_view plaintext,
-    absl::string_view additional_data) const {
-  // BoringSSL expects a non-null pointer for plaintext and additional_data,
+    absl::string_view plaintext, absl::string_view associated_data) const {
+  // BoringSSL expects a non-null pointer for plaintext and associated_data,
   // regardless of whether the size is 0.
-  plaintext = SubtleUtilBoringSSL::EnsureNonNull(plaintext);
-  additional_data = SubtleUtilBoringSSL::EnsureNonNull(additional_data);
+  plaintext = internal::EnsureStringNonNull(plaintext);
+  associated_data = internal::EnsureStringNonNull(associated_data);
 
-  auto ct = ind_cpa_cipher_->Encrypt(plaintext);
-  if (!ct.ok()) {
-    return ct.status();
+  uint64_t associated_data_size_in_bytes = associated_data.size();
+  uint64_t associated_data_size_in_bits = associated_data_size_in_bytes * 8;
+  if (associated_data_size_in_bits / 8 !=
+      associated_data_size_in_bytes /* overflow occured! */) {
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "associated data too long");
   }
-  std::string ciphertext(ct.ValueOrDie());
-  std::string toAuthData(additional_data);
-  toAuthData.append(ciphertext);
-  uint64_t aad_size_in_bits = additional_data.size() * 8;
-  toAuthData.append(longToBigEndianStr(aad_size_in_bits));
-  auto tag = mac_->ComputeMac(toAuthData);
+
+  auto ciphertext = ind_cpa_cipher_->Encrypt(plaintext);
+  if (!ciphertext.ok()) {
+    return ciphertext.status();
+  }
+  auto tag = mac_->ComputeMac(
+      absl::StrCat(associated_data, *ciphertext,
+                   longToBigEndianStr(associated_data_size_in_bits)));
   if (!tag.ok()) {
     return tag.status();
   }
-  if (tag.ValueOrDie().size() != tag_size_) {
-    return util::Status(util::error::INTERNAL, "invalid tag size");
+  if (tag->size() != tag_size_) {
+    return util::Status(absl::StatusCode::kInternal, "invalid tag size");
   }
-  return ciphertext.append(tag.ValueOrDie());
+  return ciphertext->append(tag.value());
 }
 
 util::StatusOr<std::string> EncryptThenAuthenticate::Decrypt(
-    absl::string_view ciphertext,
-    absl::string_view additional_data) const {
-  // BoringSSL expects a non-null pointer for additional_data,
+    absl::string_view ciphertext, absl::string_view associated_data) const {
+  // BoringSSL expects a non-null pointer for associated_data,
   // regardless of whether the size is 0.
-  additional_data = SubtleUtilBoringSSL::EnsureNonNull(additional_data);
+  associated_data = internal::EnsureStringNonNull(associated_data);
 
   if (ciphertext.size() < tag_size_) {
-    return util::Status(util::error::INTERNAL, "ciphertext too short");
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "ciphertext too short");
   }
 
-  std::string payload = std::string(ciphertext.data(), ciphertext.size())
-                            .substr(0, ciphertext.size() - tag_size_);
-  std::string toAuthData(additional_data);
-  toAuthData.append(payload);
-  uint64_t aad_size_in_bits = additional_data.size() * 8;
-  toAuthData.append(longToBigEndianStr(aad_size_in_bits));
+  uint64_t associated_data_size_in_bytes = associated_data.size();
+  uint64_t associated_data_size_in_bits = associated_data_size_in_bytes * 8;
+  if (associated_data_size_in_bits / 8 !=
+      associated_data_size_in_bytes /* overflow occured! */) {
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "additional data too long");
+  }
+
+  auto payload = ciphertext.substr(0, ciphertext.size() - tag_size_);
+  auto tag = ciphertext.substr(ciphertext.size() - tag_size_, tag_size_);
+
   auto verified = mac_->VerifyMac(
-      ciphertext.substr(ciphertext.size() - tag_size_, tag_size_), toAuthData);
+      tag, absl::StrCat(associated_data, payload,
+                        longToBigEndianStr(associated_data_size_in_bits)));
   if (!verified.ok()) {
     return verified;
   }
@@ -107,7 +123,7 @@ util::StatusOr<std::string> EncryptThenAuthenticate::Decrypt(
     return pt.status();
   }
 
-  return pt.ValueOrDie();
+  return pt.value();
 }
 
 }  // namespace subtle
