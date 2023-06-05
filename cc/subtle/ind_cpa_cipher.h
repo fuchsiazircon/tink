@@ -17,6 +17,8 @@
 #ifndef TINK_SUBTLE_IND_CPA_CIPHER_H_
 #define TINK_SUBTLE_IND_CPA_CIPHER_H_
 
+#include <string>
+
 #include "absl/strings/string_view.h"
 #include "tink/util/statusor.h"
 
@@ -40,7 +42,7 @@ class IndCpaCipher {
   virtual crypto::tink::util::StatusOr<std::string> Decrypt(
       absl::string_view ciphertext) const = 0;
 
-  virtual ~IndCpaCipher() {}
+  virtual ~IndCpaCipher() = default;
 };
 
 }  // namespace subtle

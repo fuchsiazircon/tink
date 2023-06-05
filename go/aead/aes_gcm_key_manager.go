@@ -1,3 +1,5 @@
+// Copyright 2018 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -16,14 +18,15 @@ package aead
 
 import (
 	"fmt"
+	"io"
 
-	"github.com/golang/protobuf/proto"
-	"github.com/google/tink/go/keyset"
+	"google.golang.org/protobuf/proto"
+	"github.com/google/tink/go/aead/subtle"
 	"github.com/google/tink/go/core/registry"
-	"github.com/google/tink/go/subtle/aead"
+	"github.com/google/tink/go/keyset"
 	"github.com/google/tink/go/subtle/random"
-	gcmpb "github.com/google/tink/proto/aes_gcm_go_proto"
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	gcmpb "github.com/google/tink/go/proto/aes_gcm_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 const (
@@ -42,11 +45,6 @@ type aesGCMKeyManager struct{}
 // Assert that aesGCMKeyManager implements the KeyManager interface.
 var _ registry.KeyManager = (*aesGCMKeyManager)(nil)
 
-// newAESGCMKeyManager creates a new aesGcmKeyManager.
-func newAESGCMKeyManager() *aesGCMKeyManager {
-	return new(aesGCMKeyManager)
-}
-
 // Primitive creates an AESGCM subtle for the given serialized AESGCMKey proto.
 func (km *aesGCMKeyManager) Primitive(serializedKey []byte) (interface{}, error) {
 	if len(serializedKey) == 0 {
@@ -59,7 +57,7 @@ func (km *aesGCMKeyManager) Primitive(serializedKey []byte) (interface{}, error)
 	if err := km.validateKey(key); err != nil {
 		return nil, err
 	}
-	ret, err := aead.NewAESGCM(key.KeyValue)
+	ret, err := subtle.NewAESGCM(key.KeyValue)
 	if err != nil {
 		return nil, fmt.Errorf("aes_gcm_key_manager: cannot create new primitive: %s", err)
 	}
@@ -100,7 +98,7 @@ func (km *aesGCMKeyManager) NewKeyData(serializedKeyFormat []byte) (*tinkpb.KeyD
 	return &tinkpb.KeyData{
 		TypeUrl:         aesGCMTypeURL,
 		Value:           serializedKey,
-		KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+		KeyMaterialType: km.KeyMaterialType(),
 	}, nil
 }
 
@@ -114,14 +112,45 @@ func (km *aesGCMKeyManager) TypeURL() string {
 	return aesGCMTypeURL
 }
 
+// KeyMaterialType returns the key material type of the key manager.
+func (km *aesGCMKeyManager) KeyMaterialType() tinkpb.KeyData_KeyMaterialType {
+	return tinkpb.KeyData_SYMMETRIC
+}
+
+// DeriveKey derives a new key from serializedKeyFormat and pseudorandomness.
+func (km *aesGCMKeyManager) DeriveKey(serializedKeyFormat []byte, pseudorandomness io.Reader) (proto.Message, error) {
+	if len(serializedKeyFormat) == 0 {
+		return nil, errInvalidAESGCMKeyFormat
+	}
+	keyFormat := new(gcmpb.AesGcmKeyFormat)
+	if err := proto.Unmarshal(serializedKeyFormat, keyFormat); err != nil {
+		return nil, errInvalidAESGCMKeyFormat
+	}
+	if err := km.validateKeyFormat(keyFormat); err != nil {
+		return nil, fmt.Errorf("aes_gcm_key_manager: invalid key format: %s", err)
+	}
+	if err := keyset.ValidateKeyVersion(keyFormat.GetVersion(), aesGCMKeyVersion); err != nil {
+		return nil, fmt.Errorf("aes_gcm_key_manager: invalid key version: %s", err)
+	}
+
+	keyValue := make([]byte, keyFormat.GetKeySize())
+	if _, err := io.ReadFull(pseudorandomness, keyValue); err != nil {
+		return nil, fmt.Errorf("aes_gcm_key_manager: not enough pseudorandomness given")
+	}
+
+	return &gcmpb.AesGcmKey{
+		Version:  aesGCMKeyVersion,
+		KeyValue: keyValue,
+	}, nil
+}
+
 // validateKey validates the given AESGCMKey.
 func (km *aesGCMKeyManager) validateKey(key *gcmpb.AesGcmKey) error {
-	err := keyset.ValidateKeyVersion(key.Version, aesGCMKeyVersion)
-	if err != nil {
+	if err := keyset.ValidateKeyVersion(key.Version, aesGCMKeyVersion); err != nil {
 		return fmt.Errorf("aes_gcm_key_manager: %s", err)
 	}
 	keySize := uint32(len(key.KeyValue))
-	if err := aead.ValidateAESKeySize(keySize); err != nil {
+	if err := subtle.ValidateAESKeySize(keySize); err != nil {
 		return fmt.Errorf("aes_gcm_key_manager: %s", err)
 	}
 	return nil
@@ -129,7 +158,7 @@ func (km *aesGCMKeyManager) validateKey(key *gcmpb.AesGcmKey) error {
 
 // validateKeyFormat validates the given AESGCMKeyFormat.
 func (km *aesGCMKeyManager) validateKeyFormat(format *gcmpb.AesGcmKeyFormat) error {
-	if err := aead.ValidateAESKeySize(format.KeySize); err != nil {
+	if err := subtle.ValidateAESKeySize(format.KeySize); err != nil {
 		return fmt.Errorf("aes_gcm_key_manager: %s", err)
 	}
 	return nil
