@@ -1,6 +1,50 @@
-# Copyright 2020 The Fuchsia Authors. All rights reserved.
+# Copyright 2023 The Fuchsia Authors. All rights reserved.
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
+
+# CC Library : subtle
+source_set("subtle") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "aes_gcm_boringssl.h",
+    "aes_siv_boringssl.h",
+    "common_enums.h",
+    "encrypt_then_authenticate.h",
+    "hkdf.h",
+    "hmac_boringssl.h",
+    "ind_cpa_cipher.h",
+    "random.h",
+  ]
+  public_deps = [
+    ":aes_gcm_boringssl",
+    ":aes_siv_boringssl",
+    ":common_enums",
+    ":encrypt_then_authenticate",
+    ":hkdf",
+    ":hmac_boringssl",
+    ":random",
+    "//third_party/tink/cc/:aead",
+    "//third_party/tink/cc/:deterministic_aead",
+    "//third_party/tink/cc/:hybrid_decrypt",
+    "//third_party/tink/cc/:hybrid_encrypt",
+    "//third_party/tink/cc/:mac",
+    "//third_party/tink/cc/:public_key_sign",
+    "//third_party/tink/cc/:public_key_verify",
+    "//third_party/tink/cc/aead/internal:aead_from_zero_copy",
+    "//third_party/tink/cc/aead/internal:zero_copy_aead",
+    "//third_party/tink/cc/internal:aes_util",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
+    "//third_party/tink/cc/util:secret_data",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:span",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
 
 # CC Library : ind_cpa_cipher
 source_set("ind_cpa_cipher") {
@@ -8,8 +52,8 @@ source_set("ind_cpa_cipher") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "ind_cpa_cipher.h" ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -25,13 +69,16 @@ source_set("ecies_hkdf_recipient_kem_boringssl") {
   public_deps = [
     ":common_enums",
     ":hkdf",
-    ":subtle_util_boringssl",
-    "//third_party/abseil-cpp/absl/memory:memory",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/boringssl:crypto",
+    "//third_party/tink/cc/internal:ec_util",
+    "//third_party/tink/cc/internal:fips_utils",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
     "//third_party/tink/cc/util:errors",
-    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -47,32 +94,15 @@ source_set("ecies_hkdf_sender_kem_boringssl") {
   public_deps = [
     ":common_enums",
     ":hkdf",
-    ":subtle_util_boringssl",
+    "//third_party/tink/cc/internal:ec_util",
+    "//third_party/tink/cc/internal:fips_utils",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
+    "//third_party/tink/cc/util:secret_data",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
     "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
     "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/boringssl:crypto",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-  ]
-  public_configs = [ "//third_party/tink:tink_config" ]
-}
-
-# CC Library : ec_util
-source_set("ec_util") {
-  configs += [ "//build/config:no_rtti" ]
-  configs -= [ "//build/config:no_rtti" ]
-  sources = [
-    "ec_util.cc",
-    "ec_util.h",
-  ]
-  public_deps = [
-    ":common_enums",
-    ":subtle_util_boringssl",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/boringssl:crypto",
-    "//third_party/tink/cc/util:errors",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -87,12 +117,17 @@ source_set("hkdf") {
   ]
   public_deps = [
     ":common_enums",
-    ":subtle_util_boringssl",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/boringssl:crypto",
-    "//third_party/tink/cc/util:errors",
+    ":subtle_util",
+    "//third_party/tink/cc/internal:md_util",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
+    "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/algorithm:container",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:span",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -106,14 +141,19 @@ source_set("aes_cmac_boringssl") {
     "aes_cmac_boringssl.h",
   ]
   public_deps = [
-    ":common_enums",
-    ":subtle_util_boringssl",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/boringssl:crypto",
-    "//third_party/tink/cc:mac",
+    ":subtle_util",
+    "//third_party/tink/cc/:mac",
+    "//third_party/tink/cc/internal:aes_util",
+    "//third_party/tink/cc/internal:fips_utils",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
+    "//third_party/tink/cc/internal:util",
     "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -128,13 +168,18 @@ source_set("hmac_boringssl") {
   ]
   public_deps = [
     ":common_enums",
-    ":subtle_util_boringssl",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/boringssl:crypto",
-    "//third_party/tink/cc:mac",
+    "//third_party/tink/cc/:mac",
+    "//third_party/tink/cc/internal:fips_utils",
+    "//third_party/tink/cc/internal:md_util",
+    "//third_party/tink/cc/internal:util",
     "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -148,15 +193,16 @@ source_set("aes_gcm_boringssl") {
     "aes_gcm_boringssl.h",
   ]
   public_deps = [
-    ":random",
-    ":subtle_util",
-    ":subtle_util_boringssl",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/boringssl:crypto",
-    "//third_party/tink/cc:aead",
-    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/:aead",
+    "//third_party/tink/cc/aead/internal:aead_from_zero_copy",
+    "//third_party/tink/cc/aead/internal:zero_copy_aead",
+    "//third_party/tink/cc/aead/internal:zero_copy_aes_gcm_boringssl",
+    "//third_party/tink/cc/internal:fips_utils",
+    "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -171,13 +217,22 @@ source_set("aes_eax_boringssl") {
   ]
   public_deps = [
     ":random",
-    ":subtle_util_boringssl",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/boringssl:crypto",
-    "//third_party/tink/cc:aead",
+    ":subtle_util",
+    "//third_party/tink/cc/:aead",
+    "//third_party/tink/cc/internal:aes_util",
+    "//third_party/tink/cc/internal:fips_utils",
+    "//third_party/tink/cc/internal:util",
     "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/algorithm:container",
+    "//third_party/abseil-cpp/absl/base:config",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:span",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -191,15 +246,15 @@ source_set("encrypt_then_authenticate") {
     "encrypt_then_authenticate.h",
   ]
   public_deps = [
-    ":aes_ctr_boringssl",
     ":ind_cpa_cipher",
-    ":subtle_util_boringssl",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/tink/cc:aead",
-    "//third_party/tink/cc:mac",
+    "//third_party/tink/cc/:aead",
+    "//third_party/tink/cc/:mac",
+    "//third_party/tink/cc/internal:util",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -216,12 +271,16 @@ source_set("aes_ctr_boringssl") {
     ":ind_cpa_cipher",
     ":random",
     ":subtle_util",
-    ":subtle_util_boringssl",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/boringssl:crypto",
-    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/internal:aes_util",
+    "//third_party/tink/cc/internal:fips_utils",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
+    "//third_party/tink/cc/internal:util",
+    "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -234,7 +293,15 @@ source_set("random") {
     "random.cc",
     "random.h",
   ]
-  public_deps = [ "//third_party/boringssl:crypto" ]
+  public_deps = [
+    ":subtle_util",
+    "//third_party/tink/cc/util:secret_data",
+    "//third_party/tink/cc/util:status",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:span",
+  ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
@@ -247,15 +314,48 @@ source_set("xchacha20_poly1305_boringssl") {
     "xchacha20_poly1305_boringssl.h",
   ]
   public_deps = [
-    ":common_enums",
     ":random",
-    ":subtle_util_boringssl",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/boringssl:crypto",
-    "//third_party/tink/cc:aead",
+    ":subtle_util",
+    "//third_party/tink/cc/:aead",
+    "//third_party/tink/cc/aead/internal:ssl_aead",
+    "//third_party/tink/cc/internal:fips_utils",
+    "//third_party/tink/cc/internal:util",
     "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:span",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : aes_siv_boringssl
+source_set("aes_siv_boringssl") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "aes_siv_boringssl.cc",
+    "aes_siv_boringssl.h",
+  ]
+  public_deps = [
+    ":subtle_util",
+    "//third_party/tink/cc/:deterministic_aead",
+    "//third_party/tink/cc/aead/internal:aead_util",
+    "//third_party/tink/cc/internal:aes_util",
+    "//third_party/tink/cc/internal:fips_utils",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
+    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:secret_data",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:span",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -271,12 +371,16 @@ source_set("aes_gcm_siv_boringssl") {
   public_deps = [
     ":random",
     ":subtle_util",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/boringssl:crypto",
-    "//third_party/tink/cc:aead",
-    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/:aead",
+    "//third_party/tink/cc/aead/internal:ssl_aead",
+    "//third_party/tink/cc/internal:fips_utils",
+    "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:span",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -304,22 +408,51 @@ source_set("subtle_util") {
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
-# CC Library : subtle_util_boringssl
-source_set("subtle_util_boringssl") {
+# CC Library : stateful_hmac_boringssl
+source_set("stateful_hmac_boringssl") {
   configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [
-    "subtle_util_boringssl.cc",
-    "subtle_util_boringssl.h",
+    "stateful_hmac_boringssl.cc",
+    "stateful_hmac_boringssl.h",
   ]
   public_deps = [
     ":common_enums",
-    "//third_party/abseil-cpp/absl/memory:memory",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/boringssl:crypto",
-    "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/internal:md_util",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
+    "//third_party/tink/cc/internal:util",
+    "//third_party/tink/cc/subtle/mac:stateful_mac",
+    "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+
+# CC Library : stateful_cmac_boringssl
+source_set("stateful_cmac_boringssl") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "stateful_cmac_boringssl.cc",
+    "stateful_cmac_boringssl.h",
+  ]
+  public_deps = [
+    ":common_enums",
+    "//third_party/tink/cc/internal:aes_util",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
+    "//third_party/tink/cc/internal:util",
+    "//third_party/tink/cc/subtle/mac:stateful_mac",
+    "//third_party/tink/cc/util:secret_data",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+

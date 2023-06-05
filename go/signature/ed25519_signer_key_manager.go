@@ -1,3 +1,5 @@
+// Copyright 2018 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -15,18 +17,17 @@
 package signature
 
 import (
+	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 
-	"golang.org/x/crypto/ed25519"
-
-	"github.com/golang/protobuf/proto"
+	"google.golang.org/protobuf/proto"
 	"github.com/google/tink/go/keyset"
-	"github.com/google/tink/go/core/registry"
-	subtleSignature "github.com/google/tink/go/subtle/signature"
-	ed25519pb "github.com/google/tink/proto/ed25519_go_proto"
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	"github.com/google/tink/go/signature/subtle"
+	ed25519pb "github.com/google/tink/go/proto/ed25519_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 const (
@@ -42,14 +43,6 @@ var errInvalidED25519SignKeyFormat = errors.New("ed25519_signer_key_manager: inv
 // It generates new ED25519PrivateKeys and produces new instances of ED25519Sign subtle.
 type ed25519SignerKeyManager struct{}
 
-// Assert that ed25519SignerKeyManager implements the PrivateKeyManager interface.
-var _ registry.PrivateKeyManager = (*ed25519SignerKeyManager)(nil)
-
-// newED25519SignerKeyManager creates a new ed25519SignerKeyManager.
-func newED25519SignerKeyManager() *ed25519SignerKeyManager {
-	return new(ed25519SignerKeyManager)
-}
-
 // Primitive creates an ED25519Sign subtle for the given serialized ED25519PrivateKey proto.
 func (km *ed25519SignerKeyManager) Primitive(serializedKey []byte) (interface{}, error) {
 	if len(serializedKey) == 0 {
@@ -64,7 +57,7 @@ func (km *ed25519SignerKeyManager) Primitive(serializedKey []byte) (interface{},
 		return nil, err
 	}
 
-	ret, err := subtleSignature.NewED25519Signer(key.KeyValue)
+	ret, err := subtle.NewED25519Signer(key.KeyValue)
 	if err != nil {
 		return nil, fmt.Errorf("ed25519_signer_key_manager: %s", err)
 	}
@@ -72,22 +65,19 @@ func (km *ed25519SignerKeyManager) Primitive(serializedKey []byte) (interface{},
 }
 
 // NewKey creates a new ED25519PrivateKey according to specification the given serialized ED25519KeyFormat.
-func (km *ed25519SignerKeyManager) NewKey(serializedKey []byte) (proto.Message, error) {
-	public, private, err := ed25519.GenerateKey(rand.Reader)
+func (km *ed25519SignerKeyManager) NewKey(serializedKeyFormat []byte) (proto.Message, error) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, fmt.Errorf("ed25519_signer_key_manager: cannot generate ED25519 key: %s", err)
 	}
-
-	publicProto := &ed25519pb.Ed25519PublicKey{
+	return &ed25519pb.Ed25519PrivateKey{
 		Version:  ed25519SignerKeyVersion,
-		KeyValue: public,
-	}
-	privateProto := &ed25519pb.Ed25519PrivateKey{
-		Version:   ed25519SignerKeyVersion,
-		PublicKey: publicProto,
-		KeyValue:  private.Seed(),
-	}
-	return privateProto, nil
+		KeyValue: priv.Seed(),
+		PublicKey: &ed25519pb.Ed25519PublicKey{
+			Version:  ed25519SignerKeyVersion,
+			KeyValue: pub,
+		},
+	}, nil
 }
 
 // NewKeyData creates a new KeyData according to specification in  the given
@@ -104,7 +94,7 @@ func (km *ed25519SignerKeyManager) NewKeyData(serializedKeyFormat []byte) (*tink
 	return &tinkpb.KeyData{
 		TypeUrl:         ed25519SignerTypeURL,
 		Value:           serializedKey,
-		KeyMaterialType: tinkpb.KeyData_ASYMMETRIC_PRIVATE,
+		KeyMaterialType: km.KeyMaterialType(),
 	}, nil
 }
 
@@ -133,6 +123,37 @@ func (km *ed25519SignerKeyManager) DoesSupport(typeURL string) bool {
 // TypeURL returns the key type of keys managed by this key manager.
 func (km *ed25519SignerKeyManager) TypeURL() string {
 	return ed25519SignerTypeURL
+}
+
+// KeyMaterialType returns the key material type of this key manager.
+func (km *ed25519SignerKeyManager) KeyMaterialType() tinkpb.KeyData_KeyMaterialType {
+	return tinkpb.KeyData_ASYMMETRIC_PRIVATE
+}
+
+// DeriveKey derives a new key from serializedKeyFormat and pseudorandomness.
+// Unlike NewKey, DeriveKey validates serializedKeyFormat's version.
+func (km *ed25519SignerKeyManager) DeriveKey(serializedKeyFormat []byte, pseudorandomness io.Reader) (proto.Message, error) {
+	keyFormat := new(ed25519pb.Ed25519KeyFormat)
+	if err := proto.Unmarshal(serializedKeyFormat, keyFormat); err != nil {
+		return nil, fmt.Errorf("ed25519_signer_key_manager: %v", err)
+	}
+	err := keyset.ValidateKeyVersion(keyFormat.Version, ed25519SignerKeyVersion)
+	if err != nil {
+		return nil, fmt.Errorf("ed25519_signer_key_manager: %v", err)
+	}
+
+	pub, priv, err := ed25519.GenerateKey(pseudorandomness)
+	if err != nil {
+		return nil, fmt.Errorf("ed25519_signer_key_manager: cannot generate ED25519 key: %s", err)
+	}
+	return &ed25519pb.Ed25519PrivateKey{
+		Version:  ed25519SignerKeyVersion,
+		KeyValue: priv.Seed(),
+		PublicKey: &ed25519pb.Ed25519PublicKey{
+			Version:  ed25519SignerKeyVersion,
+			KeyValue: pub,
+		},
+	}, nil
 }
 
 // validateKey validates the given ED25519PrivateKey.

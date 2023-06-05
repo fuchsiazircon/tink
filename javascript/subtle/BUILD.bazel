@@ -1,136 +1,209 @@
-package(
-    default_visibility = ["//tools/build_defs:internal_pkg"],
-)
+load("@npm//@bazel/typescript:index.bzl", "ts_library")
 
-licenses(["notice"])
+package(default_visibility = ["//:__subpackages__"])
 
-load("@io_bazel_rules_closure//closure:defs.bzl", "closure_js_library")
-
-closure_js_library(
-    name = "subtle",
+ts_library(
+    name = "aes_ctr",
     srcs = [
-        "bytes.js",
-        "ecies_aead_hkdf_dem_helper.js",
-        "elliptic_curves.js",
-        "environment.js",
-        "ind_cpa_cipher.js",
-        "random.js",
-        "validators.js",
+        "aes_ctr.ts",
     ],
     deps = [
-        "//javascript:primitives",
-        "//javascript/exception",
-        "@io_bazel_rules_closure//closure/library",
+        ":bytes",
+        ":ind_cpa_cipher",
+        ":random",
+        ":validators",
+        "//exception",
     ],
 )
 
-closure_js_library(
-    name = "aead",
+ts_library(
+    name = "aes_gcm",
     srcs = [
-        "aes_ctr.js",
-        "aes_gcm.js",
-        "encrypt_then_authenticate.js",
+        "aes_gcm.ts",
     ],
     deps = [
-        ":mac",
-        ":subtle",
-        "//javascript:primitives",
-        "//javascript/exception",
-        "//javascript/subtle/purejs:aead",
-        "@io_bazel_rules_closure//closure/library",
+        ":random",
+        ":validators",
+        "//aead/internal",
     ],
 )
 
-closure_js_library(
-    name = "mac",
+ts_library(
+    name = "bytes",
     srcs = [
-        "hmac.js",
+        "bytes.ts",
     ],
     deps = [
-        ":subtle",
-        "//javascript:primitives",
-        "//javascript/exception",
-        "//javascript/subtle/purejs:mac",
-        "@io_bazel_rules_closure//closure/library",
+        "//exception",
     ],
 )
 
-closure_js_library(
+ts_library(
+    name = "ecdsa",
+    srcs = [
+        "ecdsa_sign.ts",
+        "ecdsa_verify.ts",
+    ],
+    deps = [
+        ":elliptic_curves",
+        ":validators",
+        "//exception",
+        "//signature/internal",
+    ],
+)
+
+ts_library(
+    name = "ecies",
+    srcs = [
+        "ecies_aead_hkdf_dem_helper.ts",
+        "ecies_aead_hkdf_hybrid_decrypt.ts",
+        "ecies_aead_hkdf_hybrid_encrypt.ts",
+        "ecies_hkdf_kem_recipient.ts",
+        "ecies_hkdf_kem_sender.ts",
+    ],
+    deps = [
+        ":bytes",
+        ":elliptic_curves",
+        ":hkdf",
+        "//aead/internal",
+        "//exception",
+        "//hybrid/internal",
+    ],
+)
+
+ts_library(
+    name = "elliptic_curves",
+    srcs = [
+        "elliptic_curves.ts",
+    ],
+    deps = [
+        ":bytes",
+        "//exception",
+    ],
+)
+
+ts_library(
+    name = "encrypt_then_authenticate",
+    srcs = [
+        "encrypt_then_authenticate.ts",
+    ],
+    deps = [
+        ":aes_ctr",
+        ":bytes",
+        ":hmac",
+        ":ind_cpa_cipher",
+        ":validators",
+        "//aead/internal",
+        "//exception",
+        "//mac/internal",
+    ],
+)
+
+ts_library(
     name = "hkdf",
     srcs = [
-        "hkdf.js",
+        "hkdf.ts",
     ],
     deps = [
-        ":mac",
-        ":subtle",
-        "//javascript/exception",
-        "@io_bazel_rules_closure//closure/library",
+        ":hmac",
+        ":validators",
+        "//exception",
     ],
 )
 
-closure_js_library(
-    name = "hybrid",
+ts_library(
+    name = "hmac",
     srcs = [
-        "ecies_aead_hkdf_hybrid_decrypt.js",
-        "ecies_aead_hkdf_hybrid_encrypt.js",
-        "ecies_hkdf_kem_recipient.js",
-        "ecies_hkdf_kem_sender.js",
+        "hmac.ts",
     ],
     deps = [
+        ":bytes",
+        ":validators",
+        "//exception",
+        "//mac/internal",
+    ],
+)
+
+ts_library(
+    name = "ind_cpa_cipher",
+    srcs = [
+        "ind_cpa_cipher.ts",
+    ],
+)
+
+ts_library(
+    name = "random",
+    srcs = [
+        "random.ts",
+    ],
+    deps = ["//exception"],
+)
+
+ts_library(
+    name = "validators",
+    srcs = [
+        "validators.ts",
+    ],
+    deps = ["//exception"],
+)
+
+ts_library(
+    name = "subtle_tests",
+    testonly = True,
+    srcs = [
+        "aes_ctr_test.ts",
+        "aes_gcm_test.ts",
+        "bytes_test.ts",
+        "ecdsa_sign_test.ts",
+        "ecdsa_verify_test.ts",
+        "ecies_aead_hkdf_hybrid_decrypt_test.ts",
+        "ecies_aead_hkdf_hybrid_encrypt_test.ts",
+        "ecies_hkdf_kem_recipient_test.ts",
+        "ecies_hkdf_kem_sender_test.ts",
+        "elliptic_curves_test.ts",
+        "encrypt_then_authenticate_test.ts",
+        "hkdf_test.ts",
+        "hmac_test.ts",
+        ":wycheproof_ecdh_test_vectors",
+        ":wycheproof_ecdsa_test_vectors",
+    ],
+    deps = [
+        ":aes_ctr",
+        ":aes_gcm",
+        ":bytes",
+        ":ecdsa",
+        ":ecies",
+        ":elliptic_curves",
+        ":encrypt_then_authenticate",
         ":hkdf",
-        ":subtle",
-        "//javascript:primitives",
-        "//javascript/exception",
-        "@io_bazel_rules_closure//closure/library",
-    ],
-)
-
-closure_js_library(
-    name = "signature",
-    srcs = [
-        "ecdsa_sign.js",
-        "ecdsa_verify.js",
-    ],
-    deps = [
-        ":subtle",
-        "//javascript:primitives",
-        "//javascript/exception",
-        "@io_bazel_rules_closure//closure/library",
-    ],
-)
-
-# test
-
-closure_js_library(
-    name = "test_lib",
-    testonly = 1,
-    srcs = glob([
-        "*_test.js",
-    ]) + [
-        ":wycheproof_ecdh_testvectors",
-        ":wycheproof_ecdsa_testvectors",
-    ],
-    deps = [
-        "@io_bazel_rules_closure//closure/library",
-        "@io_bazel_rules_closure//closure/library/testing:asserts",
-        "@io_bazel_rules_closure//closure/library/testing:jsunit",
-        "@io_bazel_rules_closure//closure/library/testing:testsuite",
-        "@io_bazel_rules_closure//closure/library/useragent",
+        ":hmac",
+        ":random",
+        ":validators",
+        "//aead",
+        "//aead:aead_config",
+        "//aead:aead_key_templates",
+        "//exception",
+        "//hybrid",
+        "//hybrid:registry_ecies_aead_hkdf_dem_helper",
+        "//internal:registry",
+        "//signature/internal",
+        "//testing/internal",
+        "@npm//@types/jasmine",
     ],
 )
 
 genrule(
-    name = "wycheproof_ecdh_testvectors",
-    testonly = 1,
+    name = "wycheproof_ecdh_test_vectors",
+    testonly = True,
     srcs = ["@wycheproof//testvectors:ecdh_webcrypto"],
-    outs = [":wycheproof_ecdh_testvectors.js"],
-    cmd = 'cat - $< <<<"goog.module(\'tink.subtle.wycheproofEcdhTestVectors\'); exports =" >$@',
+    outs = [":wycheproof_ecdh_test_vectors.ts"],
+    cmd = 'cat - $< <<<"export const WYCHEPROOF_ECDH_TEST_VECTORS =" >$@',
 )
 
 genrule(
-    name = "wycheproof_ecdsa_testvectors",
-    testonly = 1,
+    name = "wycheproof_ecdsa_test_vectors",
+    testonly = True,
     srcs = ["@wycheproof//testvectors:ecdsa_webcrypto"],
-    outs = [":wycheproof_ecdsa_testvectors.js"],
-    cmd = 'cat - $< <<<"goog.module(\'tink.subtle.wycheproofEcdsaTestVectors\'); exports =" >$@',
+    outs = [":wycheproof_ecdsa_test_vectors.ts"],
+    cmd = 'cat - $< <<<"export const WYCHEPROOF_ECDSA_TEST_VECTORS =" >$@',
 )

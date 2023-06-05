@@ -16,15 +16,15 @@
  **************************************************************************
  */
 
-#import "objc/TINKKeysetHandle+Cleartext.h"
+#import "TINKKeysetHandle+Cleartext.h"
 
 #include "tink/cleartext_keyset_handle.h"
 
-#import "objc/TINKKeysetHandle.h"
-#import "objc/core/TINKKeysetHandle_Internal.h"
-#import "objc/core/TINKKeysetReader_Internal.h"
-#import "objc/util/TINKErrors.h"
-#import "objc/util/TINKStrings.h"
+#import "TINKKeysetHandle.h"
+#import "core/TINKKeysetHandle_Internal.h"
+#import "core/TINKKeysetReader_Internal.h"
+#import "util/TINKErrors.h"
+#import "util/TINKStrings.h"
 
 @implementation TINKKeysetHandle (Cleartext)
 
@@ -35,7 +35,7 @@
       // A reader can only be used once.
       if (error) {
         *error = TINKStatusToError(
-            crypto::tink::util::Status(crypto::tink::util::error::RESOURCE_EXHAUSTED,
+            crypto::tink::util::Status(absl::StatusCode::kResourceExhausted,
                                        "A KeysetReader can be used only once."));
       }
       return nil;
@@ -50,7 +50,7 @@
     return nil;
   }
 
-  return [[TINKKeysetHandle alloc] initWithCCKeysetHandle:std::move(st.ValueOrDie())];
+  return [[TINKKeysetHandle alloc] initWithCCKeysetHandle:std::move(st.value())];
 }
 
 - (NSData *)serializedKeyset {

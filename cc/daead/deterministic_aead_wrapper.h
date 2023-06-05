@@ -17,6 +17,8 @@
 #ifndef TINK_DAEAD_DETERMINISTIC_AEAD_WRAPPER_H_
 #define TINK_DAEAD_DETERMINISTIC_AEAD_WRAPPER_H_
 
+#include <memory>
+
 #include "absl/strings/string_view.h"
 #include "tink/deterministic_aead.h"
 #include "tink/primitive_set.h"
@@ -34,7 +36,8 @@ namespace tink {
 //     instance from the set
 //   * DeterministicAead::DecryptDeterministically(...) uses the instance
 //     that matches the ciphertext prefix.
-class DeterministicAeadWrapper : public PrimitiveWrapper<DeterministicAead> {
+class DeterministicAeadWrapper
+    : public PrimitiveWrapper<DeterministicAead, DeterministicAead> {
  public:
   // Returns a DeterministicAead-primitive that uses Daead-instances provided
   // in 'daead_set', which must be non-NULL and must contain a primary instance.
