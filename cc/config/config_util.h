@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -14,6 +16,8 @@
 
 #ifndef TINK_CONFIG_CONFIG_UTIL_H_
 #define TINK_CONFIG_CONFIG_UTIL_H_
+
+#include <string>
 
 #include "proto/config.pb.h"
 

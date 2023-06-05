@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -20,10 +22,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/golang/protobuf/proto"
+	"google.golang.org/protobuf/proto"
 	"github.com/google/tink/go/core/registry"
 	"github.com/google/tink/go/tink"
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 const (
@@ -36,13 +38,11 @@ type KMSEnvelopeAEAD struct {
 	remote      tink.AEAD
 }
 
-var _ tink.AEAD = (*KMSEnvelopeAEAD)(nil)
-
-// NewKMSEnvelopeAEAD creates an new instance of KMSEnvelopeAEAD
-func NewKMSEnvelopeAEAD(kt tinkpb.KeyTemplate, remote tink.AEAD) *KMSEnvelopeAEAD {
+// NewKMSEnvelopeAEAD2 creates an new instance of KMSEnvelopeAEAD.
+func NewKMSEnvelopeAEAD2(kt *tinkpb.KeyTemplate, remote tink.AEAD) *KMSEnvelopeAEAD {
 	return &KMSEnvelopeAEAD{
 		remote:      remote,
-		dekTemplate: &kt,
+		dekTemplate: kt,
 	}
 }
 
@@ -121,24 +121,13 @@ func (a *KMSEnvelopeAEAD) Decrypt(ct, aad []byte) ([]byte, error) {
 // buildCipherText builds the cipher text by appending the length DEK, encrypted DEK
 // and the encrypted payload.
 func buildCipherText(encryptedDEK, payload []byte) ([]byte, error) {
-	var b bytes.Buffer
-
 	// Write the length of the encrypted DEK.
 	lenDEKbuf := make([]byte, lenDEK)
 	binary.BigEndian.PutUint32(lenDEKbuf, uint32(len(encryptedDEK)))
-	_, err := b.Write(lenDEKbuf)
-	if err != nil {
-		return nil, err
-	}
 
-	_, err = b.Write(encryptedDEK)
-	if err != nil {
-		return nil, err
-	}
-
-	_, err = b.Write(payload)
-	if err != nil {
-		return nil, err
-	}
+	var b bytes.Buffer
+	b.Write(lenDEKbuf) // never returns a non-nil error
+	b.Write(encryptedDEK)
+	b.Write(payload)
 	return b.Bytes(), nil
 }

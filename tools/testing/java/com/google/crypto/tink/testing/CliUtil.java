@@ -17,11 +17,16 @@
 package com.google.crypto.tink.testing;
 
 import com.google.crypto.tink.BinaryKeysetReader;
+import com.google.crypto.tink.BinaryKeysetWriter;
 import com.google.crypto.tink.CleartextKeysetHandle;
 import com.google.crypto.tink.KeysetHandle;
-import com.google.crypto.tink.config.TinkConfig;
+import com.google.crypto.tink.daead.DeterministicAeadConfig;
+import com.google.crypto.tink.hybrid.HybridConfig;
+import com.google.crypto.tink.keyderivation.KeyDerivationConfig;
+import com.google.crypto.tink.prf.PrfConfig;
+import com.google.crypto.tink.signature.SignatureConfig;
+import com.google.crypto.tink.streamingaead.StreamingAeadConfig;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -31,10 +36,8 @@ import java.nio.charset.Charset;
 import java.nio.file.Paths;
 import java.security.GeneralSecurityException;
 
-/**
- * Helper function for CLI applications.
- */
-public class CliUtil {
+/** Helper function for CLI applications. */
+public final class CliUtil {
   public static final Charset UTF_8 = Charset.forName("UTF-8");
 
   /**
@@ -44,7 +47,15 @@ public class CliUtil {
   public static KeysetHandle readKeyset(String filename)
       throws GeneralSecurityException, IOException {
     System.out.println("Reading the keyset...");
-    return CleartextKeysetHandle.read(BinaryKeysetReader.withFile(new File(filename)));
+    return CleartextKeysetHandle.read(
+        BinaryKeysetReader.withInputStream(new FileInputStream(filename)));
+  }
+
+  /** Writes a keyset to the specified file. In case of errors throws an exception. */
+  public static void writeKeyset(KeysetHandle handle, String filename) throws IOException {
+    System.out.println("Writing the keyset...");
+    CleartextKeysetHandle.write(
+        handle, BinaryKeysetWriter.withOutputStream(new FileOutputStream(filename)));
   }
 
   /**
@@ -52,7 +63,12 @@ public class CliUtil {
    * In case of errors throws an exception.
    */
   public static void initTink() throws GeneralSecurityException {
-    TinkConfig.register();
+    DeterministicAeadConfig.register();
+    HybridConfig.register(); // includes Aead and Mac
+    PrfConfig.register();
+    SignatureConfig.register();
+    StreamingAeadConfig.register();
+    KeyDerivationConfig.register();
   }
 
   /**
@@ -90,4 +106,6 @@ public class CliUtil {
     outputStream.write(output);
     outputStream.close();
   }
+
+  private CliUtil() {}
 }

@@ -1,4 +1,4 @@
-// Copyright 2018 Google Inc.
+// Copyright 2019 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -26,6 +26,27 @@
 namespace crypto {
 namespace tink {
 
+// TODO(tholenst): Forward declare ExtractStatus function,
+// as discussed in cl/269918867.
+namespace internal {
+// Closes the OutputStream and returns the status,
+// for when ResultType is StatusOr<T>
+template <class ResultType>
+auto ExtractStatus(const ResultType& result)
+    -> decltype(std::declval<ResultType>().status()) {
+  return result.status();
+}
+
+// Closes the OutputStream and returns the status,
+// for when ResultType is Status
+template <class ResultType>
+auto ExtractStatus(ResultType result) ->
+    typename std::enable_if<std::is_same<ResultType, util::Status>::value,
+                            util::Status>::type {
+  return result;
+}
+}  // namespace internal
+
 // An abstract OutputStream subclass that acts as a sink for data and returns a
 // result after the stream has been closed.
 // The result is only available if the stream was able to close with an ok
@@ -38,7 +59,7 @@ template <class T>
 class OutputStreamWithResult : public OutputStream {
  public:
   OutputStreamWithResult() : closed_(false) {}
-  ~OutputStreamWithResult() override {}
+  ~OutputStreamWithResult() override = default;
 
   // The return type is StatusOr<T> if T != Status, and Status otherwise.
   using ResultType =
@@ -53,7 +74,7 @@ class OutputStreamWithResult : public OutputStream {
   // The return type is StatusOr<T> if T != Status, and Status otherwise.
   ResultType GetResult() {
     if (!closed_) {
-      return util::Status(util::error::FAILED_PRECONDITION,
+      return util::Status(absl::StatusCode::kFailedPrecondition,
                           "Stream is not closed");
     }
     return result_;
@@ -73,18 +94,20 @@ class OutputStreamWithResult : public OutputStream {
   // Closes the OutputStream.
   util::Status Close() final {
     if (closed_) {
-      return util::Status(util::error::FAILED_PRECONDITION, "Stream closed");
+      return util::Status(absl::StatusCode::kFailedPrecondition,
+                          "Stream closed");
     }
     result_ = CloseStreamAndComputeResult();
     closed_ = true;
-    return result_.status();
+
+    return internal::ExtractStatus(result_);
   }
 
   // Getting the next OutputStream buffer. See OutputStream for detailed
   // description.
   crypto::tink::util::StatusOr<int> Next(void** data) final {
     if (closed_) {
-      return util::Status(util::error::FAILED_PRECONDITION,
+      return util::Status(absl::StatusCode::kFailedPrecondition,
                           "Write on closed Stream");
     }
     return NextBuffer(data);
