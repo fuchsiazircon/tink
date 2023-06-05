@@ -18,10 +18,15 @@
 
 #include <iostream>
 #include <istream>
+#include <memory>
 #include <sstream>
+#include <string>
+#include <utility>
 
 #include "absl/memory/memory.h"
+#include "absl/status/status.h"
 #include "absl/strings/escaping.h"
+#include "absl/strings/str_cat.h"
 #include "include/rapidjson/document.h"
 #include "include/rapidjson/error/en.h"
 #include "tink/util/enums.h"
@@ -30,8 +35,6 @@
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 #include "proto/tink.pb.h"
-
-namespace tinkutil = crypto::tink::util;
 
 namespace crypto {
 namespace tink {
@@ -46,30 +49,30 @@ namespace {
 
 
 // Helpers for validating and parsing JSON strings with EncryptedKeyset-protos.
-tinkutil::Status ValidateEncryptedKeyset(const rapidjson::Document& json_doc) {
+util::Status ValidateEncryptedKeyset(const rapidjson::Document& json_doc) {
   if (!json_doc.HasMember("encryptedKeyset") ||
       !json_doc["encryptedKeyset"].IsString() ||
       (json_doc.HasMember("keysetInfo") &&
        !json_doc["keysetInfo"].IsObject())) {
-    return tinkutil::Status(tinkutil::error::INVALID_ARGUMENT,
-                            "Invalid JSON EncryptedKeyset");
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "Invalid JSON EncryptedKeyset");
   }
-  return tinkutil::Status::OK;
+  return util::OkStatus();
 }
 
-tinkutil::Status ValidateKeysetInfo(const rapidjson::Value& json_value) {
+util::Status ValidateKeysetInfo(const rapidjson::Value& json_value) {
   if (!json_value.HasMember("primaryKeyId") ||
       !json_value["primaryKeyId"].IsUint() ||
       !json_value.HasMember("keyInfo") ||
       !json_value["keyInfo"].IsArray() ||
       json_value["keyInfo"].Size() < 1) {
-    return tinkutil::Status(tinkutil::error::INVALID_ARGUMENT,
-                            "Invalid JSON KeysetInfo");
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "Invalid JSON KeysetInfo");
   }
-  return tinkutil::Status::OK;
+  return util::OkStatus();
 }
 
-tinkutil::Status ValidateKeyInfo(const rapidjson::Value& json_value) {
+util::Status ValidateKeyInfo(const rapidjson::Value& json_value) {
   if (!json_value.HasMember("typeUrl") ||
       !json_value["typeUrl"].IsString() ||
       !json_value.HasMember("status") ||
@@ -78,13 +81,13 @@ tinkutil::Status ValidateKeyInfo(const rapidjson::Value& json_value) {
       !json_value["keyId"].IsUint() ||
       !json_value.HasMember("outputPrefixType") ||
       !json_value["outputPrefixType"].IsString()) {
-    return tinkutil::Status(tinkutil::error::INVALID_ARGUMENT,
-                            "Invalid JSON KeyInfo");
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "Invalid JSON KeyInfo");
   }
-  return tinkutil::Status::OK;
+  return util::OkStatus();
 }
 
-tinkutil::StatusOr<std::unique_ptr<KeysetInfo::KeyInfo>>
+util::StatusOr<std::unique_ptr<KeysetInfo::KeyInfo>>
 KeyInfoFromJson(const rapidjson::Value& json_value) {
   auto status = ValidateKeyInfo(json_value);
   if (!status.ok()) return status;
@@ -98,7 +101,7 @@ KeyInfoFromJson(const rapidjson::Value& json_value) {
   return std::move(key_info);
 }
 
-tinkutil::StatusOr<std::unique_ptr<KeysetInfo>>
+util::StatusOr<std::unique_ptr<KeysetInfo>>
 KeysetInfoFromJson(const rapidjson::Value& json_value) {
   auto status = ValidateKeysetInfo(json_value);
   if (!status.ok()) return status;
@@ -107,20 +110,20 @@ KeysetInfoFromJson(const rapidjson::Value& json_value) {
   for (const auto& json_key_info : json_value["keyInfo"].GetArray()) {
     auto key_info_result = KeyInfoFromJson(json_key_info);
     if (!key_info_result.ok()) return key_info_result.status();
-    *(keyset_info->add_key_info()) = *(key_info_result.ValueOrDie());
+    *(keyset_info->add_key_info()) = *(key_info_result.value());
   }
   return std::move(keyset_info);
 }
 
-tinkutil::StatusOr<std::unique_ptr<EncryptedKeyset>>
+util::StatusOr<std::unique_ptr<EncryptedKeyset>>
 EncryptedKeysetFromJson(const rapidjson::Document& json_doc) {
   auto status = ValidateEncryptedKeyset(json_doc);
   if (!status.ok()) return status;
   std::string enc_keyset;
   if (!absl::Base64Unescape(
           json_doc["encryptedKeyset"].GetString(), &enc_keyset)) {
-    return tinkutil::Status(tinkutil::error::INVALID_ARGUMENT,
-                            "Invalid JSON EncryptedKeyset");
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "Invalid JSON EncryptedKeyset");
   }
   auto encrypted_keyset = absl::make_unique<EncryptedKeyset>();
   encrypted_keyset->set_encrypted_keyset(enc_keyset);
@@ -130,26 +133,25 @@ EncryptedKeysetFromJson(const rapidjson::Document& json_doc) {
     if (!keyset_info_result.ok()) {
       return keyset_info_result.status();
     }
-    *(encrypted_keyset->mutable_keyset_info()) =
-        *(keyset_info_result.ValueOrDie());
+    *(encrypted_keyset->mutable_keyset_info()) = *(keyset_info_result.value());
   }
   return std::move(encrypted_keyset);
 }
 
 // Helpers for validating and parsing JSON strings with Keyset-protos.
-tinkutil::Status ValidateKeyset(const rapidjson::Document& json_doc) {
+util::Status ValidateKeyset(const rapidjson::Document& json_doc) {
   if (!json_doc.HasMember("primaryKeyId") ||
       !json_doc["primaryKeyId"].IsUint() ||
       !json_doc.HasMember("key") ||
       !json_doc["key"].IsArray() ||
       json_doc["key"].Size() < 1) {
-    return tinkutil::Status(tinkutil::error::INVALID_ARGUMENT,
-                            "Invalid JSON Keyset");
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "Invalid JSON Keyset");
   }
-  return tinkutil::Status::OK;
+  return util::OkStatus();
 }
 
-tinkutil::Status ValidateKey(const rapidjson::Value& json_value) {
+util::Status ValidateKey(const rapidjson::Value& json_value) {
   if (!json_value.HasMember("keyData") ||
       !json_value["keyData"].IsObject() ||
       !json_value.HasMember("status") ||
@@ -158,33 +160,32 @@ tinkutil::Status ValidateKey(const rapidjson::Value& json_value) {
       !json_value["keyId"].IsUint() ||
       !json_value.HasMember("outputPrefixType") ||
       !json_value["outputPrefixType"].IsString()) {
-    return tinkutil::Status(tinkutil::error::INVALID_ARGUMENT,
-                            "Invalid JSON Key");
+    return util::Status(absl::StatusCode::kInvalidArgument, "Invalid JSON Key");
   }
-  return tinkutil::Status::OK;
+  return util::OkStatus();
 }
 
-tinkutil::Status ValidateKeyData(const rapidjson::Value& json_value) {
+util::Status ValidateKeyData(const rapidjson::Value& json_value) {
   if (!json_value.HasMember("typeUrl") ||
       !json_value["typeUrl"].IsString() ||
       !json_value.HasMember("value") ||
       !json_value["value"].IsString() ||
       !json_value.HasMember("keyMaterialType") ||
       !json_value["keyMaterialType"].IsString()) {
-    return tinkutil::Status(tinkutil::error::INVALID_ARGUMENT,
-                            "Invalid JSON KeyData");
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "Invalid JSON KeyData");
   }
-  return tinkutil::Status::OK;
+  return util::OkStatus();
 }
 
-tinkutil::StatusOr<std::unique_ptr<KeyData>>
+util::StatusOr<std::unique_ptr<KeyData>>
 KeyDataFromJson(const rapidjson::Value& json_value) {
   auto status = ValidateKeyData(json_value);
   if (!status.ok()) return status;
   std::string value_field;
   if (!absl::Base64Unescape(json_value["value"].GetString(), &value_field)) {
-    return tinkutil::Status(tinkutil::error::INVALID_ARGUMENT,
-                            "Invalid JSON KeyData");
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "Invalid JSON KeyData");
   }
   auto key_data = absl::make_unique<KeyData>();
   key_data->set_type_url(json_value["typeUrl"].GetString());
@@ -194,7 +195,7 @@ KeyDataFromJson(const rapidjson::Value& json_value) {
   return std::move(key_data);
 }
 
-tinkutil::StatusOr<std::unique_ptr<Keyset::Key>>
+util::StatusOr<std::unique_ptr<Keyset::Key>>
 KeyFromJson(const rapidjson::Value& json_value) {
   auto status = ValidateKey(json_value);
   if (!status.ok()) return status;
@@ -206,11 +207,11 @@ KeyFromJson(const rapidjson::Value& json_value) {
   key->set_status(Enums::KeyStatus(json_value["status"].GetString()));
   key->set_output_prefix_type(
       Enums::OutputPrefix(json_value["outputPrefixType"].GetString()));
-  *(key->mutable_key_data()) = *(key_data_result.ValueOrDie());
+  *(key->mutable_key_data()) = *(key_data_result.value());
   return std::move(key);
 }
 
-tinkutil::StatusOr<std::unique_ptr<Keyset>>
+util::StatusOr<std::unique_ptr<Keyset>>
 KeysetFromJson(const rapidjson::Document& json_doc) {
   auto status = ValidateKeyset(json_doc);
   if (!status.ok()) return status;
@@ -219,7 +220,7 @@ KeysetFromJson(const rapidjson::Document& json_doc) {
   for (const auto& json_key : json_doc["key"].GetArray()) {
     auto key_result = KeyFromJson(json_key);
     if (!key_result.ok()) return key_result.status();
-    *(keyset->add_key()) = *(key_result.ValueOrDie());
+    *(keyset->add_key()) = *(key_result.value());
   }
   return std::move(keyset);
 }
@@ -228,11 +229,11 @@ KeysetFromJson(const rapidjson::Document& json_doc) {
 
 
 //  static
-tinkutil::StatusOr<std::unique_ptr<KeysetReader>> JsonKeysetReader::New(
+util::StatusOr<std::unique_ptr<KeysetReader>> JsonKeysetReader::New(
     std::unique_ptr<std::istream> keyset_stream) {
   if (keyset_stream == nullptr) {
-    return tinkutil::Status(tinkutil::error::INVALID_ARGUMENT,
-                            "keyset_stream must be non-null.");
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "keyset_stream must be non-null.");
   }
   std::unique_ptr<KeysetReader> reader(
       new JsonKeysetReader(std::move(keyset_stream)));
@@ -240,49 +241,51 @@ tinkutil::StatusOr<std::unique_ptr<KeysetReader>> JsonKeysetReader::New(
 }
 
 //  static
-tinkutil::StatusOr<std::unique_ptr<KeysetReader>> JsonKeysetReader::New(
+util::StatusOr<std::unique_ptr<KeysetReader>> JsonKeysetReader::New(
     absl::string_view serialized_keyset) {
   std::unique_ptr<KeysetReader> reader(new JsonKeysetReader(serialized_keyset));
   return std::move(reader);
 }
 
-tinkutil::StatusOr<std::unique_ptr<Keyset>> JsonKeysetReader::Read() {
+util::StatusOr<std::unique_ptr<Keyset>> JsonKeysetReader::Read() {
   std::string serialized_keyset_from_stream;
   std::string* serialized_keyset;
   if (keyset_stream_ == nullptr) {
     serialized_keyset = &serialized_keyset_;
   } else {
-    serialized_keyset_from_stream = std::string(
-        std::istreambuf_iterator<char>(*keyset_stream_), {});
+    serialized_keyset_from_stream =
+        std::string(std::istreambuf_iterator<char>(*keyset_stream_), {});
     serialized_keyset = &serialized_keyset_from_stream;
   }
   rapidjson::Document json_doc(rapidjson::kObjectType);
   if (json_doc.Parse(serialized_keyset->c_str()).HasParseError()) {
-    return ToStatusF(tinkutil::error::INVALID_ARGUMENT,
-                     "Invalid JSON Keyset: Error (offset %u): %s",
-                     static_cast<unsigned>(json_doc.GetErrorOffset()),
-                     rapidjson::GetParseError_En(json_doc.GetParseError()));
+    return util::Status(
+        absl::StatusCode::kInvalidArgument,
+        absl::StrCat(
+            "Invalid JSON Keyset: Error (offset ", json_doc.GetErrorOffset(),
+            "): ", rapidjson::GetParseError_En(json_doc.GetParseError())));
   }
   return KeysetFromJson(json_doc);
 }
 
-tinkutil::StatusOr<std::unique_ptr<EncryptedKeyset>>
+util::StatusOr<std::unique_ptr<EncryptedKeyset>>
 JsonKeysetReader::ReadEncrypted() {
   std::string serialized_keyset_from_stream;
   std::string* serialized_keyset;
   if (keyset_stream_ == nullptr) {
     serialized_keyset = &serialized_keyset_;
   } else {
-    serialized_keyset_from_stream = std::string(
-        std::istreambuf_iterator<char>(*keyset_stream_), {});
+    serialized_keyset_from_stream =
+        std::string(std::istreambuf_iterator<char>(*keyset_stream_), {});
     serialized_keyset = &serialized_keyset_from_stream;
   }
   rapidjson::Document json_doc;
   if (json_doc.Parse(serialized_keyset->c_str()).HasParseError()) {
-    return ToStatusF(tinkutil::error::INVALID_ARGUMENT,
-                     "Invalid JSON EncryptedKeyset: Error (offset %u): %s",
-                     static_cast<unsigned>(json_doc.GetErrorOffset()),
-                     rapidjson::GetParseError_En(json_doc.GetParseError()));
+    return util::Status(
+        absl::StatusCode::kInvalidArgument,
+        absl::StrCat("Invalid JSON EncryptedKeyset: Error (offset ",
+                     json_doc.GetErrorOffset(), "): ",
+                     rapidjson::GetParseError_En(json_doc.GetParseError())));
   }
   return EncryptedKeysetFromJson(json_doc);
 }

@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -13,10 +15,12 @@
 ///////////////////////////////////////////////////////////////////////////////
 #include "tink/core/private_key_manager_impl.h"
 
+#include <memory>
 #include <string>
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "absl/status/status.h"
 #include "tink/core/key_manager_impl.h"
 #include "tink/core/private_key_type_manager.h"
 #include "tink/registry.h"
@@ -39,16 +43,21 @@ using ::google::crypto::tink::EcdsaKeyFormat;
 using ::google::crypto::tink::EcdsaPrivateKey;
 using ::google::crypto::tink::EcdsaPublicKey;
 using ::google::crypto::tink::EcdsaSignatureEncoding;
-using ::google::crypto::tink::KeyData;
 using ::testing::Eq;
 using ::testing::HasSubstr;
 using ::testing::Return;
 
+}  // namespace
+
 // Placeholders for the primitives. We don't really want to test anything with
 // these except that things compile and List<PrivatePrimitive> is never confused
 // with List<PublicPrimitive> in private_key_manager_impl.
+// NOTE: These are outside of the anonymous namespace to allow compiling with
+// MSVC.
 class PrivatePrimitive {};
 class PublicPrimitive {};
+
+namespace {
 
 class ExamplePrivateKeyTypeManager
     : public PrivateKeyTypeManager<EcdsaPrivateKey, EcdsaKeyFormat,
@@ -58,7 +67,7 @@ class ExamplePrivateKeyTypeManager
    public:
     crypto::tink::util::StatusOr<std::unique_ptr<PrivatePrimitive>> Create(
         const EcdsaPrivateKey& key) const override {
-      return util::Status(util::error::UNIMPLEMENTED, "Not implemented");
+      return util::Status(absl::StatusCode::kUnimplemented, "Not implemented");
     }
   };
 
@@ -70,14 +79,14 @@ class ExamplePrivateKeyTypeManager
     return google::crypto::tink::KeyData::ASYMMETRIC_PRIVATE;
   }
 
-  MOCK_CONST_METHOD0(get_version, uint32_t());
+  MOCK_METHOD(uint32_t, get_version, (), (const, override));
 
   // We mock out ValidateKey and ValidateKeyFormat so that we can easily test
   // proper behavior in case they return an error.
-  MOCK_CONST_METHOD1(ValidateKey,
-                     crypto::tink::util::Status(const EcdsaPrivateKey& key));
-  MOCK_CONST_METHOD1(ValidateKeyFormat,
-                     crypto::tink::util::Status(const EcdsaKeyFormat& key));
+  MOCK_METHOD(crypto::tink::util::Status, ValidateKey,
+              (const EcdsaPrivateKey& key), (const, override));
+  MOCK_METHOD(crypto::tink::util::Status, ValidateKeyFormat,
+              (const EcdsaKeyFormat& key), (const, override));
 
   const std::string& get_key_type() const override { return kKeyType; }
 
@@ -107,7 +116,7 @@ class TestPublicKeyTypeManager
    public:
     crypto::tink::util::StatusOr<std::unique_ptr<PublicPrimitive>> Create(
         const EcdsaPublicKey& key) const override {
-      return util::Status(util::error::UNIMPLEMENTED, "Not implemented");
+      return util::Status(absl::StatusCode::kUnimplemented, "Not implemented");
     }
   };
 
@@ -119,12 +128,12 @@ class TestPublicKeyTypeManager
     return google::crypto::tink::KeyData::ASYMMETRIC_PRIVATE;
   }
 
-  MOCK_CONST_METHOD0(get_version, uint32_t());
+  MOCK_METHOD(uint32_t, get_version, (), (const, override));
 
   // We mock out ValidateKey and ValidateKeyFormat so that we can easily test
   // proper behavior in case they return an error.
-  MOCK_CONST_METHOD1(ValidateKey,
-                     crypto::tink::util::Status(const EcdsaPublicKey& key));
+  MOCK_METHOD(crypto::tink::util::Status, ValidateKey,
+              (const EcdsaPublicKey& key), (const, override));
 
   const std::string& get_key_type() const override { return kKeyType; }
 
@@ -141,7 +150,7 @@ TEST(PrivateKeyManagerImplTest, FactoryNewKeyFromMessage) {
 
   EcdsaKeyFormat key_format;
   key_format.mutable_params()->set_encoding(EcdsaSignatureEncoding::DER);
-  auto key = key_manager->get_key_factory().NewKey(key_format).ValueOrDie();
+  auto key = key_manager->get_key_factory().NewKey(key_format).value();
   EXPECT_THAT(
       dynamic_cast<EcdsaPrivateKey&>(*key).public_key().params().encoding(),
       Eq(EcdsaSignatureEncoding::DER));
@@ -160,7 +169,7 @@ TEST(PrivateKeyManagerImplTest, GetPublicKeyData) {
   auto key_data =
       dynamic_cast<const PrivateKeyFactory&>(key_manager->get_key_factory())
           .GetPublicKeyData(private_key.SerializeAsString())
-          .ValueOrDie();
+          .value();
   ASSERT_THAT(key_data->type_url(), Eq(public_km.get_key_type()));
   EcdsaPublicKey public_key;
   public_key.ParseFromString(key_data->value());
@@ -171,8 +180,8 @@ TEST(PrivateKeyManagerImplTest, GetPublicKeyDataValidatePrivateKey) {
   ExamplePrivateKeyTypeManager private_km;
   TestPublicKeyTypeManager public_km;
   EXPECT_CALL(private_km, ValidateKey)
-      .WillOnce(Return(ToStatusF(util::error::OUT_OF_RANGE,
-                                 "GetPublicKeyDataValidatePrivateKey")));
+      .WillOnce(Return(util::Status(absl::StatusCode::kOutOfRange,
+                                    "GetPublicKeyDataValidatePrivateKey")));
 
   std::unique_ptr<KeyManager<PrivatePrimitive>> key_manager =
       MakePrivateKeyManager<PrivatePrimitive>(&private_km, &public_km);
@@ -181,7 +190,7 @@ TEST(PrivateKeyManagerImplTest, GetPublicKeyDataValidatePrivateKey) {
       dynamic_cast<const PrivateKeyFactory&>(key_manager->get_key_factory())
           .GetPublicKeyData(EcdsaPrivateKey().SerializeAsString())
           .status(),
-      StatusIs(util::error::OUT_OF_RANGE,
+      StatusIs(absl::StatusCode::kOutOfRange,
                HasSubstr("GetPublicKeyDataValidatePrivateKey")));
 }
 
@@ -197,7 +206,7 @@ TEST(PrivateKeyManagerImplTest, PublicKeyManagerCanHaveShortLifetime) {
 
   EcdsaKeyFormat key_format;
   key_format.mutable_params()->set_encoding(EcdsaSignatureEncoding::DER);
-  auto key = key_manager->get_key_factory().NewKey(key_format).ValueOrDie();
+  auto key = key_manager->get_key_factory().NewKey(key_format).value();
   EXPECT_THAT(
       dynamic_cast<EcdsaPrivateKey&>(*key).public_key().params().encoding(),
       Eq(EcdsaSignatureEncoding::DER));
