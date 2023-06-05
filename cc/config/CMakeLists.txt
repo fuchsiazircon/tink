@@ -6,15 +6,16 @@ tink_cc_library(
     tink_config.cc
     tink_config.h
   DEPS
-    tink::core::config
+    absl::core_headers
     tink::core::key_manager
+    tink::core::registry
     tink::daead::deterministic_aead_config
     tink::hybrid::hybrid_config
+    tink::prf::prf_config
     tink::signature::signature_config
     tink::streamingaead::streaming_aead_config
     tink::util::status
     tink::proto::config_cc_proto
-    absl::base
 )
 
 tink_cc_library(
@@ -26,30 +27,114 @@ tink_cc_library(
     tink::proto::config_cc_proto
 )
 
+tink_cc_library(
+  NAME tink_fips
+  SRCS
+    tink_fips.cc
+    tink_fips.h
+  DEPS
+    absl::core_headers
+    crypto
+    tink::internal::fips_utils
+    tink::internal::registry_impl
+    tink::util::status
+)
+
 # tests
 
 tink_cc_test(
   NAME tink_config_test
-  SRCS tink_config_test.cc
+  SRCS
+    tink_config_test.cc
   DEPS
-    tink::aead::aes_gcm_key_manager
     tink::config::tink_config
+    gmock
+    absl::status
+    tink::core::cc
     tink::core::aead
-    tink::core::config
     tink::core::deterministic_aead
     tink::core::hybrid_decrypt
     tink::core::hybrid_encrypt
     tink::core::mac
     tink::core::registry
     tink::core::streaming_aead
-    tink::util::test_matchers
+    tink::aead::aes_gcm_key_manager
     tink::util::status
+    tink::util::test_matchers
 )
 
 tink_cc_test(
   NAME config_util_test
-  SRCS config_util_test.cc
+  SRCS
+    config_util_test.cc
   DEPS
     tink::config::config_util
     gmock
+)
+
+tink_cc_test(
+  NAME tink_fips_test
+  SRCS
+    tink_fips_test.cc
+  DEPS
+    tink::config::tink_fips
+    gmock
+    absl::status
+    crypto
+    tink::core::registry
+    tink::aead::aead_config
+    tink::internal::fips_utils
+    tink::util::status
+    tink::util::test_matchers
+)
+
+tink_cc_library(
+  NAME fips_140_2
+  SRCS
+    fips_140_2.cc
+    fips_140_2.h
+  DEPS
+    absl::check
+    tink::core::configuration
+    tink::aead::aead_wrapper
+    tink::aead::aes_ctr_hmac_aead_key_manager
+    tink::aead::aes_gcm_key_manager
+    tink::internal::configuration_impl
+    tink::mac::hmac_key_manager
+    tink::mac::mac_wrapper
+    tink::mac::internal::chunked_mac_wrapper
+    tink::prf::hmac_prf_key_manager
+    tink::prf::prf_set_wrapper
+    tink::signature::ecdsa_sign_key_manager
+    tink::signature::ecdsa_verify_key_manager
+    tink::signature::public_key_sign_wrapper
+    tink::signature::public_key_verify_wrapper
+    tink::signature::rsa_ssa_pkcs1_sign_key_manager
+    tink::signature::rsa_ssa_pkcs1_verify_key_manager
+    tink::signature::rsa_ssa_pss_sign_key_manager
+    tink::signature::rsa_ssa_pss_verify_key_manager
+)
+
+tink_cc_test(
+  NAME fips_140_2_test
+  SRCS
+    fips_140_2_test.cc
+  DEPS
+    tink::config::fips_140_2
+    gmock
+    tink::aead::aead_key_templates
+    tink::aead::aes_ctr_hmac_aead_key_manager
+    tink::aead::aes_gcm_key_manager
+    tink::internal::configuration_impl
+    tink::internal::fips_utils
+    tink::mac::aes_cmac_key_manager
+    tink::mac::hmac_key_manager
+    tink::prf::hmac_prf_key_manager
+    tink::signature::ecdsa_verify_key_manager
+    tink::signature::rsa_ssa_pkcs1_verify_key_manager
+    tink::signature::rsa_ssa_pss_verify_key_manager
+    tink::util::test_keyset_handle
+    tink::util::test_matchers
+    tink::util::test_util
+    tink::proto::tink_cc_proto
 )
