@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -17,14 +19,14 @@ package hybrid
 import (
 	"errors"
 	"fmt"
-	"strings"
 
-	"github.com/golang/protobuf/proto"
+	"google.golang.org/protobuf/proto"
 	"github.com/google/tink/go/core/registry"
+	"github.com/google/tink/go/hybrid/subtle"
 	"github.com/google/tink/go/keyset"
-	subtle "github.com/google/tink/go/subtle/hybrid"
-	eahpb "github.com/google/tink/proto/ecies_aead_hkdf_go_proto"
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	commonpb "github.com/google/tink/go/proto/common_go_proto"
+	eahpb "github.com/google/tink/go/proto/ecies_aead_hkdf_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 const (
@@ -42,11 +44,6 @@ type eciesAEADHKDFPrivateKeyKeyManager struct{}
 
 // Assert that eciesAEADHKDFPrivateKeyKeyManager implements the PrivateKeyManager interface.
 var _ registry.PrivateKeyManager = (*eciesAEADHKDFPrivateKeyKeyManager)(nil)
-
-// newECIESAEADHKDFPrivateKeyKeyManager creates a new aesGcmKeyManager.
-func newECIESAEADHKDFPrivateKeyKeyManager() *eciesAEADHKDFPrivateKeyKeyManager {
-	return new(eciesAEADHKDFPrivateKeyKeyManager)
-}
 
 // Primitive creates an ECIESAEADHKDFPrivateKey subtle for the given serialized ECIESAEADHKDFPrivateKey proto.
 func (km *eciesAEADHKDFPrivateKeyKeyManager) Primitive(serializedKey []byte) (interface{}, error) {
@@ -171,11 +168,11 @@ func checkECIESAEADHKDFParams(params *eahpb.EciesAeadHkdfParams) error {
 	if err != nil {
 		return err
 	}
-	if strings.Compare(params.KemParams.HkdfHashType.String(), "HashType_UNKNOWN_HASH") == 0 {
+	if params.KemParams.HkdfHashType == commonpb.HashType_UNKNOWN_HASH {
 		return errors.New("hash unsupported for HMAC")
 	}
 
-	if strings.Compare(params.EcPointFormat.String(), "EcPointFormat_UNKNOWN_FORMAT") == 0 {
+	if params.EcPointFormat == commonpb.EcPointFormat_UNKNOWN_FORMAT {
 		return errors.New("unknown EC point format")
 	}
 	km, err := registry.GetKeyManager(params.DemParams.AeadDem.TypeUrl)

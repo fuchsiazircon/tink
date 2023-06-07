@@ -1,3 +1,5 @@
+// Copyright 2018 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -17,7 +19,7 @@ package keyset
 import (
 	"fmt"
 
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 // ValidateKeyVersion checks whether the given version is valid. The version is valid
@@ -41,7 +43,6 @@ func Validate(keyset *tinkpb.Keyset) error {
 	}
 	primaryKeyID := keyset.PrimaryKeyId
 	hasPrimaryKey := false
-	containsOnlyPub := true
 	numEnabledKeys := 0
 	for _, key := range keyset.Key {
 		if err := validateKey(key); err != nil {
@@ -56,16 +57,13 @@ func Validate(keyset *tinkpb.Keyset) error {
 			}
 			hasPrimaryKey = true
 		}
-		if key.KeyData.KeyMaterialType != tinkpb.KeyData_ASYMMETRIC_PUBLIC {
-			containsOnlyPub = false
-		}
 		numEnabledKeys++
 	}
 	if numEnabledKeys == 0 {
 		return fmt.Errorf("keyset must contain at least one ENABLED key")
 	}
 
-	if !hasPrimaryKey && !containsOnlyPub {
+	if !hasPrimaryKey {
 		return fmt.Errorf("keyset does not contain a valid primary key")
 	}
 	return nil

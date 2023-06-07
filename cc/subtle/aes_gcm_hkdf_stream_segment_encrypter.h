@@ -17,12 +17,13 @@
 #ifndef TINK_SUBTLE_AES_GCM_HKDF_STREAM_SEGMENT_ENCRYPTER_H_
 #define TINK_SUBTLE_AES_GCM_HKDF_STREAM_SEGMENT_ENCRYPTER_H_
 
+#include <memory>
+#include <string>
 #include <vector>
 
-#include "absl/strings/string_view.h"
-#include "openssl/aead.h"
+#include "tink/aead/internal/ssl_aead.h"
 #include "tink/subtle/stream_segment_encrypter.h"
-#include "tink/util/status.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/statusor.h"
 
 namespace crypto {
@@ -57,7 +58,7 @@ namespace subtle {
 class AesGcmHkdfStreamSegmentEncrypter : public StreamSegmentEncrypter {
  public:
   // The size of the IVs for GCM.
-  static const int kNonceSizeInBytes = 12;
+  static constexpr int kNonceSizeInBytes = 12;
 
   // The nonce has the format nonce_prefix || ctr || last_block, where:
   //  - nonce_prefix is a constant of kNoncePrefixSizeInBytes bytes
@@ -65,59 +66,51 @@ class AesGcmHkdfStreamSegmentEncrypter : public StreamSegmentEncrypter {
   //  - ctr is a 32 bit counter
   //  - last_block is a byte equal to 1 for the last block of the file
   //    and 0 otherwise.
-  static const int kNoncePrefixSizeInBytes = 7;
+  static constexpr int kNoncePrefixSizeInBytes = 7;
 
   // The size of the tags of each ciphertext segment.
-  static const int kTagSizeInBytes = 16;
+  static constexpr int kTagSizeInBytes = 16;
 
   struct Params {
-    std::string key_value;
+    util::SecretData key;
     std::string salt;
     int ciphertext_offset;
     int ciphertext_segment_size;
   };
 
-  // A factory.
-  static util::StatusOr<std::unique_ptr<StreamSegmentEncrypter>>
-      New(const Params& params);
+  static util::StatusOr<std::unique_ptr<StreamSegmentEncrypter>> New(
+      Params params);
 
-  // Overridden methods of StreamSegmentEncrypter.
-  util::Status EncryptSegment(
-      const std::vector<uint8_t>& plaintext,
-      bool is_last_segment,
-      std::vector<uint8_t>* ciphertext_buffer) override;
+  util::Status EncryptSegment(const std::vector<uint8_t>& plaintext,
+                              bool is_last_segment,
+                              std::vector<uint8_t>* ciphertext_buffer) override;
 
-  const std::vector<uint8_t>& get_header() const override {
-    return header_;
-  }
-  int64_t get_segment_number() const override {
-    return segment_number_;
-  }
+  const std::vector<uint8_t>& get_header() const override { return header_; }
+  int64_t get_segment_number() const override { return segment_number_; }
   int get_plaintext_segment_size() const override;
   int get_ciphertext_segment_size() const override {
     return ciphertext_segment_size_;
   }
-  int get_ciphertext_offset() const override {
-    return ciphertext_offset_;
-  }
-  ~AesGcmHkdfStreamSegmentEncrypter() override {}
+  int get_ciphertext_offset() const override { return ciphertext_offset_; }
 
  protected:
-  void IncSegmentNumber() override {
-    segment_number_++;
-  }
+  void IncSegmentNumber() override { segment_number_++; }
 
  private:
-  AesGcmHkdfStreamSegmentEncrypter() : segment_number_(0) {}
-  util::Status InitCtx(absl::string_view key_value);
+  AesGcmHkdfStreamSegmentEncrypter(
+      std::unique_ptr<internal::SslOneShotAead> aead, const Params& params);
 
-  std::vector<uint8_t> header_;
-  std::string nonce_prefix_;
-  int64_t segment_number_;
-  int ciphertext_segment_size_;
-  int ciphertext_offset_;
+  // When OpenSSL is used, this uses a thread-safe implementation that makes a
+  // copy of the context for each EncryptSegment call, which may result in some
+  // extra latency compared to BoringSSL.
+  const std::unique_ptr<internal::SslOneShotAead> aead_;
 
-  bssl::ScopedEVP_AEAD_CTX ctx_;
+  const std::string nonce_prefix_;
+  const std::vector<uint8_t> header_;
+  const int ciphertext_segment_size_;
+  const int ciphertext_offset_;
+
+  int64_t segment_number_ = 0;
 };
 
 }  // namespace subtle

@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -16,6 +18,7 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "absl/status/status.h"
 #include "tink/util/test_matchers.h"
 
 namespace crypto {
@@ -25,6 +28,8 @@ namespace {
 
 using crypto::tink::test::IsOk;
 using crypto::tink::test::StatusIs;
+using google::crypto::tink::KeyData;
+using testing::Not;
 
 TEST(ValidateKey, ValidKey) {
   google::crypto::tink::Keyset::Key key;
@@ -41,7 +46,7 @@ TEST(ValidateKey, MissingOutputPrefixType) {
   key.mutable_key_data()->set_value("some value");
   key.set_status(google::crypto::tink::KeyStatusType::ENABLED);
   EXPECT_THAT(crypto::tink::ValidateKey(key),
-              StatusIs(util::error::INVALID_ARGUMENT));
+              StatusIs(absl::StatusCode::kInvalidArgument));
 }
 
 TEST(ValidateKey, MissingKeyData) {
@@ -50,7 +55,7 @@ TEST(ValidateKey, MissingKeyData) {
   key.set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
   key.set_status(google::crypto::tink::KeyStatusType::ENABLED);
   EXPECT_THAT(crypto::tink::ValidateKey(key),
-              StatusIs(util::error::INVALID_ARGUMENT));
+              StatusIs(absl::StatusCode::kInvalidArgument));
 }
 
 TEST(ValidateKey, MissingStatus) {
@@ -59,7 +64,7 @@ TEST(ValidateKey, MissingStatus) {
   key.mutable_key_data()->set_value("some value");
   key.set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
   EXPECT_THAT(crypto::tink::ValidateKey(key),
-              StatusIs(util::error::INVALID_ARGUMENT));
+              StatusIs(absl::StatusCode::kInvalidArgument));
 }
 
 TEST(ValidateKeyset, Valid) {
@@ -94,6 +99,47 @@ TEST(ValidateKeyset, ValidMultipleKeys) {
   EXPECT_THAT(crypto::tink::ValidateKeyset(keyset), IsOk());
 }
 
+// Tests that a keyset with duplicate primary id is rejected
+TEST(ValidateKeyset, DuplicatePrimaryId) {
+  google::crypto::tink::Keyset keyset;
+  google::crypto::tink::Keyset::Key* key = keyset.add_key();
+  key->set_key_id(100);
+  key->mutable_key_data()->set_value("some value");
+  key->set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
+  key->set_status(google::crypto::tink::KeyStatusType::ENABLED);
+  key = keyset.add_key();
+  key->set_key_id(100);
+  key->mutable_key_data()->set_value("some other value");
+  key->set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
+  key->set_status(google::crypto::tink::KeyStatusType::ENABLED);
+  keyset.set_primary_key_id(100);
+  EXPECT_THAT(crypto::tink::ValidateKeyset(keyset), Not(IsOk()));
+}
+
+// Tests that a keyset with public keys only doesn't need a primary id
+TEST(ValidateKeyset, OnlyPublicKeys) {
+  google::crypto::tink::Keyset keyset;
+  google::crypto::tink::Keyset::Key* key = keyset.add_key();
+  key->set_key_id(32);
+  key->mutable_key_data()->set_value("some value");
+  key->mutable_key_data()->set_key_material_type(KeyData::ASYMMETRIC_PUBLIC);
+  key->set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
+  key->set_status(google::crypto::tink::KeyStatusType::ENABLED);
+  key = keyset.add_key();
+  key->set_key_id(100);
+  key->mutable_key_data()->set_value("some other value");
+  key->mutable_key_data()->set_key_material_type(KeyData::ASYMMETRIC_PUBLIC);
+  key->set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
+  key->set_status(google::crypto::tink::KeyStatusType::ENABLED);
+  key = keyset.add_key();
+  key->set_key_id(18);
+  key->mutable_key_data()->set_value("some third value");
+  key->mutable_key_data()->set_key_material_type(KeyData::ASYMMETRIC_PUBLIC);
+  key->set_output_prefix_type(google::crypto::tink::OutputPrefixType::TINK);
+  key->set_status(google::crypto::tink::KeyStatusType::ENABLED);
+  EXPECT_THAT(crypto::tink::ValidateKeyset(keyset), IsOk());
+}
+
 TEST(ValidateKeyset, PrimaryIdNonExistent) {
   google::crypto::tink::Keyset keyset;
   google::crypto::tink::Keyset::Key* key = keyset.add_key();
@@ -103,9 +149,8 @@ TEST(ValidateKeyset, PrimaryIdNonExistent) {
   key->set_status(google::crypto::tink::KeyStatusType::ENABLED);
   keyset.set_primary_key_id(99);
   EXPECT_THAT(crypto::tink::ValidateKeyset(keyset),
-              StatusIs(util::error::INVALID_ARGUMENT));
+              StatusIs(absl::StatusCode::kInvalidArgument));
 }
-
 
 TEST(ValidateKeyset, ValidHighId) {
   google::crypto::tink::Keyset keyset;

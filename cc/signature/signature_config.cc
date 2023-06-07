@@ -18,17 +18,18 @@
 
 #include "absl/memory/memory.h"
 #include "tink/config/config_util.h"
+#include "tink/config/tink_fips.h"
 #include "tink/registry.h"
 #include "tink/signature/ecdsa_sign_key_manager.h"
-#include "tink/signature/ed25519_sign_key_manager.h"
-#include "tink/signature/rsa_ssa_pkcs1_sign_key_manager.h"
-#include "tink/signature/rsa_ssa_pss_sign_key_manager.h"
 #include "tink/signature/ecdsa_verify_key_manager.h"
+#include "tink/signature/ed25519_sign_key_manager.h"
 #include "tink/signature/ed25519_verify_key_manager.h"
-#include "tink/signature/rsa_ssa_pkcs1_verify_key_manager.h"
-#include "tink/signature/rsa_ssa_pss_verify_key_manager.h"
 #include "tink/signature/public_key_sign_wrapper.h"
 #include "tink/signature/public_key_verify_wrapper.h"
+#include "tink/signature/rsa_ssa_pkcs1_sign_key_manager.h"
+#include "tink/signature/rsa_ssa_pkcs1_verify_key_manager.h"
+#include "tink/signature/rsa_ssa_pss_sign_key_manager.h"
+#include "tink/signature/rsa_ssa_pss_verify_key_manager.h"
 #include "tink/util/status.h"
 #include "proto/config.pb.h"
 
@@ -45,17 +46,20 @@ const google::crypto::tink::RegistryConfig& SignatureConfig::Latest() {
 
 // static
 util::Status SignatureConfig::Register() {
-  // Register key managers.
-  // ECDSA
-  auto status = Registry::RegisterAsymmetricKeyManagers(
-      absl::make_unique<EcdsaSignKeyManager>(),
-      absl::make_unique<EcdsaVerifyKeyManager>(), true);
+  // Register primitive wrappers.
+  auto status = Registry::RegisterPrimitiveWrapper(
+      absl::make_unique<PublicKeySignWrapper>());
+  if (!status.ok()) return status;
+  status = Registry::RegisterPrimitiveWrapper(
+      absl::make_unique<PublicKeyVerifyWrapper>());
   if (!status.ok()) return status;
 
-  // ED25519
+  // Register key managers which utilize FIPS validated BoringCrypto
+  // implementations.
+  // ECDSA
   status = Registry::RegisterAsymmetricKeyManagers(
-      absl::make_unique<Ed25519SignKeyManager>(),
-      absl::make_unique<Ed25519VerifyKeyManager>(), true);
+      absl::make_unique<EcdsaSignKeyManager>(),
+      absl::make_unique<EcdsaVerifyKeyManager>(), true);
   if (!status.ok()) return status;
 
   // RSA SSA PSS
@@ -70,12 +74,17 @@ util::Status SignatureConfig::Register() {
       absl::make_unique<RsaSsaPkcs1VerifyKeyManager>(), true);
   if (!status.ok()) return status;
 
-  // Register primitive wrappers.
-  status = Registry::RegisterPrimitiveWrapper(
-      absl::make_unique<PublicKeySignWrapper>());
+  if (IsFipsModeEnabled()) {
+    return util::OkStatus();
+  }
+
+  // ED25519
+  status = Registry::RegisterAsymmetricKeyManagers(
+      absl::make_unique<Ed25519SignKeyManager>(),
+      absl::make_unique<Ed25519VerifyKeyManager>(), true);
   if (!status.ok()) return status;
-  return  Registry::RegisterPrimitiveWrapper(
-      absl::make_unique<PublicKeyVerifyWrapper>());
+
+  return util::OkStatus();
 }
 
 }  // namespace tink
