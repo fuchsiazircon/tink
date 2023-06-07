@@ -17,66 +17,65 @@
 #include "tink/subtle/aes_ctr_boringssl.h"
 
 #include <string>
-#include <vector>
+#include <utility>
 
-#include "openssl/err.h"
+#include "absl/memory/memory.h"
+#include "absl/status/status.h"
 #include "openssl/evp.h"
-#include "tink/subtle/ind_cpa_cipher.h"
+#include "tink/internal/aes_util.h"
+#include "tink/internal/ssl_unique_ptr.h"
+#include "tink/internal/util.h"
 #include "tink/subtle/random.h"
 #include "tink/subtle/subtle_util.h"
-#include "tink/subtle/subtle_util_boringssl.h"
-#include "tink/util/errors.h"
 #include "tink/util/status.h"
-#include "tink/util/statusor.h"
-
 
 namespace crypto {
 namespace tink {
 namespace subtle {
 
-AesCtrBoringSsl::AesCtrBoringSsl(absl::string_view key_value,
-                                 uint8_t iv_size, const EVP_CIPHER* cipher)
-    : key_(key_value), iv_size_(iv_size), cipher_(cipher) {}
-
 util::StatusOr<std::unique_ptr<IndCpaCipher>> AesCtrBoringSsl::New(
-    absl::string_view key_value, uint8_t iv_size) {
-  const EVP_CIPHER* cipher =
-      SubtleUtilBoringSSL::GetAesCtrCipherForKeySize(key_value.size());
-  if (cipher == nullptr) {
-    return util::Status(util::error::INTERNAL, "invalid key size");
+    util::SecretData key, int iv_size) {
+  auto status = internal::CheckFipsCompatibility<AesCtrBoringSsl>();
+  if (!status.ok()) return status;
+
+  util::StatusOr<const EVP_CIPHER*> cipher =
+      internal::GetAesCtrCipherForKeySize(key.size());
+  if (!cipher.ok()) {
+    return cipher.status();
   }
-  if (iv_size < MIN_IV_SIZE_IN_BYTES || iv_size > BLOCK_SIZE) {
-    return util::Status(util::error::INTERNAL, "invalid iv size");
+
+  if (iv_size < kMinIvSizeInBytes || iv_size > kBlockSize) {
+    return util::Status(absl::StatusCode::kInvalidArgument, "invalid iv size");
   }
-  std::unique_ptr<IndCpaCipher> ind_cpa_cipher(
-      new AesCtrBoringSsl(key_value, iv_size, cipher));
-  return std::move(ind_cpa_cipher);
+  return {
+      absl::WrapUnique(new AesCtrBoringSsl(std::move(key), iv_size, *cipher))};
 }
 
 util::StatusOr<std::string> AesCtrBoringSsl::Encrypt(
     absl::string_view plaintext) const {
   // BoringSSL expects a non-null pointer for plaintext, regardless of whether
   // the size is 0.
-  plaintext = SubtleUtilBoringSSL::EnsureNonNull(plaintext);
+  plaintext = internal::EnsureStringNonNull(plaintext);
 
-  bssl::UniquePtr<EVP_CIPHER_CTX> ctx(EVP_CIPHER_CTX_new());
+  internal::SslUniquePtr<EVP_CIPHER_CTX> ctx(EVP_CIPHER_CTX_new());
   if (ctx.get() == nullptr) {
-    return util::Status(util::error::INTERNAL,
+    return util::Status(absl::StatusCode::kInternal,
                         "could not initialize EVP_CIPHER_CTX");
   }
   std::string ciphertext = Random::GetRandomBytes(iv_size_);
   // OpenSSL expects that the IV must be a full block. We pad with zeros.
   std::string iv_block = ciphertext;
-  // Note that BLOCK_SIZE >= iv_size_ is checked in the factory method.
+  // Note that kBlockSize >= iv_size_ is checked in the factory method.
   // We explicitly add the '\0' argument to stress that we need to initialize
   // the new memory.
-  iv_block.resize(BLOCK_SIZE, '\0');
+  iv_block.resize(kBlockSize, '\0');
 
-  int ret = EVP_EncryptInit_ex(ctx.get(), cipher_, nullptr /* engine */,
-                               reinterpret_cast<const uint8_t*>(key_.data()),
-                               reinterpret_cast<const uint8_t*>(&iv_block[0]));
+  int ret =
+      EVP_EncryptInit_ex(ctx.get(), cipher_, nullptr /* engine */, key_.data(),
+                         reinterpret_cast<const uint8_t*>(&iv_block[0]));
   if (ret != 1) {
-    return util::Status(util::error::INTERNAL, "could not initialize ctx");
+    return util::Status(absl::StatusCode::kInternal,
+                        "could not initialize ctx");
   }
   ResizeStringUninitialized(&ciphertext, iv_size_ + plaintext.size());
   int len;
@@ -84,10 +83,11 @@ util::StatusOr<std::string> AesCtrBoringSsl::Encrypt(
       ctx.get(), reinterpret_cast<uint8_t*>(&ciphertext[iv_size_]), &len,
       reinterpret_cast<const uint8_t*>(plaintext.data()), plaintext.size());
   if (ret != 1) {
-    return util::Status(util::error::INTERNAL, "encryption failed");
+    return util::Status(absl::StatusCode::kInternal, "encryption failed");
   }
   if (len != plaintext.size()) {
-    return util::Status(util::error::INTERNAL, "incorrect ciphertext size");
+    return util::Status(absl::StatusCode::kInternal,
+                        "incorrect ciphertext size");
   }
   return ciphertext;
 }
@@ -95,23 +95,24 @@ util::StatusOr<std::string> AesCtrBoringSsl::Encrypt(
 util::StatusOr<std::string> AesCtrBoringSsl::Decrypt(
     absl::string_view ciphertext) const {
   if (ciphertext.size() < iv_size_) {
-    return util::Status(util::error::INTERNAL, "ciphertext too short");
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "ciphertext too short");
   }
 
-  bssl::UniquePtr<EVP_CIPHER_CTX> ctx(EVP_CIPHER_CTX_new());
+  internal::SslUniquePtr<EVP_CIPHER_CTX> ctx(EVP_CIPHER_CTX_new());
   if (ctx.get() == nullptr) {
-    return util::Status(util::error::INTERNAL,
+    return util::Status(absl::StatusCode::kInternal,
                         "could not initialize EVP_CIPHER_CTX");
   }
 
   // Initialise key and IV
   std::string iv_block = std::string(ciphertext.substr(0, iv_size_));
-  iv_block.resize(BLOCK_SIZE, '\0');
+  iv_block.resize(kBlockSize, '\0');
   int ret = EVP_DecryptInit_ex(ctx.get(), cipher_, nullptr /* engine */,
                                reinterpret_cast<const uint8_t*>(key_.data()),
                                reinterpret_cast<const uint8_t*>(&iv_block[0]));
   if (ret != 1) {
-    return util::Status(util::error::INTERNAL,
+    return util::Status(absl::StatusCode::kInternal,
                         "could not initialize key or iv");
   }
 
@@ -125,11 +126,12 @@ util::StatusOr<std::string> AesCtrBoringSsl::Decrypt(
       reinterpret_cast<const uint8_t*>(&ciphertext.data()[read]),
       plaintext_size);
   if (ret != 1) {
-    return util::Status(util::error::INTERNAL, "decryption failed");
+    return util::Status(absl::StatusCode::kInternal, "decryption failed");
   }
 
   if (len != plaintext_size) {
-    return util::Status(util::error::INTERNAL, "incorrect plaintext size");
+    return util::Status(absl::StatusCode::kInternal,
+                        "incorrect plaintext size");
   }
   return plaintext;
 }

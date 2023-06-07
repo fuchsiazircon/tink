@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -24,7 +26,7 @@ import (
 
 	"github.com/google/tink/go/internal"
 	"github.com/google/tink/go/keyset"
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 var (
@@ -39,7 +41,7 @@ var (
 	errInvalidWriter = errors.New("insecurecleartextkeyset: invalid writer")
 )
 
-// Read creates a keyset.Handle from a a cleartext keyset obtained via r.
+// Read creates a keyset.Handle from a cleartext keyset obtained via r.
 func Read(r keyset.Reader) (*keyset.Handle, error) {
 	if r == nil {
 		return nil, errInvalidReader

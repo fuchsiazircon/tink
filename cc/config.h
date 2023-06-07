@@ -17,6 +17,9 @@
 #ifndef TINK_CONFIG_H_
 #define TINK_CONFIG_H_
 
+#include <string>
+
+#include "absl/status/status.h"
 #include "absl/strings/ascii.h"
 #include "tink/aead/aead_config.h"
 #include "tink/catalogue.h"
@@ -53,8 +56,8 @@ class Config {
   static std::unique_ptr<google::crypto::tink::KeyTypeEntry>
   GetTinkKeyTypeEntry(const std::string& catalogue_name,
                       const std::string& primitive_name,
-                      const std::string& key_proto_name, int key_manager_version,
-                      bool new_key_allowed);
+                      const std::string& key_proto_name,
+                      int key_manager_version, bool new_key_allowed);
 
   // Registers a key manager according to the specification in 'entry'.
   template <class P>
@@ -97,14 +100,14 @@ crypto::tink::util::Status Config::Register(
     status = StreamingAeadConfig::Register();
   } else {
     status = util::Status(
-        crypto::tink::util::error::INVALID_ARGUMENT,
+        absl::StatusCode::kInvalidArgument,
         absl::StrCat("Non-standard primitive '", entry.primitive_name(),
                      "', call Registry::RegisterKeyManager "
                      "and Registry::"
                      "RegisterPrimitiveWrapper directly."));
   }
   if (!status.ok()) return status;
-  return util::Status::OK;
+  return util::OkStatus();
 }
 
 }  // namespace tink

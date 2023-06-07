@@ -16,17 +16,20 @@
 #ifndef TINK_MAC_HMAC_KEY_MANAGER_H_
 #define TINK_MAC_HMAC_KEY_MANAGER_H_
 
-#include <algorithm>
-#include <vector>
+#include <string>
 
-#include "absl/strings/string_view.h"
+#include "absl/memory/memory.h"
+#include "absl/strings/str_cat.h"
+#include "tink/chunked_mac.h"
 #include "tink/core/key_type_manager.h"
 #include "tink/mac.h"
+#include "tink/mac/internal/chunked_mac_impl.h"
 #include "tink/subtle/hmac_boringssl.h"
 #include "tink/util/constants.h"
 #include "tink/util/enums.h"
 #include "tink/util/errors.h"
 #include "tink/util/protobuf_helper.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 #include "proto/hmac.pb.h"
@@ -37,18 +40,29 @@ namespace tink {
 
 class HmacKeyManager
     : public KeyTypeManager<google::crypto::tink::HmacKey,
-                            google::crypto::tink::HmacKeyFormat, List<Mac>> {
+                            google::crypto::tink::HmacKeyFormat,
+                            List<Mac, ChunkedMac>> {
  public:
   class MacFactory : public PrimitiveFactory<Mac> {
     crypto::tink::util::StatusOr<std::unique_ptr<Mac>> Create(
         const google::crypto::tink::HmacKey& hmac_key) const override {
       return subtle::HmacBoringSsl::New(
           util::Enums::ProtoToSubtle(hmac_key.params().hash()),
-          hmac_key.params().tag_size(), hmac_key.key_value());
+          hmac_key.params().tag_size(),
+          util::SecretDataFromStringView(hmac_key.key_value()));
     }
   };
 
-  HmacKeyManager() : KeyTypeManager(absl::make_unique<MacFactory>()) {}
+  class ChunkedMacFactory : public PrimitiveFactory<ChunkedMac> {
+    crypto::tink::util::StatusOr<std::unique_ptr<ChunkedMac>> Create(
+        const google::crypto::tink::HmacKey& hmac_key) const override {
+      return internal::NewChunkedHmac(hmac_key);
+    }
+  };
+
+  HmacKeyManager()
+      : KeyTypeManager(absl::make_unique<MacFactory>(),
+                       absl::make_unique<ChunkedMacFactory>()) {}
 
   uint32_t get_version() const override { return 0; }
 
@@ -59,7 +73,6 @@ class HmacKeyManager
 
   const std::string& get_key_type() const override { return key_type_; }
 
-
   crypto::tink::util::Status ValidateKey(
       const google::crypto::tink::HmacKey& key) const override;
 
@@ -69,10 +82,17 @@ class HmacKeyManager
   crypto::tink::util::StatusOr<google::crypto::tink::HmacKey> CreateKey(
       const google::crypto::tink::HmacKeyFormat& key_format) const override;
 
+  crypto::tink::util::StatusOr<google::crypto::tink::HmacKey> DeriveKey(
+      const google::crypto::tink::HmacKeyFormat& key_format,
+      InputStream* input_stream) const override;
+
+  internal::FipsCompatibility FipsStatus() const override {
+    return internal::FipsCompatibility::kRequiresBoringCrypto;
+  }
+
  private:
   crypto::tink::util::Status ValidateParams(
       const google::crypto::tink::HmacParams& params) const;
-
 
   const std::string key_type_ = absl::StrCat(
       kTypeGoogleapisCom, google::crypto::tink::HmacKey().GetTypeName());

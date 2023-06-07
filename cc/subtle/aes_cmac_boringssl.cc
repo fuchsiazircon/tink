@@ -16,13 +16,18 @@
 
 #include "tink/subtle/aes_cmac_boringssl.h"
 
+#include <cstdint>
 #include <string>
+#include <utility>
 
+#include "absl/memory/memory.h"
+#include "absl/status/status.h"
 #include "openssl/cmac.h"
-#include "openssl/err.h"
-#include "tink/mac.h"
-#include "tink/subtle/common_enums.h"
-#include "tink/subtle/subtle_util_boringssl.h"
+#include "openssl/evp.h"
+#include "tink/internal/aes_util.h"
+#include "tink/internal/ssl_unique_ptr.h"
+#include "tink/internal/util.h"
+#include "tink/subtle/subtle_util.h"
 #include "tink/util/errors.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
@@ -30,68 +35,76 @@
 namespace crypto {
 namespace tink {
 namespace subtle {
+// CMAC key sizes in bytes.
+// The small key size is used only to check RFC 4493's test vectors due to
+// the attack described in
+// https://www.math.uwaterloo.ca/~ajmeneze/publications/tightness.pdf. We
+// check this restriction in AesCmacManager.
+static constexpr size_t kSmallKeySize = 16;
+static constexpr size_t kBigKeySize = 32;
+static constexpr size_t kMaxTagSize = 16;
 
 // static
-util::StatusOr<std::unique_ptr<Mac>> AesCmacBoringSsl::New(
-    const std::string& key_value, uint32_t tag_size) {
-  if (key_value.size() != kSmallKeySize && key_value.size() != kBigKeySize) {
-    return util::Status(util::error::INTERNAL, "invalid key size");
+util::StatusOr<std::unique_ptr<Mac>> AesCmacBoringSsl::New(util::SecretData key,
+                                                           uint32_t tag_size) {
+  auto status = internal::CheckFipsCompatibility<AesCmacBoringSsl>();
+  if (!status.ok()) return status;
+
+  if (key.size() != kSmallKeySize && key.size() != kBigKeySize) {
+    return ToStatusF(absl::StatusCode::kInvalidArgument,
+                     "Invalid key size: expected %d or %d, found %d",
+                     kSmallKeySize, kBigKeySize, key.size());
   }
   if (tag_size > kMaxTagSize) {
-    return util::Status(util::error::INTERNAL, "invalid tag size");
+    return ToStatusF(absl::StatusCode::kInvalidArgument,
+                     "Invalid tag size: expected lower than %d, found %d",
+                     kMaxTagSize, tag_size);
   }
-  std::unique_ptr<Mac> cmac(new AesCmacBoringSsl(key_value, tag_size));
-  return std::move(cmac);
+  return {absl::WrapUnique(new AesCmacBoringSsl(std::move(key), tag_size))};
 }
-
-AesCmacBoringSsl::AesCmacBoringSsl(const std::string& key_value, uint32_t tag_size)
-    : key_value_(key_value), tag_size_(tag_size) {}
 
 util::StatusOr<std::string> AesCmacBoringSsl::ComputeMac(
     absl::string_view data) const {
   // BoringSSL expects a non-null pointer for data,
   // regardless of whether the size is 0.
-  data = SubtleUtilBoringSSL::EnsureNonNull(data);
+  data = internal::EnsureStringNonNull(data);
 
-  uint8_t buf[kMaxTagSize];
-  const int res =
-      AES_CMAC(buf, reinterpret_cast<const uint8_t*>(key_value_.data()),
-               key_value_.size(), reinterpret_cast<const uint8_t*>(data.data()),
-               data.size());
-  if (res == 0) {
-    return util::Status(util::error::INTERNAL,
-                        "BoringSSL failed to compute CMAC");
+  std::string result;
+  ResizeStringUninitialized(&result, kMaxTagSize);
+  internal::SslUniquePtr<CMAC_CTX> context(CMAC_CTX_new());
+  util::StatusOr<const EVP_CIPHER*> cipher =
+      internal::GetAesCbcCipherForKeySize(key_.size());
+  if (!cipher.ok()) {
+    return cipher.status();
   }
-  return std::string(reinterpret_cast<char*>(buf), tag_size_);
+  size_t len = 0;
+  const uint8_t* key_ptr = reinterpret_cast<const uint8_t*>(&key_[0]);
+  const uint8_t* data_ptr = reinterpret_cast<const uint8_t*>(data.data());
+  uint8_t* result_ptr = reinterpret_cast<uint8_t*>(&result[0]);
+  if (CMAC_Init(context.get(), key_ptr, key_.size(), *cipher, nullptr) <= 0 ||
+      CMAC_Update(context.get(), data_ptr, data.size()) <= 0 ||
+      CMAC_Final(context.get(), result_ptr, &len) == 0) {
+    return util::Status(absl::StatusCode::kInternal, "Failed to compute CMAC");
+  }
+
+  result.resize(tag_size_);
+  return result;
 }
 
 util::Status AesCmacBoringSsl::VerifyMac(absl::string_view mac,
                                          absl::string_view data) const {
-  // BoringSSL expects a non-null pointer for data,
-  // regardless of whether the size is 0.
-  data = SubtleUtilBoringSSL::EnsureNonNull(data);
-
   if (mac.size() != tag_size_) {
-    return util::Status(util::error::INVALID_ARGUMENT, "incorrect tag size");
+    return ToStatusF(absl::StatusCode::kInvalidArgument,
+                     "Incorrect tag size: expected %d, found %d", tag_size_,
+                     mac.size());
   }
-  uint8_t buf[kMaxTagSize];
-  const int res =
-      AES_CMAC(buf, reinterpret_cast<const uint8_t*>(key_value_.data()),
-               key_value_.size(), reinterpret_cast<const uint8_t*>(data.data()),
-               data.size());
-  if (res == 0) {
-    return util::Status(util::error::INTERNAL,
-                        "BoringSSL failed to compute CMAC");
+  util::StatusOr<std::string> computed_mac = ComputeMac(data);
+  if (!computed_mac.ok()) return computed_mac.status();
+  if (CRYPTO_memcmp(computed_mac->data(), mac.data(), tag_size_) != 0) {
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "CMAC verification failed");
   }
-  uint8_t diff = 0;
-  for (uint32_t i = 0; i < tag_size_; i++) {
-    diff |= buf[i] ^ static_cast<uint8_t>(mac[i]);
-  }
-  if (diff == 0) {
-    return util::Status::OK;
-  } else {
-    return util::Status(util::error::INVALID_ARGUMENT, "verification failed");
-  }
+  return util::OkStatus();
 }
 
 }  // namespace subtle
