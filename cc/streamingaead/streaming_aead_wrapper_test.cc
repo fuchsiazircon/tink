@@ -17,11 +17,16 @@
 #include "tink/streamingaead/streaming_aead_wrapper.h"
 
 #include <sstream>
+#include <string>
+#include <utility>
 
 #include "gtest/gtest.h"
 #include "absl/memory/memory.h"
+#include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
+#include "tink/input_stream.h"
+#include "tink/output_stream.h"
 #include "tink/primitive_set.h"
 #include "tink/random_access_stream.h"
 #include "tink/streaming_aead.h"
@@ -34,15 +39,16 @@
 #include "tink/util/status.h"
 #include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
+#include "proto/tink.pb.h"
 
 namespace crypto {
 namespace tink {
 namespace {
 
+using crypto::tink::test::DummyStreamingAead;
 using crypto::tink::test::IsOk;
 using crypto::tink::test::StatusIs;
-using crypto::tink::test::DummyStreamingAead;
-using google::crypto::tink::Keyset;
+using google::crypto::tink::KeysetInfo;
 using google::crypto::tink::KeyStatusType;
 using google::crypto::tink::OutputPrefixType;
 using subtle::test::ReadFromStream;
@@ -65,7 +71,7 @@ std::unique_ptr<RandomAccessStream> GetRandomAccessStream(
 util::Status ReadAll(RandomAccessStream* ra_stream, std::string* contents) {
   int chunk_size = 42;
   contents->clear();
-  auto buffer = std::move(util::Buffer::New(chunk_size).ValueOrDie());
+  auto buffer = std::move(util::Buffer::New(chunk_size).value());
   int64_t position = 0;
   auto status = ra_stream->PRead(position, chunk_size, buffer.get());
   while (status.ok()) {
@@ -73,7 +79,7 @@ util::Status ReadAll(RandomAccessStream* ra_stream, std::string* contents) {
     position = contents->size();
     status = ra_stream->PRead(position, chunk_size, buffer.get());
   }
-  if (status.error_code() == util::error::OUT_OF_RANGE) {  // EOF
+  if (status.code() == absl::StatusCode::kOutOfRange) {  // EOF
     EXPECT_EQ(0, buffer->size());
   }
   return status;
@@ -92,21 +98,19 @@ struct StreamingAeadSpec {
 // The last entry in 'spec' will be the primary primitive in the returned set.
 std::unique_ptr<PrimitiveSet<StreamingAead>> GetTestStreamingAeadSet(
     const std::vector<StreamingAeadSpec>& spec) {
-  Keyset::Key* key;
-  Keyset keyset;
   auto saead_set = absl::make_unique<PrimitiveSet<StreamingAead>>();
   int i = 0;
   for (auto& s : spec) {
-    key = keyset.add_key();
-    key->set_output_prefix_type(s.output_prefix_type);
-    key->set_key_id(s.key_id);
-    key->set_status(KeyStatusType::ENABLED);
+    KeysetInfo::KeyInfo key_info;
+    key_info.set_output_prefix_type(s.output_prefix_type);
+    key_info.set_key_id(s.key_id);
+    key_info.set_status(KeyStatusType::ENABLED);
     std::unique_ptr<StreamingAead> saead =
         absl::make_unique<DummyStreamingAead>(s.saead_name);
-    auto entry_result = saead_set->AddPrimitive(std::move(saead), *key);
+    auto entry_result = saead_set->AddPrimitive(std::move(saead), key_info);
     EXPECT_TRUE(entry_result.ok());
     if (i + 1 == spec.size()) {
-      EXPECT_THAT(saead_set->set_primary(entry_result.ValueOrDie()), IsOk());
+      EXPECT_THAT(saead_set->set_primary(entry_result.value()), IsOk());
     }
     i++;
   }
@@ -117,18 +121,18 @@ TEST(StreamingAeadSetWrapperTest, WrapNullptr) {
   StreamingAeadWrapper wrapper;
   auto result = wrapper.Wrap(nullptr);
   EXPECT_FALSE(result.ok());
-  EXPECT_EQ(util::error::INTERNAL, result.status().error_code());
+  EXPECT_EQ(absl::StatusCode::kInternal, result.status().code());
   EXPECT_PRED_FORMAT2(testing::IsSubstring, "non-NULL",
-                      result.status().error_message());
+                      std::string(result.status().message()));
 }
 
 TEST(StreamingAeadSetWrapperTest, WrapEmpty) {
   StreamingAeadWrapper wrapper;
   auto result = wrapper.Wrap(absl::make_unique<PrimitiveSet<StreamingAead>>());
   EXPECT_FALSE(result.ok());
-  EXPECT_EQ(util::error::INVALID_ARGUMENT, result.status().error_code());
+  EXPECT_EQ(absl::StatusCode::kInvalidArgument, result.status().code());
   EXPECT_PRED_FORMAT2(testing::IsSubstring, "no primary",
-                      result.status().error_message());
+                      std::string(result.status().message()));
 }
 
 TEST(StreamingAeadSetWrapperTest, BasicEncryptionAndDecryption) {
@@ -148,7 +152,7 @@ TEST(StreamingAeadSetWrapperTest, BasicEncryptionAndDecryption) {
   StreamingAeadWrapper wrapper;
   auto wrap_result = wrapper.Wrap(std::move(saead_set));
   EXPECT_TRUE(wrap_result.ok()) << wrap_result.status();
-  auto saead = std::move(wrap_result.ValueOrDie());
+  auto saead = std::move(wrap_result.value());
   for (int pt_size : {0, 1, 10, 100, 10000}) {
     std::string plaintext = subtle::Random::GetRandomBytes(pt_size);
     for (std::string aad : {"some_aad", "", "some other aad"}) {
@@ -164,8 +168,8 @@ TEST(StreamingAeadSetWrapperTest, BasicEncryptionAndDecryption) {
       // Encrypt the plaintext.
       auto enc_stream_result =
           saead->NewEncryptingStream(std::move(ct_destination), aad);
-      EXPECT_THAT(enc_stream_result.status(), IsOk());
-      auto enc_stream = std::move(enc_stream_result.ValueOrDie());
+      EXPECT_THAT(enc_stream_result, IsOk());
+      auto enc_stream = std::move(enc_stream_result.value());
       auto status = WriteToStream(enc_stream.get(), plaintext);
       EXPECT_THAT(status, IsOk());
       EXPECT_EQ(absl::StrCat(saead_name_2, aad, plaintext), ct_buf->str());
@@ -178,9 +182,9 @@ TEST(StreamingAeadSetWrapperTest, BasicEncryptionAndDecryption) {
       // Decrypt the ciphertext.
       auto dec_stream_result =
           saead->NewDecryptingStream(std::move(ct_source), aad);
-      EXPECT_THAT(dec_stream_result.status(), IsOk());
+      EXPECT_THAT(dec_stream_result, IsOk());
       std::string decrypted;
-      status = ReadFromStream(dec_stream_result.ValueOrDie().get(), &decrypted);
+      status = ReadFromStream(dec_stream_result.value().get(), &decrypted);
       EXPECT_THAT(status, IsOk());
       EXPECT_EQ(plaintext, decrypted);
     }
@@ -204,7 +208,7 @@ TEST(StreamingAeadSetWrapperTest, DecryptionWithRandomAccessStream) {
   StreamingAeadWrapper wrapper;
   auto wrap_result = wrapper.Wrap(std::move(saead_set));
   EXPECT_TRUE(wrap_result.ok()) << wrap_result.status();
-  auto saead = std::move(wrap_result.ValueOrDie());
+  auto saead = std::move(wrap_result.value());
   for (int pt_size : {0, 1, 10, 100, 10000}) {
     std::string plaintext = subtle::Random::GetRandomBytes(pt_size);
     for (std::string aad : {"some_aad", "", "some other aad"}) {
@@ -221,8 +225,8 @@ TEST(StreamingAeadSetWrapperTest, DecryptionWithRandomAccessStream) {
       // Encrypt the plaintext.
       auto enc_stream_result =
           saead->NewEncryptingStream(std::move(ct_destination), aad);
-      EXPECT_THAT(enc_stream_result.status(), IsOk());
-      auto enc_stream = std::move(enc_stream_result.ValueOrDie());
+      EXPECT_THAT(enc_stream_result, IsOk());
+      auto enc_stream = std::move(enc_stream_result.value());
       auto status = WriteToStream(enc_stream.get(), plaintext);
       EXPECT_THAT(status, IsOk());
       EXPECT_EQ(absl::StrCat(saead_name_2, aad, plaintext), ct_buf->str());
@@ -231,10 +235,10 @@ TEST(StreamingAeadSetWrapperTest, DecryptionWithRandomAccessStream) {
       auto ct_source = GetRandomAccessStream(ct_buf->str());
       auto dec_stream_result =
           saead->NewDecryptingRandomAccessStream(std::move(ct_source), aad);
-      EXPECT_THAT(dec_stream_result.status(), IsOk());
+      EXPECT_THAT(dec_stream_result, IsOk());
       std::string decrypted;
-      status = ReadAll(dec_stream_result.ValueOrDie().get(), &decrypted);
-      EXPECT_THAT(status, StatusIs(util::error::OUT_OF_RANGE,
+      status = ReadAll(dec_stream_result.value().get(), &decrypted);
+      EXPECT_THAT(status, StatusIs(absl::StatusCode::kOutOfRange,
                                    HasSubstr("EOF")));
       EXPECT_EQ(plaintext, decrypted);
     }
@@ -263,7 +267,7 @@ TEST(StreamingAeadSetWrapperTest, DecryptionAfterWrapperIsDestroyed) {
     StreamingAeadWrapper wrapper;
     auto wrap_result = wrapper.Wrap(std::move(saead_set));
     EXPECT_TRUE(wrap_result.ok()) << wrap_result.status();
-    auto saead = std::move(wrap_result.ValueOrDie());
+    auto saead = std::move(wrap_result.value());
 
     // Prepare ciphertext destination stream.
     auto ct_stream = absl::make_unique<std::stringstream>();
@@ -274,8 +278,8 @@ TEST(StreamingAeadSetWrapperTest, DecryptionAfterWrapperIsDestroyed) {
     // Encrypt the plaintext.
     auto enc_stream_result =
         saead->NewEncryptingStream(std::move(ct_destination), aad);
-    EXPECT_THAT(enc_stream_result.status(), IsOk());
-    auto enc_stream = std::move(enc_stream_result.ValueOrDie());
+    EXPECT_THAT(enc_stream_result, IsOk());
+    auto enc_stream = std::move(enc_stream_result.value());
     auto status = WriteToStream(enc_stream.get(), plaintext);
     EXPECT_THAT(status, IsOk());
     EXPECT_EQ(absl::StrCat(saead_name_2, aad, plaintext), ct_buf->str());
@@ -288,8 +292,8 @@ TEST(StreamingAeadSetWrapperTest, DecryptionAfterWrapperIsDestroyed) {
     // Decrypt the ciphertext.
     auto dec_stream_result =
         saead->NewDecryptingStream(std::move(ct_source), aad);
-    EXPECT_THAT(dec_stream_result.status(), IsOk());
-    dec_stream = std::move(dec_stream_result.ValueOrDie());
+    EXPECT_THAT(dec_stream_result, IsOk());
+    dec_stream = std::move(dec_stream_result.value());
   }
   // Now wrapper and saead are out of scope,
   // but decrypting stream should still work.
@@ -315,7 +319,7 @@ TEST(StreamingAeadSetWrapperTest, MissingRawPrimitives) {
   // Wrap saead_set and test the resulting StreamingAead.
   StreamingAeadWrapper wrapper;
   auto wrap_result = wrapper.Wrap(std::move(saead_set));
-  EXPECT_THAT(wrap_result.status(), StatusIs(util::error::INVALID_ARGUMENT,
+  EXPECT_THAT(wrap_result.status(), StatusIs(absl::StatusCode::kInvalidArgument,
                                              HasSubstr("no raw primitives")));
 }
 

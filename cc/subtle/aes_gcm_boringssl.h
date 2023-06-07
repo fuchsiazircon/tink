@@ -18,40 +18,31 @@
 #define TINK_SUBTLE_AES_GCM_BORINGSSL_H_
 
 #include <memory>
+#include <utility>
 
 #include "absl/strings/string_view.h"
 #include "tink/aead.h"
-#include "tink/util/status.h"
+#include "tink/internal/fips_utils.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/statusor.h"
-#include "openssl/aead.h"
 
 namespace crypto {
 namespace tink {
 namespace subtle {
 
-class AesGcmBoringSsl : public Aead {
+class AesGcmBoringSsl {
  public:
+  ABSL_DEPRECATED("Use AesGcmBoringSsl::New(const util::SecretData&) instead.")
   static crypto::tink::util::StatusOr<std::unique_ptr<Aead>> New(
-      absl::string_view key_value);
+      absl::string_view key_value) {
+    return AesGcmBoringSsl::New(util::SecretDataFromStringView(key_value));
+  }
 
-  crypto::tink::util::StatusOr<std::string> Encrypt(
-      absl::string_view plaintext,
-      absl::string_view additional_data) const override;
+  static crypto::tink::util::StatusOr<std::unique_ptr<Aead>> New(
+      const util::SecretData& key);
 
-  crypto::tink::util::StatusOr<std::string> Decrypt(
-      absl::string_view ciphertext,
-      absl::string_view additional_data) const override;
-
-  virtual ~AesGcmBoringSsl() {}
-
- private:
-  static const int IV_SIZE_IN_BYTES = 12;
-  static const int TAG_SIZE_IN_BYTES = 16;
-
-  AesGcmBoringSsl() {}
-  crypto::tink::util::Status Init(absl::string_view key_value);
-
-  bssl::ScopedEVP_AEAD_CTX ctx_;
+  static constexpr crypto::tink::internal::FipsCompatibility kFipsStatus =
+      crypto::tink::internal::FipsCompatibility::kRequiresBoringCrypto;
 };
 
 }  // namespace subtle

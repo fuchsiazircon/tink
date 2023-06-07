@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -19,12 +21,12 @@ import (
 	"fmt"
 	"math/big"
 
-	"github.com/golang/protobuf/proto"
+	"google.golang.org/protobuf/proto"
 	"github.com/google/tink/go/core/registry"
+	"github.com/google/tink/go/hybrid/subtle"
 	"github.com/google/tink/go/keyset"
-	subtle "github.com/google/tink/go/subtle/hybrid"
-	eahpb "github.com/google/tink/proto/ecies_aead_hkdf_go_proto"
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	eahpb "github.com/google/tink/go/proto/ecies_aead_hkdf_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 const (
@@ -43,11 +45,6 @@ type eciesAEADHKDFPublicKeyKeyManager struct{}
 
 // Assert that eciesAEADHKDFPublicKeyKeyManager implements the KeyManager interface.
 var _ registry.KeyManager = (*eciesAEADHKDFPublicKeyKeyManager)(nil)
-
-// newECIESAEADHKDFPublicKeyKeyManager creates a new aesGcmKeyManager.
-func newECIESAEADHKDFPublicKeyKeyManager() *eciesAEADHKDFPublicKeyKeyManager {
-	return new(eciesAEADHKDFPublicKeyKeyManager)
-}
 
 // Primitive creates an ECIESAEADHKDFPublicKey subtle for the given serialized ECIESAEADHKDFPublicKey proto.
 func (km *eciesAEADHKDFPublicKeyKeyManager) Primitive(serializedKey []byte) (interface{}, error) {

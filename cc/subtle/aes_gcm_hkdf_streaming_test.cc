@@ -18,10 +18,13 @@
 
 #include <sstream>
 #include <string>
+#include <utility>
 
 #include "gtest/gtest.h"
 #include "absl/memory/memory.h"
+#include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
+#include "tink/config/tink_fips.h"
 #include "tink/output_stream.h"
 #include "tink/subtle/common_enums.h"
 #include "tink/subtle/random.h"
@@ -39,8 +42,12 @@ namespace subtle {
 namespace {
 
 using ::crypto::tink::test::IsOk;
+using ::crypto::tink::test::StatusIs;
 
 TEST(AesGcmHkdfStreamingTest, testBasic) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
   for (HashType hkdf_hash : {SHA1, SHA256, SHA512}) {
     for (int ikm_size : {16, 32}) {
       for (int derived_key_size = 16;
@@ -55,22 +62,25 @@ TEST(AesGcmHkdfStreamingTest, testBasic) {
                 ", ciphertext_segment_size = ", ct_segment_size,
                 ", ciphertext_offset = ", ciphertext_offset));
             // Create AesGcmHkdfStreaming.
-            std::string ikm = Random::GetRandomBytes(ikm_size);
-            auto result = AesGcmHkdfStreaming::New(
-                ikm, hkdf_hash, derived_key_size,
-                ct_segment_size, ciphertext_offset);
+            AesGcmHkdfStreaming::Params params;
+            params.ikm = Random::GetRandomKeyBytes(ikm_size);
+            params.hkdf_hash = hkdf_hash;
+            params.derived_key_size = derived_key_size;
+            params.ciphertext_segment_size = ct_segment_size;
+            params.ciphertext_offset = ciphertext_offset;
+            auto result = AesGcmHkdfStreaming::New(std::move(params));
             EXPECT_TRUE(result.ok()) << result.status();
-            auto streaming_aead = std::move(result.ValueOrDie());
+            auto streaming_aead = std::move(result.value());
 
             // Try to get an encrypting stream to a "null" ct_destination.
             std::string associated_data = "some associated data";
             auto failed_result = streaming_aead->NewEncryptingStream(
                 nullptr, associated_data);
             EXPECT_FALSE(failed_result.ok());
-            EXPECT_EQ(util::error::INVALID_ARGUMENT,
-                      failed_result.status().error_code());
+            EXPECT_EQ(absl::StatusCode::kInvalidArgument,
+                      failed_result.status().code());
             EXPECT_PRED_FORMAT2(testing::IsSubstring, "non-null",
-                                failed_result.status().error_message());
+                                std::string(failed_result.status().message()));
 
             for (int pt_size : {0, 16, 100, 1000, 10000}) {
               SCOPED_TRACE(absl::StrCat(" pt_size = ", pt_size));
@@ -88,101 +98,135 @@ TEST(AesGcmHkdfStreamingTest, testBasic) {
 }
 
 TEST(AesGcmHkdfStreamingTest, testIkmSmallerThanDerivedKey) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+  AesGcmHkdfStreaming::Params params;
   int ikm_size = 16;
-  int derived_key_size = 17;
-  int ct_segment_size = 100;
-  int ciphertext_offset = 10;
-  HashType hkdf_hash = SHA256;
-  std::string ikm = Random::GetRandomBytes(ikm_size);
-
-  auto result = AesGcmHkdfStreaming::New(
-      ikm, hkdf_hash, derived_key_size, ct_segment_size, ciphertext_offset);
+  params.ikm = Random::GetRandomKeyBytes(ikm_size);
+  params.derived_key_size = 17;
+  params.ciphertext_segment_size = 100;
+  params.ciphertext_offset = 10;
+  params.hkdf_hash = SHA256;
+  auto result = AesGcmHkdfStreaming::New(std::move(params));
   EXPECT_FALSE(result.ok());
-  EXPECT_EQ(util::error::INVALID_ARGUMENT, result.status().error_code());
+  EXPECT_EQ(absl::StatusCode::kInvalidArgument, result.status().code());
   EXPECT_PRED_FORMAT2(testing::IsSubstring, "ikm too small",
-                      result.status().error_message());
+                      std::string(result.status().message()));
 }
 
 TEST(AesGcmHkdfStreamingTest, testIkmSize) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
   for (int ikm_size : {5, 10, 15}) {
-    int derived_key_size = ikm_size;
-    int ct_segment_size = 100;
-    int ciphertext_offset = 0;
-    HashType hkdf_hash = SHA256;
-    std::string ikm = Random::GetRandomBytes(ikm_size);
+    AesGcmHkdfStreaming::Params params;
+    params.ikm = Random::GetRandomKeyBytes(ikm_size);
+    params.derived_key_size = 17;
+    params.ciphertext_segment_size = 100;
+    params.ciphertext_offset = 0;
+    params.hkdf_hash = SHA256;
 
-    auto result = AesGcmHkdfStreaming::New(
-        ikm, hkdf_hash, derived_key_size,
-        ct_segment_size, ciphertext_offset);
+    auto result = AesGcmHkdfStreaming::New(std::move(params));
     EXPECT_FALSE(result.ok());
-    EXPECT_EQ(util::error::INVALID_ARGUMENT, result.status().error_code());
+    EXPECT_EQ(absl::StatusCode::kInvalidArgument, result.status().code());
     EXPECT_PRED_FORMAT2(testing::IsSubstring, "ikm too small",
-                        result.status().error_message());
+                        std::string(result.status().message()));
   }
 }
 
 TEST(AesGcmHkdfStreamingTest, testWrongHkdfHash) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+  AesGcmHkdfStreaming::Params params;
   int ikm_size = 16;
-  int derived_key_size = 16;
-  int ct_segment_size = 100;
-  int ciphertext_offset = 10;
-  HashType hkdf_hash = SHA384;
-  std::string ikm = Random::GetRandomBytes(ikm_size);
+  params.ikm = Random::GetRandomKeyBytes(ikm_size);
+  params.derived_key_size = 16;
+  params.ciphertext_segment_size = 100;
+  params.ciphertext_offset = 10;
+  params.hkdf_hash = SHA384;
 
-  auto result = AesGcmHkdfStreaming::New(ikm, hkdf_hash, derived_key_size,
-                                         ct_segment_size, ciphertext_offset);
+  auto result = AesGcmHkdfStreaming::New(std::move(params));
   EXPECT_FALSE(result.ok());
-  EXPECT_EQ(util::error::INVALID_ARGUMENT, result.status().error_code());
+  EXPECT_EQ(absl::StatusCode::kInvalidArgument, result.status().code());
   EXPECT_PRED_FORMAT2(testing::IsSubstring, "unsupported hkdf_hash",
-                      result.status().error_message());
+                      std::string(result.status().message()));
 }
 
 TEST(AesGcmHkdfStreamingTest, testWrongDerivedKeySize) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+  AesGcmHkdfStreaming::Params params;
   int ikm_size = 20;
-  int derived_key_size = 20;
-  int ct_segment_size = 100;
-  int ciphertext_offset = 10;
-  HashType hkdf_hash = SHA256;
-  std::string ikm = Random::GetRandomBytes(ikm_size);
+  params.ikm = Random::GetRandomKeyBytes(ikm_size);
+  params.derived_key_size = 20;
+  params.ciphertext_segment_size = 100;
+  params.ciphertext_offset = 10;
+  params.hkdf_hash = SHA256;
 
-  auto result = AesGcmHkdfStreaming::New(
-      ikm, hkdf_hash, derived_key_size, ct_segment_size, ciphertext_offset);
+  auto result = AesGcmHkdfStreaming::New(std::move(params));
   EXPECT_FALSE(result.ok());
-  EXPECT_EQ(util::error::INVALID_ARGUMENT, result.status().error_code());
+  EXPECT_EQ(absl::StatusCode::kInvalidArgument, result.status().code());
   EXPECT_PRED_FORMAT2(testing::IsSubstring, "must be 16 or 32",
-                      result.status().error_message());
+                      std::string(result.status().message()));
 }
 
 TEST(AesGcmHkdfStreamingTest, testWrongCiphertextOffset) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+  AesGcmHkdfStreaming::Params params;
   int ikm_size = 32;
-  int derived_key_size = 32;
-  int ct_segment_size = 100;
-  int ciphertext_offset = -5;
-  HashType hkdf_hash = SHA256;
-  std::string ikm = Random::GetRandomBytes(ikm_size);
+  params.ikm = Random::GetRandomKeyBytes(ikm_size);
+  params.derived_key_size = 32;
+  params.ciphertext_segment_size = 100;
+  params.ciphertext_offset = -5;
+  params.hkdf_hash = SHA256;
 
-  auto result = AesGcmHkdfStreaming::New(
-      ikm, hkdf_hash, derived_key_size, ct_segment_size, ciphertext_offset);
+  auto result = AesGcmHkdfStreaming::New(std::move(params));
   EXPECT_FALSE(result.ok());
-  EXPECT_EQ(util::error::INVALID_ARGUMENT, result.status().error_code());
+  EXPECT_EQ(absl::StatusCode::kInvalidArgument, result.status().code());
   EXPECT_PRED_FORMAT2(testing::IsSubstring, "must be non-negative",
-                      result.status().error_message());
+                      std::string(result.status().message()));
 }
 
 TEST(AesGcmHkdfStreamingTest, testWrongCiphertextSegmentSize) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+  AesGcmHkdfStreaming::Params params;
   int ikm_size = 32;
-  int derived_key_size = 32;
-  int ct_segment_size = 64;
-  int ciphertext_offset = 40;
-  HashType hkdf_hash = SHA256;
-  std::string ikm = Random::GetRandomBytes(ikm_size);
+  params.ikm = Random::GetRandomKeyBytes(ikm_size);
+  params.derived_key_size = 32;
+  params.ciphertext_segment_size = 64;
+  params.ciphertext_offset = 40;
+  params.hkdf_hash = SHA256;
 
-  auto result = AesGcmHkdfStreaming::New(
-      ikm, hkdf_hash, derived_key_size, ct_segment_size, ciphertext_offset);
+  auto result = AesGcmHkdfStreaming::New(std::move(params));
   EXPECT_FALSE(result.ok());
-  EXPECT_EQ(util::error::INVALID_ARGUMENT, result.status().error_code());
+  EXPECT_EQ(absl::StatusCode::kInvalidArgument, result.status().code());
   EXPECT_PRED_FORMAT2(testing::IsSubstring, "ciphertext_segment_size too small",
-                      result.status().error_message());
+                      std::string(result.status().message()));
+}
+
+
+// FIPS only mode tests
+TEST(AesGcmHkdfStreamingTest, TestFipsOnly) {
+  if (!IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Only supported in FIPS-only mode";
+  }
+  AesGcmHkdfStreaming::Params params;
+  int ikm_size = 32;
+  params.ikm = Random::GetRandomKeyBytes(ikm_size);
+  params.derived_key_size = 32;
+  params.ciphertext_segment_size = 64;
+  params.ciphertext_offset = 40;
+  params.hkdf_hash = SHA256;
+
+  EXPECT_THAT(AesGcmHkdfStreaming::New(std::move(params)).status(),
+              StatusIs(absl::StatusCode::kInternal));
 }
 
 }  // namespace

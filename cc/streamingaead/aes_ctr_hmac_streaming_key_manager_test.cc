@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -18,6 +20,7 @@
 #include <string>
 
 #include "gtest/gtest.h"
+#include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
 #include "tink/streaming_aead.h"
@@ -28,11 +31,12 @@
 #include "tink/subtle/test_util.h"
 #include "tink/util/istream_input_stream.h"
 #include "tink/util/ostream_output_stream.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 #include "tink/util/test_matchers.h"
-#include "proto/aes_eax.pb.h"
 #include "proto/aes_ctr_hmac_streaming.pb.h"
+#include "proto/aes_eax.pb.h"
 #include "proto/common.pb.h"
 #include "proto/tink.pb.h"
 
@@ -47,6 +51,7 @@ using ::google::crypto::tink::HashType;
 using ::google::crypto::tink::KeyData;
 using ::testing::Eq;
 using ::testing::HasSubstr;
+using ::testing::Not;
 
 namespace {
 
@@ -77,7 +82,7 @@ TEST(AesCtrHmacStreamingKeyManagerTest, ValidateKeyDerivedKeySizes) {
       EXPECT_THAT(AesCtrHmacStreamingKeyManager().ValidateKey(key), IsOk());
     } else {
       EXPECT_THAT(AesCtrHmacStreamingKeyManager().ValidateKey(key),
-                  StatusIs(util::error::INVALID_ARGUMENT));
+                  StatusIs(absl::StatusCode::kInvalidArgument));
     }
   }
 }
@@ -92,7 +97,7 @@ TEST(AesCtrHmacStreamingKeyManagerTest, ValidateKeyDerivedKeyWrongVersion) {
   key.mutable_params()->mutable_hmac_params()->set_hash(HashType::SHA256);
   key.mutable_params()->mutable_hmac_params()->set_tag_size(32);
   EXPECT_THAT(AesCtrHmacStreamingKeyManager().ValidateKey(key),
-              StatusIs(util::error::INVALID_ARGUMENT));
+              StatusIs(absl::StatusCode::kInvalidArgument));
 }
 
 TEST(AesCtrHmacStreamingKeyManagerTest, GetPrimitive) {
@@ -110,10 +115,10 @@ TEST(AesCtrHmacStreamingKeyManagerTest, GetPrimitive) {
 
   auto streaming_aead_from_manager_result =
       AesCtrHmacStreamingKeyManager().GetPrimitive<StreamingAead>(key);
-  ASSERT_THAT(streaming_aead_from_manager_result.status(), IsOk());
+  ASSERT_THAT(streaming_aead_from_manager_result, IsOk());
 
   subtle::AesCtrHmacStreaming::Params params;
-  params.ikm = "16 bytes of key ";
+  params.ikm = util::SecretDataFromStringView("16 bytes of key ");
   params.hkdf_algo = subtle::HashType::SHA256;;
   params.key_size = 16;
   params.ciphertext_segment_size = 1024;
@@ -122,13 +127,13 @@ TEST(AesCtrHmacStreamingKeyManagerTest, GetPrimitive) {
   params.tag_size = 32;
   auto streaming_aead_direct_result =
       crypto::tink::subtle::AesCtrHmacStreaming::New(params);
-  ASSERT_THAT(streaming_aead_direct_result.status(), IsOk());
+  ASSERT_THAT(streaming_aead_direct_result, IsOk());
 
   // Check that the two primitives are the same by encrypting with one, and
   // decrypting with the other.
   EXPECT_THAT(
-      EncryptThenDecrypt(streaming_aead_from_manager_result.ValueOrDie().get(),
-                         streaming_aead_direct_result.ValueOrDie().get(),
+      EncryptThenDecrypt(streaming_aead_from_manager_result.value().get(),
+                         streaming_aead_direct_result.value().get(),
                          subtle::Random::GetRandomBytes(10000),
                          "some associated data", params.ciphertext_offset),
       IsOk());
@@ -152,7 +157,7 @@ TEST(AesCtrHmacStreamingKeyManagerTest, KeyType) {
 TEST(AesCtrHmacStreamingKeyManagerTest, ValidateKeyFormatEmpty) {
   EXPECT_THAT(AesCtrHmacStreamingKeyManager().ValidateKeyFormat(
                   AesCtrHmacStreamingKeyFormat()),
-              StatusIs(util::error::INVALID_ARGUMENT));
+              StatusIs(absl::StatusCode::kInvalidArgument));
 }
 
 TEST(AesCtrHmacStreamingKeyManagerTest, ValidateKeyFormat) {
@@ -177,9 +182,9 @@ TEST(AesCtrHmacStreamingKeyManagerTest, ValidateKeyFormatSmallKey) {
   key_format.mutable_params()->mutable_hmac_params()->
       set_hash(HashType::SHA256);
   key_format.mutable_params()->mutable_hmac_params()->set_tag_size(32);
-  EXPECT_THAT(
-      AesCtrHmacStreamingKeyManager().ValidateKeyFormat(key_format),
-      StatusIs(util::error::INVALID_ARGUMENT, HasSubstr("derived_key_size")));
+  EXPECT_THAT(AesCtrHmacStreamingKeyManager().ValidateKeyFormat(key_format),
+              StatusIs(absl::StatusCode::kInvalidArgument,
+                       HasSubstr("derived_key_size")));
 }
 
 TEST(AesCtrHmacStreamingKeyManagerTest, ValidateKeyFormatWrongHash) {
@@ -190,9 +195,9 @@ TEST(AesCtrHmacStreamingKeyManagerTest, ValidateKeyFormatWrongHash) {
   key_format.mutable_params()->mutable_hmac_params()->
       set_hash(HashType::SHA256);
   key_format.mutable_params()->mutable_hmac_params()->set_tag_size(32);
-  EXPECT_THAT(
-      AesCtrHmacStreamingKeyManager().ValidateKeyFormat(key_format),
-      StatusIs(util::error::INVALID_ARGUMENT, HasSubstr("hkdf_hash_type")));
+  EXPECT_THAT(AesCtrHmacStreamingKeyManager().ValidateKeyFormat(key_format),
+              StatusIs(absl::StatusCode::kInvalidArgument,
+                       HasSubstr("hkdf_hash_type")));
 }
 
 TEST(AesCtrHmacStreamingKeyManagerTest, ValidateKeyFormatWrongHmacHash) {
@@ -202,9 +207,9 @@ TEST(AesCtrHmacStreamingKeyManagerTest, ValidateKeyFormatWrongHmacHash) {
   key_format.mutable_params()->set_hkdf_hash_type(HashType::SHA256);
   key_format.mutable_params()->set_ciphertext_segment_size(1024);
   key_format.mutable_params()->mutable_hmac_params()->set_tag_size(32);
-  EXPECT_THAT(
-      AesCtrHmacStreamingKeyManager().ValidateKeyFormat(key_format),
-      StatusIs(util::error::INVALID_ARGUMENT, HasSubstr("hmac_params.hash")));
+  EXPECT_THAT(AesCtrHmacStreamingKeyManager().ValidateKeyFormat(key_format),
+              StatusIs(absl::StatusCode::kInvalidArgument,
+                       HasSubstr("hmac_params.hash")));
 }
 
 TEST(AesCtrHmacStreamingKeyManagerTest, ValidateKeyFormatSmallSegment) {
@@ -217,7 +222,7 @@ TEST(AesCtrHmacStreamingKeyManagerTest, ValidateKeyFormatSmallSegment) {
       set_hash(HashType::SHA256);
   key_format.mutable_params()->mutable_hmac_params()->set_tag_size(32);
   EXPECT_THAT(AesCtrHmacStreamingKeyManager().ValidateKeyFormat(key_format),
-              StatusIs(util::error::INVALID_ARGUMENT,
+              StatusIs(absl::StatusCode::kInvalidArgument,
                        HasSubstr("ciphertext_segment_size")));
 }
 
@@ -231,20 +236,78 @@ TEST(AesCtrHmacStreamingKeyManagerTest, CreateKey) {
       set_hash(HashType::SHA256);
   key_format.mutable_params()->mutable_hmac_params()->set_tag_size(32);
   auto key_or = AesCtrHmacStreamingKeyManager().CreateKey(key_format);
-  ASSERT_THAT(key_or.status(), IsOk());
-  EXPECT_THAT(key_or.ValueOrDie().version(), Eq(0));
-  EXPECT_THAT(key_or.ValueOrDie().params().ciphertext_segment_size(),
+  ASSERT_THAT(key_or, IsOk());
+  EXPECT_THAT(key_or.value().version(), Eq(0));
+  EXPECT_THAT(key_or.value().params().ciphertext_segment_size(),
               Eq(key_format.params().ciphertext_segment_size()));
-  EXPECT_THAT(key_or.ValueOrDie().params().derived_key_size(),
+  EXPECT_THAT(key_or.value().params().derived_key_size(),
               Eq(key_format.params().derived_key_size()));
-  EXPECT_THAT(key_or.ValueOrDie().params().hkdf_hash_type(),
+  EXPECT_THAT(key_or.value().params().hkdf_hash_type(),
               Eq(key_format.params().hkdf_hash_type()));
-  EXPECT_THAT(key_or.ValueOrDie().key_value().size(),
-              Eq(key_format.key_size()));
-  EXPECT_THAT(key_or.ValueOrDie().params().hmac_params().hash(),
+  EXPECT_THAT(key_or.value().key_value().size(), Eq(key_format.key_size()));
+  EXPECT_THAT(key_or.value().params().hmac_params().hash(),
               Eq(key_format.params().hmac_params().hash()));
-  EXPECT_THAT(key_or.ValueOrDie().params().hmac_params().tag_size(),
+  EXPECT_THAT(key_or.value().params().hmac_params().tag_size(),
               Eq(key_format.params().hmac_params().tag_size()));
+}
+
+TEST(AesCtrHmacStreamingKeyManagerTest, DeriveKey) {
+  AesCtrHmacStreamingKeyFormat key_format;
+  key_format.set_version(0);
+  key_format.set_key_size(32);
+  key_format.mutable_params()->set_derived_key_size(32);
+  key_format.mutable_params()->set_hkdf_hash_type(HashType::SHA256);
+  key_format.mutable_params()->set_ciphertext_segment_size(1024);
+
+  util::IstreamInputStream input_stream{
+      absl::make_unique<std::stringstream>("01234567890123456789012345678901")};
+
+  util::StatusOr<AesCtrHmacStreamingKey> key_or =
+      AesCtrHmacStreamingKeyManager().DeriveKey(key_format, &input_stream);
+  ASSERT_THAT(key_or, IsOk());
+  EXPECT_THAT(key_or.value().key_value(),
+              Eq("01234567890123456789012345678901"));
+  EXPECT_THAT(key_or.value().params().derived_key_size(),
+              Eq(key_format.params().derived_key_size()));
+  EXPECT_THAT(key_or.value().params().hkdf_hash_type(),
+              Eq(key_format.params().hkdf_hash_type()));
+  EXPECT_THAT(key_or.value().params().ciphertext_segment_size(),
+              Eq(key_format.params().ciphertext_segment_size()));
+}
+
+TEST(AesCtrHmacStreamingKeyManagerTest, DeriveKeyNotEnoughRandomness) {
+  AesCtrHmacStreamingKeyFormat key_format;
+  key_format.set_version(0);
+  key_format.set_key_size(32);
+  key_format.mutable_params()->set_derived_key_size(32);
+  key_format.mutable_params()->set_hkdf_hash_type(HashType::SHA256);
+  key_format.mutable_params()->set_ciphertext_segment_size(1024);
+
+  util::IstreamInputStream input_stream{
+      absl::make_unique<std::stringstream>("0123456789012345678901234567890")};
+
+  ASSERT_THAT(AesCtrHmacStreamingKeyManager()
+                  .DeriveKey(key_format, &input_stream)
+                  .status(),
+              Not(IsOk()));
+}
+
+TEST(AesCtrHmacStreamingKeyManagerTest, DeriveKeyWrongVersion) {
+  AesCtrHmacStreamingKeyFormat key_format;
+  key_format.set_version(1);
+  key_format.set_key_size(32);
+  key_format.mutable_params()->set_derived_key_size(32);
+  key_format.mutable_params()->set_hkdf_hash_type(HashType::SHA256);
+  key_format.mutable_params()->set_ciphertext_segment_size(1024);
+
+  util::IstreamInputStream input_stream{
+      absl::make_unique<std::stringstream>("0123456789abcdef")};
+
+  ASSERT_THAT(
+      AesCtrHmacStreamingKeyManager()
+          .DeriveKey(key_format, &input_stream)
+          .status(),
+      StatusIs(absl::StatusCode::kInvalidArgument, HasSubstr("version")));
 }
 
 }  // namespace
