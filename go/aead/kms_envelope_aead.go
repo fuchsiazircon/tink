@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -20,10 +22,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/golang/protobuf/proto"
+	"google.golang.org/protobuf/proto"
 	"github.com/google/tink/go/core/registry"
 	"github.com/google/tink/go/tink"
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 const (
@@ -36,13 +38,21 @@ type KMSEnvelopeAEAD struct {
 	remote      tink.AEAD
 }
 
-var _ tink.AEAD = (*KMSEnvelopeAEAD)(nil)
-
-// NewKMSEnvelopeAEAD creates an new instance of KMSEnvelopeAEAD
+// NewKMSEnvelopeAEAD creates an new instance of KMSEnvelopeAEAD.
+//
+// Deprecated: Use [NewKMSEnvelopeAEAD2] which takes a pointer to a KeyTemplate proto rather than a value.
 func NewKMSEnvelopeAEAD(kt tinkpb.KeyTemplate, remote tink.AEAD) *KMSEnvelopeAEAD {
 	return &KMSEnvelopeAEAD{
 		remote:      remote,
 		dekTemplate: &kt,
+	}
+}
+
+// NewKMSEnvelopeAEAD2 creates an new instance of KMSEnvelopeAEAD.
+func NewKMSEnvelopeAEAD2(kt *tinkpb.KeyTemplate, remote tink.AEAD) *KMSEnvelopeAEAD {
+	return &KMSEnvelopeAEAD{
+		remote:      remote,
+		dekTemplate: kt,
 	}
 }
 

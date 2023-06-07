@@ -16,10 +16,10 @@
 #ifndef TINK_SIGNATURE_RSA_SSA_PSS_VERIFY_KEY_MANAGER_H_
 #define TINK_SIGNATURE_RSA_SSA_PSS_VERIFY_KEY_MANAGER_H_
 
-#include <algorithm>
-#include <vector>
+#include <string>
 
-#include "absl/strings/string_view.h"
+#include "absl/memory/memory.h"
+#include "absl/strings/str_cat.h"
 #include "tink/core/private_key_type_manager.h"
 #include "tink/public_key_sign.h"
 #include "tink/public_key_verify.h"
@@ -61,6 +61,10 @@ class RsaSsaPssVerifyKeyManager
 
   crypto::tink::util::Status ValidateParams(
       const google::crypto::tink::RsaSsaPssParams& params) const;
+
+  internal::FipsCompatibility FipsStatus() const override {
+    return internal::FipsCompatibility::kRequiresBoringCrypto;
+  }
 
  private:
   const std::string key_type_ =

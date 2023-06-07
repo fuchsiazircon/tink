@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2018 Google LLC
+#
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
@@ -12,14 +14,14 @@
 # limitations under the License.
 ################################################################################
 
-
-ROOT_DIR="$TEST_SRCDIR/tink"
-AWS_KMS_AEAD_CLI="$ROOT_DIR/tools/testing/cc/aws_kms_aead_cli"
-AWS_KEY_ARN_FILE="$ROOT_DIR/testdata/aws_key_arn.txt"
-CREDENTIALS_AWS_CSV_FILE="$ROOT_DIR/testdata/aws_credentials_cc.txt"
-BAD_AWS_KEY_ARN_FILE="$ROOT_DIR/testdata/bad_aws_key_arn.txt"
-BAD_CREDENTIALS_AWS_CSV_FILE="$ROOT_DIR/testdata/bad_aws_credentials_cc.txt"
-TEST_UTIL="$ROOT_DIR/tools/testing/cross_language/test_util.sh"
+REPO_DIR="${TEST_SRCDIR}"
+TOOLS_DIR="${REPO_DIR}/tools"
+AWS_KMS_AEAD_CLI="${TOOLS_DIR}/testing/cc/aws_kms_aead_cli"
+TEST_UTIL="${TOOLS_DIR}/testing/cross_language/test_util.sh"
+AWS_KEY_ARN_FILE="${TOOLS_DIR}/testdata/aws/key_arn.txt"
+CREDENTIALS_AWS_CSV_FILE="${TOOLS_DIR}/testdata/aws/credentials.ini"
+BAD_AWS_KEY_ARN_FILE="${TOOLS_DIR}/testdata/aws/key_arn_bad.txt"
+BAD_CREDENTIALS_AWS_CSV_FILE="${TOOLS_DIR}/testdata/aws/credentials_bad.ini"
 associated_data="some associated data"
 
 source $TEST_UTIL || exit 1
