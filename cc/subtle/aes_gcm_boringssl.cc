@@ -16,91 +16,36 @@
 
 #include "tink/subtle/aes_gcm_boringssl.h"
 
-#include <string>
-#include <vector>
+#include <memory>
+#include <utility>
 
-#include "tink/aead.h"
-#include "tink/subtle/random.h"
-#include "tink/subtle/subtle_util.h"
-#include "tink/subtle/subtle_util_boringssl.h"
-#include "tink/util/errors.h"
+#include "absl/memory/memory.h"
+#include "tink/aead/internal/aead_from_zero_copy.h"
+#include "tink/aead/internal/zero_copy_aead.h"
+#include "tink/aead/internal/zero_copy_aes_gcm_boringssl.h"
+#include "tink/internal/fips_utils.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
-#include "openssl/aead.h"
-#include "openssl/err.h"
-
 
 namespace crypto {
 namespace tink {
 namespace subtle {
 
-util::Status AesGcmBoringSsl::Init(absl::string_view key_value) {
-  const EVP_AEAD* aead =
-      SubtleUtilBoringSSL::GetAesGcmAeadForKeySize(key_value.size());
-  if (aead == nullptr) {
-    return util::Status(util::error::INTERNAL, "invalid key size");
-  }
-  if (EVP_AEAD_CTX_init(
-          ctx_.get(), aead, reinterpret_cast<const uint8_t*>(key_value.data()),
-          key_value.size(), EVP_AEAD_DEFAULT_TAG_LENGTH, nullptr) != 1) {
-    return util::Status(util::error::INTERNAL,
-                        "could not initialize EVP_AEAD_CTX");
-  }
-  return util::OkStatus();
-}
-
 util::StatusOr<std::unique_ptr<Aead>> AesGcmBoringSsl::New(
-    absl::string_view key_value) {
-  std::unique_ptr<AesGcmBoringSsl> aead(new AesGcmBoringSsl);
-  auto status = aead->Init(key_value);
+    const util::SecretData& key) {
+  util::Status status = internal::CheckFipsCompatibility<AesGcmBoringSsl>();
   if (!status.ok()) {
     return status;
   }
-  return util::StatusOr<std::unique_ptr<Aead>>(std::move(aead));
-}
 
-util::StatusOr<std::string> AesGcmBoringSsl::Encrypt(
-    absl::string_view plaintext, absl::string_view additional_data) const {
-  std::string result = Random::GetRandomBytes(IV_SIZE_IN_BYTES);
-  ResizeStringUninitialized(
-      &result, IV_SIZE_IN_BYTES + plaintext.size() + TAG_SIZE_IN_BYTES);
-  size_t len;
-  if (EVP_AEAD_CTX_seal(
-          ctx_.get(), reinterpret_cast<uint8_t*>(&result[IV_SIZE_IN_BYTES]),
-          &len, plaintext.size() + TAG_SIZE_IN_BYTES,
-          reinterpret_cast<const uint8_t*>(&result[0]), IV_SIZE_IN_BYTES,
-          reinterpret_cast<const uint8_t*>(plaintext.data()), plaintext.size(),
-          reinterpret_cast<const uint8_t*>(additional_data.data()),
-          additional_data.size()) != 1) {
-    return util::Status(util::error::INTERNAL, "Encryption failed");
+  util::StatusOr<std::unique_ptr<internal::ZeroCopyAead>> zero_copy_aead =
+      internal::ZeroCopyAesGcmBoringSsl::New(key);
+  if (!zero_copy_aead.ok()) {
+    return zero_copy_aead.status();
   }
-  return result;
-}
-
-util::StatusOr<std::string> AesGcmBoringSsl::Decrypt(
-    absl::string_view ciphertext, absl::string_view additional_data) const {
-  if (ciphertext.size() < IV_SIZE_IN_BYTES + TAG_SIZE_IN_BYTES) {
-    return util::Status(util::error::INTERNAL, "Ciphertext too short");
-  }
-
-  std::string result;
-  ResizeStringUninitialized(
-      &result, ciphertext.size() - IV_SIZE_IN_BYTES - TAG_SIZE_IN_BYTES);
-  size_t len;
-  if (EVP_AEAD_CTX_open(
-          ctx_.get(), reinterpret_cast<uint8_t*>(&result[0]), &len,
-          result.size(),
-          // The nonce is the first |IV_SIZE_IN_BYTES| bytes of |ciphertext|.
-          reinterpret_cast<const uint8_t*>(ciphertext.data()), IV_SIZE_IN_BYTES,
-          // The input is the remainder.
-          reinterpret_cast<const uint8_t*>(ciphertext.data()) +
-              IV_SIZE_IN_BYTES,
-          ciphertext.size() - IV_SIZE_IN_BYTES,
-          reinterpret_cast<const uint8_t*>(additional_data.data()),
-          additional_data.size()) != 1) {
-    return util::Status(util::error::INTERNAL, "Authentication failed");
-  }
-  return result;
+  return {absl::make_unique<internal::AeadFromZeroCopy>(
+      *std::move(zero_copy_aead))};
 }
 
 }  // namespace subtle

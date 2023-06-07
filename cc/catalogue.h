@@ -17,6 +17,8 @@
 #ifndef TINK_CATALOGUE_H_
 #define TINK_CATALOGUE_H_
 
+#include <string>
+
 #include "absl/base/macros.h"
 #include "tink/key_manager.h"
 #include "tink/util/statusor.h"
@@ -32,9 +34,8 @@ class ABSL_DEPRECATED("Catalogues are not supported anymore.") Catalogue {
   // and version at least 'min_version' (if any found).
   // Caller owns the returned manager.
   virtual crypto::tink::util::StatusOr<std::unique_ptr<KeyManager<P>>>
-      GetKeyManager(const std::string& type_url,
-                    const std::string& primitive_name,
-                    uint32_t min_version) const = 0;
+  GetKeyManager(const std::string& type_url, const std::string& primitive_name,
+                uint32_t min_version) const = 0;
 
   virtual ~Catalogue() {}
 };

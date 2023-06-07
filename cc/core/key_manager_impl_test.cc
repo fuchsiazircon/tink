@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -14,13 +16,19 @@
 
 #include "tink/core/key_manager_impl.h"
 
+#include <memory>
+#include <sstream>
 #include <string>
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "absl/status/status.h"
 #include "tink/aead.h"
 #include "tink/subtle/aes_gcm_boringssl.h"
 #include "tink/subtle/random.h"
+#include "tink/util/input_stream_util.h"
+#include "tink/util/istream_input_stream.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 #include "tink/util/test_matchers.h"
@@ -33,6 +41,7 @@ namespace tink {
 namespace internal {
 namespace {
 
+using ::crypto::tink::test::IsOk;
 using ::crypto::tink::test::StatusIs;
 using ::google::crypto::tink::AesGcmKey;
 using ::google::crypto::tink::AesGcmKeyFormat;
@@ -64,7 +73,8 @@ class ExampleKeyTypeManager : public KeyTypeManager<AesGcmKey, AesGcmKeyFormat,
     crypto::tink::util::StatusOr<std::unique_ptr<Aead>> Create(
         const AesGcmKey& key) const override {
       // Ignore the key and returned one with a fixed size for this test.
-      return {subtle::AesGcmBoringSsl::New(key.key_value())};
+      return {subtle::AesGcmBoringSsl::New(
+          util::SecretDataFromStringView(key.key_value()))};
     }
   };
 
@@ -85,17 +95,19 @@ class ExampleKeyTypeManager : public KeyTypeManager<AesGcmKey, AesGcmKeyFormat,
     return google::crypto::tink::KeyData::SYMMETRIC;
   }
 
-  MOCK_CONST_METHOD0(get_version, uint32_t());
+  MOCK_METHOD(uint32_t, get_version, (), (const, override));
 
-  // We mock out ValidateKey and ValidateKeyFormat so that we can easily test
-  // proper behavior in case they return an error.
-  MOCK_CONST_METHOD1(ValidateKey,
-                     crypto::tink::util::Status(const AesGcmKey& key));
-  MOCK_CONST_METHOD1(ValidateKeyFormat,
-                     crypto::tink::util::Status(const AesGcmKeyFormat& key));
+  // We mock out ValidateKey, ValidateKeyFormat, and DeriveKey so that we can
+  // easily test proper behavior in case they return an error.
+  MOCK_METHOD(crypto::tink::util::Status, ValidateKey, (const AesGcmKey& key),
+              (const, override));
+  MOCK_METHOD(crypto::tink::util::Status, ValidateKeyFormat,
+              (const AesGcmKeyFormat& key), (const, override));
+  MOCK_METHOD(crypto::tink::util::StatusOr<AesGcmKey>, DeriveKey,
+              (const KeyFormatProto& key_format, InputStream* input_stream),
+              (const, override));
 
   const std::string& get_key_type() const override { return kKeyType; }
-
 
   crypto::tink::util::StatusOr<AesGcmKey> CreateKey(
       const AesGcmKeyFormat& key_format) const override {
@@ -105,7 +117,8 @@ class ExampleKeyTypeManager : public KeyTypeManager<AesGcmKey, AesGcmKeyFormat,
   }
 
  private:
-  const std::string kKeyType = "type.googleapis.com/google.crypto.tink.AesGcmKey";
+  const std::string kKeyType =
+      "type.googleapis.com/google.crypto.tink.AesGcmKey";
 };
 
 TEST(KeyManagerImplTest, FactoryNewKeyFromMessage) {
@@ -115,7 +128,7 @@ TEST(KeyManagerImplTest, FactoryNewKeyFromMessage) {
 
   AesGcmKeyFormat key_format;
   key_format.set_key_size(16);
-  auto key = key_manager->get_key_factory().NewKey(key_format).ValueOrDie();
+  auto key = key_manager->get_key_factory().NewKey(key_format).value();
 
   EXPECT_THAT(dynamic_cast<AesGcmKey&>(*key).key_value(), SizeIs(16));
 }
@@ -129,7 +142,7 @@ TEST(KeyManagerImplTest, FactoryNewKeyFromStringView) {
   key_format.set_key_size(16);
   auto key = key_manager->get_key_factory()
                  .NewKey(key_format.SerializeAsString())
-                 .ValueOrDie();
+                 .value();
 
   EXPECT_THAT(dynamic_cast<AesGcmKey&>(*key).key_value(), SizeIs(16));
 }
@@ -143,7 +156,7 @@ TEST(KeyManagerImplTest, FactoryNewKeyFromKeyData) {
   key_format.set_key_size(16);
   auto key_data = *key_manager->get_key_factory()
                        .NewKeyData(key_format.SerializeAsString())
-                       .ValueOrDie();
+                       .value();
 
   AesGcmKey key;
   key.ParseFromString(key_data.value());
@@ -158,10 +171,10 @@ TEST(KeyManagerImplTest, FactoryNewKeyFromMessageCallsValidate) {
   AesGcmKeyFormat key_format;
   key_format.set_key_size(16);
   EXPECT_CALL(internal_km, ValidateKeyFormat(_))
-      .WillOnce(Return(ToStatusF(util::error::OUT_OF_RANGE,
-                                 "FactoryNewKeyFromMessageCallsValidate")));
+      .WillOnce(Return(util::Status(absl::StatusCode::kOutOfRange,
+                                    "FactoryNewKeyFromMessageCallsValidate")));
   EXPECT_THAT(key_manager->get_key_factory().NewKey(key_format).status(),
-              StatusIs(util::error::OUT_OF_RANGE,
+              StatusIs(absl::StatusCode::kOutOfRange,
                        HasSubstr("FactoryNewKeyFromMessageCallsValidate")));
 }
 
@@ -173,12 +186,13 @@ TEST(KeyManagerImplTest, FactoryNewKeyFromStringViewCallsValidate) {
   AesGcmKeyFormat key_format;
   key_format.set_key_size(16);
   EXPECT_CALL(internal_km, ValidateKeyFormat(_))
-      .WillOnce(Return(ToStatusF(util::error::OUT_OF_RANGE,
-                                 "FactoryNewKeyFromStringViewCallsValidate")));
+      .WillOnce(
+          Return(util::Status(absl::StatusCode::kOutOfRange,
+                              "FactoryNewKeyFromStringViewCallsValidate")));
   EXPECT_THAT(key_manager->get_key_factory()
                   .NewKey(key_format.SerializeAsString())
                   .status(),
-              StatusIs(util::error::OUT_OF_RANGE,
+              StatusIs(absl::StatusCode::kOutOfRange,
                        HasSubstr("FactoryNewKeyFromStringViewCallsValidate")));
 }
 
@@ -190,13 +204,89 @@ TEST(KeyManagerImplTest, FactoryNewKeyFromKeyDataCallsValidate) {
   AesGcmKeyFormat key_format;
   key_format.set_key_size(16);
   EXPECT_CALL(internal_km, ValidateKeyFormat(_))
-      .WillOnce(Return(ToStatusF(util::error::OUT_OF_RANGE,
-                                 "FactoryNewKeyFromKeyDataCallsValidate")));
+      .WillOnce(Return(util::Status(absl::StatusCode::kOutOfRange,
+                                    "FactoryNewKeyFromKeyDataCallsValidate")));
   EXPECT_THAT(key_manager->get_key_factory()
                   .NewKeyData(key_format.SerializeAsString())
                   .status(),
-              StatusIs(util::error::OUT_OF_RANGE,
+              StatusIs(absl::StatusCode::kOutOfRange,
                        HasSubstr("FactoryNewKeyFromKeyDataCallsValidate")));
+}
+
+TEST(CreateDeriverFunctionForTest, KeyMaterialAndKeyType) {
+  ExampleKeyTypeManager internal_km;
+  EXPECT_CALL(internal_km, DeriveKey(_, _)).
+      WillOnce(Return(AesGcmKey()));
+  auto deriver = CreateDeriverFunctionFor(&internal_km);
+
+  AesGcmKeyFormat key_format;
+  key_format.set_key_size(16);
+  auto key_or = deriver(key_format.SerializeAsString(), nullptr);
+  ASSERT_THAT(key_or, IsOk());
+  EXPECT_THAT(key_or.value().key_material_type(),
+              Eq(ExampleKeyTypeManager().key_material_type()));
+  EXPECT_THAT(key_or.value().type_url(),
+              Eq(ExampleKeyTypeManager().get_key_type()));
+}
+
+TEST(CreateDeriverFunctionForTest, UseParametersAndReturnValue) {
+  crypto::tink::util::IstreamInputStream input_stream{
+      absl::make_unique<std::stringstream>("0123456789abcdefghijklmnop")};
+  ExampleKeyTypeManager internal_km;
+  AesGcmKeyFormat key_format;
+  key_format.set_key_size(9);
+
+  EXPECT_CALL(internal_km, DeriveKey(_, _))
+      .WillOnce([](const AesGcmKeyFormat& format, InputStream* randomness)
+                    -> crypto::tink::util::StatusOr<AesGcmKey> {
+        auto bytes_or = ReadBytesFromStream(format.key_size(), randomness);
+        if (!bytes_or.ok()) {
+          return bytes_or.status();
+        }
+        AesGcmKey key;
+        key.set_key_value(bytes_or.value());
+        return key;
+      });
+
+  auto deriver = CreateDeriverFunctionFor(&internal_km);
+  auto key_or = deriver(key_format.SerializeAsString(), &input_stream);
+  AesGcmKey result;
+  result.ParseFromString(key_or.value().value());
+  // Length 9 prefix of the above string.
+  EXPECT_THAT(result.key_value(), Eq("012345678"));
+}
+
+TEST(CreateDeriverFunctionForTest, ValidateKeyFormatIsCalled) {
+  ExampleKeyTypeManager internal_km;
+  EXPECT_CALL(internal_km, ValidateKeyFormat(_))
+      .WillOnce(Return(util::Status(
+          absl::StatusCode::kOutOfRange,
+          "CreateDeriverFunctionForTest ValidateKeyFormatIsCalled")));
+  auto deriver = CreateDeriverFunctionFor(&internal_km);
+
+  EXPECT_THAT(
+      deriver(AesGcmKeyFormat().SerializeAsString(), nullptr).status(),
+      StatusIs(
+          absl::StatusCode::kOutOfRange,
+          HasSubstr("CreateDeriverFunctionForTest ValidateKeyFormatIsCalled")));
+}
+
+TEST(CreateDeriverFunctionForTest, ValidateKeyIsCalled) {
+  ExampleKeyTypeManager internal_km;
+  EXPECT_CALL(internal_km, DeriveKey(_, _)).
+      WillOnce(Return(AesGcmKey()));
+  EXPECT_CALL(internal_km, ValidateKey(_))
+      .WillOnce(Return(
+          util::Status(absl::StatusCode::kOutOfRange,
+                       "CreateDeriverFunctionForTest ValidateKeyIsCalled")));
+
+  auto deriver = CreateDeriverFunctionFor(&internal_km);
+
+  EXPECT_THAT(
+      deriver(AesGcmKeyFormat().SerializeAsString(), nullptr).status(),
+      StatusIs(
+          absl::StatusCode::kOutOfRange,
+          HasSubstr("CreateDeriverFunctionForTest ValidateKeyIsCalled")));
 }
 
 TEST(KeyManagerImplTest, GetPrimitiveAead) {
@@ -209,11 +299,11 @@ TEST(KeyManagerImplTest, GetPrimitiveAead) {
 
   auto key_data = *key_manager->get_key_factory()
                        .NewKeyData(key_format.SerializeAsString())
-                       .ValueOrDie();
+                       .value();
 
-  auto aead = key_manager->GetPrimitive(key_data).ValueOrDie();
-  std::string encryption = aead->Encrypt("Hi", "aad").ValueOrDie();
-  std::string decryption = aead->Decrypt(encryption, "aad").ValueOrDie();
+  auto aead = key_manager->GetPrimitive(key_data).value();
+  std::string encryption = aead->Encrypt("Hi", "aad").value();
+  std::string decryption = aead->Decrypt(encryption, "aad").value();
   EXPECT_THAT(decryption, Eq("Hi"));
 }
 
@@ -226,11 +316,11 @@ TEST(KeyManagerImplTest, GetPrimitiveAeadVariant) {
   key_format.set_key_size(16);
   auto key_data = *key_manager->get_key_factory()
                        .NewKeyData(key_format.SerializeAsString())
-                       .ValueOrDie();
+                       .value();
 
   AesGcmKey key;
   key.ParseFromString(key_data.value());
-  auto aead_variant = key_manager->GetPrimitive(key_data).ValueOrDie();
+  auto aead_variant = key_manager->GetPrimitive(key_data).value();
   EXPECT_THAT(aead_variant->get(), Eq(key.key_value()));
 }
 
@@ -243,11 +333,11 @@ TEST(KeyManagerImplTest, GetPrimitiveFromKey) {
   key_format.set_key_size(16);
   auto key = key_manager->get_key_factory()
                  .NewKey(key_format.SerializeAsString())
-                 .ValueOrDie();
+                 .value();
 
-  auto aead = key_manager->GetPrimitive(*key).ValueOrDie();
-  std::string encryption = aead->Encrypt("Hi", "aad").ValueOrDie();
-  std::string decryption = aead->Decrypt(encryption, "aad").ValueOrDie();
+  auto aead = key_manager->GetPrimitive(*key).value();
+  std::string encryption = aead->Encrypt("Hi", "aad").value();
+  std::string decryption = aead->Decrypt(encryption, "aad").value();
   EXPECT_THAT(decryption, Eq("Hi"));
 }
 
@@ -287,17 +377,16 @@ TEST(KeyManagerImplTest, GetPrimitiveCallsValidate) {
   key_format.set_key_size(16);
   auto key_data = *key_manager->get_key_factory()
                        .NewKeyData(key_format.SerializeAsString())
-                       .ValueOrDie();
+                       .value();
 
   AesGcmKey key;
   key.ParseFromString(key_data.value());
 
   EXPECT_CALL(internal_km, ValidateKey(_))
-      .WillOnce(
-          Return(ToStatusF(util::error::OUT_OF_RANGE,
-                           "GetPrimitiveCallsValidate")));
+      .WillOnce(Return(util::Status(absl::StatusCode::kOutOfRange,
+                                    "GetPrimitiveCallsValidate")));
   EXPECT_THAT(key_manager->GetPrimitive(key_data).status(),
-              StatusIs(util::error::OUT_OF_RANGE,
+              StatusIs(absl::StatusCode::kOutOfRange,
                        HasSubstr("GetPrimitiveCallsValidate")));
 }
 
@@ -310,17 +399,16 @@ TEST(KeyManagerImplTest, GetPrimitiveFromKeyCallsValidate) {
   key_format.set_key_size(16);
   auto key_data = *key_manager->get_key_factory()
                        .NewKeyData(key_format.SerializeAsString())
-                       .ValueOrDie();
+                       .value();
 
   AesGcmKey key;
   key.ParseFromString(key_data.value());
 
   EXPECT_CALL(internal_km, ValidateKey(_))
-      .WillOnce(Return(
-          ToStatusF(util::error::OUT_OF_RANGE,
-                    "GetPrimitiveFromKeyCallsValidate")));
+      .WillOnce(Return(util::Status(absl::StatusCode::kOutOfRange,
+                                    "GetPrimitiveFromKeyCallsValidate")));
   EXPECT_THAT(key_manager->GetPrimitive(key).status(),
-              StatusIs(util::error::OUT_OF_RANGE,
+              StatusIs(absl::StatusCode::kOutOfRange,
                        HasSubstr("GetPrimitiveFromKeyCallsValidate")));
 }
 
@@ -337,10 +425,10 @@ TEST(KeyManagerImplTest, GetPrimitiveFails) {
   key_format.set_key_size(16);
   auto key_data = *key_manager->get_key_factory()
                        .NewKeyData(key_format.SerializeAsString())
-                       .ValueOrDie();
+                       .value();
 
   EXPECT_THAT(key_manager->GetPrimitive(key_data).status(),
-              StatusIs(util::error::INVALID_ARGUMENT,
+              StatusIs(absl::StatusCode::kInvalidArgument,
                        HasSubstr("No PrimitiveFactory was registered")));
 }
 
@@ -354,7 +442,8 @@ class ExampleKeyTypeManagerWithoutFactory
     crypto::tink::util::StatusOr<std::unique_ptr<Aead>> Create(
         const AesGcmKey& key) const override {
       // Ignore the key and returned one with a fixed size for this test.
-      return {subtle::AesGcmBoringSsl::New(key.key_value())};
+      return {subtle::AesGcmBoringSsl::New(
+          util::SecretDataFromStringView(key.key_value()))};
     }
   };
 
@@ -386,8 +475,9 @@ class ExampleKeyTypeManagerWithoutFactory
   }
 
  private:
-  static const int kVersion = 0;
-  const std::string key_type_ = "type.googleapis.com/google.crypto.tink.AesGcmKey";
+  static constexpr int kVersion = 0;
+  const std::string key_type_ =
+      "type.googleapis.com/google.crypto.tink.AesGcmKey";
 };
 
 TEST(KeyManagerImplTest, GetPrimitiveWithoutFactoryAead) {
@@ -398,13 +488,13 @@ TEST(KeyManagerImplTest, GetPrimitiveWithoutFactoryAead) {
   AesGcmKeyFormat key_format;
   key_format.set_key_size(16);
 
-  KeyData key_data = test::AsKeyData(
-      ExampleKeyTypeManager().CreateKey(key_format).ValueOrDie(),
-      KeyData::SYMMETRIC);
+  KeyData key_data =
+      test::AsKeyData(ExampleKeyTypeManager().CreateKey(key_format).value(),
+                      KeyData::SYMMETRIC);
 
-  auto aead = key_manager->GetPrimitive(key_data).ValueOrDie();
-  std::string encryption = aead->Encrypt("Hi", "aad").ValueOrDie();
-  std::string decryption = aead->Decrypt(encryption, "aad").ValueOrDie();
+  auto aead = key_manager->GetPrimitive(key_data).value();
+  std::string encryption = aead->Encrypt("Hi", "aad").value();
+  std::string decryption = aead->Decrypt(encryption, "aad").value();
   EXPECT_THAT(decryption, Eq("Hi"));
 }
 
@@ -416,7 +506,7 @@ TEST(KeyManagerImplTest, NonexistentFactoryNewKeyFromMessage) {
   AesGcmKeyFormat key_format;
   key_format.set_key_size(16);
   EXPECT_THAT(key_manager->get_key_factory().NewKey(key_format).status(),
-              StatusIs(util::error::UNIMPLEMENTED));
+              StatusIs(absl::StatusCode::kUnimplemented));
 }
 
 TEST(KeyManagerImplTest, NonexistentFactoryNewKeyFromStringView) {
@@ -430,7 +520,7 @@ TEST(KeyManagerImplTest, NonexistentFactoryNewKeyFromStringView) {
   EXPECT_THAT(key_manager->get_key_factory()
                   .NewKey(key_format.SerializeAsString())
                   .status(),
-              StatusIs(util::error::UNIMPLEMENTED));
+              StatusIs(absl::StatusCode::kUnimplemented));
 }
 
 TEST(KeyManagerImplTest, NonexistentFactoryNewKeyFromKeyData) {
@@ -443,7 +533,14 @@ TEST(KeyManagerImplTest, NonexistentFactoryNewKeyFromKeyData) {
   EXPECT_THAT(key_manager->get_key_factory()
                   .NewKeyData(key_format.SerializeAsString())
                   .status(),
-              StatusIs(util::error::UNIMPLEMENTED));
+              StatusIs(absl::StatusCode::kUnimplemented));
+}
+
+TEST(CreateDeriverFunctionForTest, DeriverWithoutFactory) {
+  ExampleKeyTypeManagerWithoutFactory internal_km;
+  auto deriver = CreateDeriverFunctionFor(&internal_km);
+  EXPECT_THAT(deriver("", nullptr).status(),
+              StatusIs(absl::StatusCode::kUnimplemented));
 }
 
 

@@ -16,10 +16,10 @@
 #ifndef TINK_SIGNATURE_ECDSA_SIGN_KEY_MANAGER_H_
 #define TINK_SIGNATURE_ECDSA_SIGN_KEY_MANAGER_H_
 
-#include <algorithm>
-#include <vector>
+#include <string>
 
-#include "absl/strings/string_view.h"
+#include "absl/memory/memory.h"
+#include "absl/strings/str_cat.h"
 #include "tink/core/private_key_type_manager.h"
 #include "tink/public_key_sign.h"
 #include "tink/util/constants.h"
@@ -65,10 +65,18 @@ class EcdsaSignKeyManager
   crypto::tink::util::StatusOr<google::crypto::tink::EcdsaPrivateKey> CreateKey(
       const google::crypto::tink::EcdsaKeyFormat& key_format) const override;
 
+  crypto::tink::util::StatusOr<google::crypto::tink::EcdsaPrivateKey> DeriveKey(
+      const google::crypto::tink::EcdsaKeyFormat& key_format,
+      InputStream* input_stream) const override;
+
   crypto::tink::util::StatusOr<google::crypto::tink::EcdsaPublicKey>
   GetPublicKey(
       const google::crypto::tink::EcdsaPrivateKey& private_key) const override {
     return private_key.public_key();
+  }
+
+  internal::FipsCompatibility FipsStatus() const override {
+    return internal::FipsCompatibility::kRequiresBoringCrypto;
   }
 
  private:
