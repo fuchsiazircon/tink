@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -21,7 +23,7 @@
 #include "tink/integration/gcpkms/gcp_kms_client.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
-#include "tools/testing/cc/cli_util.h"
+#include "testing/cc/cli_util.h"
 
 using crypto::tink::Aead;
 using crypto::tink::integration::gcpkms::GcpKmsClient;
@@ -33,7 +35,7 @@ using crypto::tink::integration::gcpkms::GcpKmsClient;
 //   operation: the actual AEAD-operation, i.e. "encrypt" or "decrypt"
 //   input-file:  name of the file with input (plaintext for encryption, or
 //                or ciphertext for decryption)
-//   associated-data:  a std::string to be used as associated data
+//   associated-data:  a string to be used as associated data
 //   output-file:  name of the file for the resulting output
 int main(int argc, char** argv) {
   if (argc != 7) {
@@ -69,21 +71,21 @@ int main(int argc, char** argv) {
   auto client_result = GcpKmsClient::New("", credentials_filename);
   if (!client_result.ok()) {
     std::clog << "Aead creation failed: "
-              << client_result.status().error_message()
+              << client_result.status().message()
               << "\n";
     exit(1);
   }
-  auto client = std::move(client_result.ValueOrDie());
+  auto client = std::move(client_result.value());
 
   // Create Aead-primitive.
   auto aead_result = client->GetAead("gcp-kms://" + key_name);
   if (!aead_result.ok()) {
     std::clog << "Aead creation failed: "
-              << aead_result.status().error_message()
+              << aead_result.status().message()
               << "\n";
     exit(1);
   }
-  std::unique_ptr<Aead> aead(std::move(aead_result.ValueOrDie()));
+  std::unique_ptr<Aead> aead(std::move(aead_result.value()));
 
   // Read the input.
   std::string input = CliUtil::Read(input_filename);
@@ -95,18 +97,18 @@ int main(int argc, char** argv) {
     auto encrypt_result = aead->Encrypt(input, associated_data);
     if (!encrypt_result.ok()) {
       std::clog << "Error while encrypting the input:"
-                << encrypt_result.status().error_message() << std::endl;
+                << encrypt_result.status().message() << std::endl;
       exit(1);
     }
-    output = encrypt_result.ValueOrDie();
+    output = encrypt_result.value();
   } else {  // operation == "decrypt"
     auto decrypt_result = aead->Decrypt(input, associated_data);
     if (!decrypt_result.ok()) {
       std::clog << "Error while decrypting the input:"
-                << decrypt_result.status().error_message() << std::endl;
+                << decrypt_result.status().message() << std::endl;
       exit(1);
     }
-    output = decrypt_result.ValueOrDie();
+    output = decrypt_result.value();
   }
 
   // Write the output to the output file.

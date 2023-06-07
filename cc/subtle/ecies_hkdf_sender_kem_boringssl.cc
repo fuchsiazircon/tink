@@ -16,33 +16,29 @@
 
 #include "tink/subtle/ecies_hkdf_sender_kem_boringssl.h"
 
+#include <string>
+#include <utility>
+
 #include "absl/memory/memory.h"
+#include "absl/status/status.h"
+#include "absl/strings/string_view.h"
 #include "openssl/bn.h"
-#include "openssl/curve25519.h"
+#include "openssl/evp.h"
+#include "tink/internal/ec_util.h"
+#include "tink/internal/ssl_unique_ptr.h"
 #include "tink/subtle/common_enums.h"
 #include "tink/subtle/hkdf.h"
-#include "tink/subtle/subtle_util_boringssl.h"
+#include "tink/util/secret_data.h"
 
 namespace crypto {
 namespace tink {
 namespace subtle {
 
-EciesHkdfSenderKemBoringSsl::KemKey::KemKey(const std::string& kem_bytes,
-                                            const std::string& symmetric_key)
-    : kem_bytes_(kem_bytes), symmetric_key_(symmetric_key) {}
-
-std::string EciesHkdfSenderKemBoringSsl::KemKey::KemKey::get_kem_bytes() {
-  return kem_bytes_;
-}
-
-std::string EciesHkdfSenderKemBoringSsl::KemKey::KemKey::get_symmetric_key() {
-  return symmetric_key_;
-}
-
 // static
-util::StatusOr<std::unique_ptr<EciesHkdfSenderKemBoringSsl>>
+util::StatusOr<std::unique_ptr<const EciesHkdfSenderKemBoringSsl>>
 EciesHkdfSenderKemBoringSsl::New(subtle::EllipticCurveType curve,
-                                 const std::string& pubx, const std::string& puby) {
+                                 const std::string& pubx,
+                                 const std::string& puby) {
   switch (curve) {
     case EllipticCurveType::NIST_P256:
     case EllipticCurveType::NIST_P384:
@@ -51,132 +47,165 @@ EciesHkdfSenderKemBoringSsl::New(subtle::EllipticCurveType curve,
     case EllipticCurveType::CURVE25519:
       return EciesHkdfX25519SendKemBoringSsl::New(curve, pubx, puby);
     default:
-      return util::Status(util::error::UNIMPLEMENTED,
+      return util::Status(absl::StatusCode::kUnimplemented,
                           "Unsupported elliptic curve");
   }
 }
 
 EciesHkdfNistPCurveSendKemBoringSsl::EciesHkdfNistPCurveSendKemBoringSsl(
-    subtle::EllipticCurveType curve, const std::string& pubx, const std::string& puby,
-    EC_POINT* peer_pub_key)
-    : curve_(curve), pubx_(pubx), puby_(puby), peer_pub_key_(peer_pub_key) {}
+    subtle::EllipticCurveType curve, const std::string& pubx,
+    const std::string& puby, internal::SslUniquePtr<EC_POINT> peer_pub_key)
+    : curve_(curve),
+      pubx_(pubx),
+      puby_(puby),
+      peer_pub_key_(std::move(peer_pub_key)) {}
 
 // static
-util::StatusOr<std::unique_ptr<EciesHkdfSenderKemBoringSsl>>
+util::StatusOr<std::unique_ptr<const EciesHkdfSenderKemBoringSsl>>
 EciesHkdfNistPCurveSendKemBoringSsl::New(subtle::EllipticCurveType curve,
                                          const std::string& pubx,
                                          const std::string& puby) {
-  auto status_or_ec_point =
-      SubtleUtilBoringSSL::GetEcPoint(curve, pubx, puby);
+  auto status =
+      internal::CheckFipsCompatibility<EciesHkdfNistPCurveSendKemBoringSsl>();
+  if (!status.ok()) return status;
+
+  auto status_or_ec_point = internal::GetEcPoint(curve, pubx, puby);
   if (!status_or_ec_point.ok()) return status_or_ec_point.status();
-  std::unique_ptr<EciesHkdfSenderKemBoringSsl> sender_kem(
-      new EciesHkdfNistPCurveSendKemBoringSsl(curve, pubx, puby,
-                                              status_or_ec_point.ValueOrDie()));
+  std::unique_ptr<const EciesHkdfSenderKemBoringSsl> sender_kem(
+      new EciesHkdfNistPCurveSendKemBoringSsl(
+          curve, pubx, puby, std::move(status_or_ec_point.value())));
   return std::move(sender_kem);
 }
 
-util::StatusOr<std::unique_ptr<EciesHkdfSenderKemBoringSsl::KemKey>>
+util::StatusOr<std::unique_ptr<const EciesHkdfSenderKemBoringSsl::KemKey>>
 EciesHkdfNistPCurveSendKemBoringSsl::GenerateKey(
     subtle::HashType hash, absl::string_view hkdf_salt,
     absl::string_view hkdf_info, uint32_t key_size_in_bytes,
     subtle::EcPointFormat point_format) const {
   if (peer_pub_key_.get() == nullptr) {
-    return util::Status(util::error::INTERNAL,
+    return util::Status(absl::StatusCode::kInternal,
                         "peer_pub_key_ wasn't initialized");
   }
 
-  auto status_or_ec_group = SubtleUtilBoringSSL::GetEcGroup(curve_);
+  auto status_or_ec_group = internal::EcGroupFromCurveType(curve_);
   if (!status_or_ec_group.ok()) {
     return status_or_ec_group.status();
   }
-  bssl::UniquePtr<EC_GROUP> group(status_or_ec_group.ValueOrDie());
-  bssl::UniquePtr<EC_KEY> ephemeral_key(EC_KEY_new());
+  internal::SslUniquePtr<EC_GROUP> group =
+      std::move(status_or_ec_group.value());
+  internal::SslUniquePtr<EC_KEY> ephemeral_key(EC_KEY_new());
   if (1 != EC_KEY_set_group(ephemeral_key.get(), group.get())) {
-    return util::Status(util::error::INTERNAL, "EC_KEY_set_group failed");
+    return util::Status(absl::StatusCode::kInternal, "EC_KEY_set_group failed");
   }
   if (1 != EC_KEY_generate_key(ephemeral_key.get())) {
-    return util::Status(util::error::INTERNAL, "EC_KEY_generate_key failed");
+    return util::Status(absl::StatusCode::kInternal,
+                        "EC_KEY_generate_key failed");
   }
   const BIGNUM* ephemeral_priv = EC_KEY_get0_private_key(ephemeral_key.get());
   const EC_POINT* ephemeral_pub = EC_KEY_get0_public_key(ephemeral_key.get());
   auto status_or_string_kem =
-      SubtleUtilBoringSSL::EcPointEncode(curve_, point_format, ephemeral_pub);
+      internal::EcPointEncode(curve_, point_format, ephemeral_pub);
   if (!status_or_string_kem.ok()) {
     return status_or_string_kem.status();
   }
-  std::string kem_bytes(status_or_string_kem.ValueOrDie());
-  auto status_or_string_shared_secret =
-      SubtleUtilBoringSSL::ComputeEcdhSharedSecret(curve_, ephemeral_priv,
-                                                   peer_pub_key_.get());
+  std::string kem_bytes = status_or_string_kem.value();
+  auto status_or_string_shared_secret = internal::ComputeEcdhSharedSecret(
+      curve_, ephemeral_priv, peer_pub_key_.get());
   if (!status_or_string_shared_secret.ok()) {
     return status_or_string_shared_secret.status();
   }
-  std::string shared_secret(status_or_string_shared_secret.ValueOrDie());
-  auto status_or_string_symmetric_key = Hkdf::ComputeEciesHkdfSymmetricKey(
+  util::SecretData shared_secret = status_or_string_shared_secret.value();
+  auto symmetric_key_or = Hkdf::ComputeEciesHkdfSymmetricKey(
       hash, kem_bytes, shared_secret, hkdf_salt, hkdf_info, key_size_in_bytes);
-  if (!status_or_string_symmetric_key.ok()) {
-    return status_or_string_symmetric_key.status();
+  if (!symmetric_key_or.ok()) {
+    return symmetric_key_or.status();
   }
-  std::string symmetric_key(status_or_string_symmetric_key.ValueOrDie());
-  auto kem_key = absl::make_unique<KemKey>(kem_bytes, symmetric_key);
-  return std::move(kem_key);
+  util::SecretData symmetric_key = symmetric_key_or.value();
+  return absl::make_unique<const KemKey>(std::move(kem_bytes),
+                                         std::move(symmetric_key));
 }
 
 EciesHkdfX25519SendKemBoringSsl::EciesHkdfX25519SendKemBoringSsl(
-    const std::string& peer_public_value) {
-  peer_public_value.copy(reinterpret_cast<char*>(peer_public_value_),
-                         X25519_PUBLIC_VALUE_LEN);
-}
+    internal::SslUniquePtr<EVP_PKEY> peer_public_key)
+    : peer_public_key_(std::move(peer_public_key)) {}
 
 // static
-util::StatusOr<std::unique_ptr<EciesHkdfSenderKemBoringSsl>>
+util::StatusOr<std::unique_ptr<const EciesHkdfSenderKemBoringSsl>>
 EciesHkdfX25519SendKemBoringSsl::New(subtle::EllipticCurveType curve,
-                                     const std::string& pubx, const std::string& puby) {
+                                     const std::string& pubx,
+                                     const std::string& puby) {
+  auto status =
+      internal::CheckFipsCompatibility<EciesHkdfX25519SendKemBoringSsl>();
+  if (!status.ok()) return status;
+
   if (curve != CURVE25519) {
-    return util::Status(util::error::INVALID_ARGUMENT,
+    return util::Status(absl::StatusCode::kInvalidArgument,
                         "curve is not CURVE25519");
   }
-  if (pubx.size() != X25519_PUBLIC_VALUE_LEN) {
-    return util::Status(util::error::INVALID_ARGUMENT,
+  if (pubx.size() != internal::X25519KeyPubKeySize()) {
+    return util::Status(absl::StatusCode::kInvalidArgument,
                         "pubx has unexpected length");
   }
   if (!puby.empty()) {
-    return util::Status(util::error::INVALID_ARGUMENT, "puby is not empty");
+    return util::Status(absl::StatusCode::kInvalidArgument,
+                        "puby is not empty");
   }
-  std::unique_ptr<EciesHkdfSenderKemBoringSsl> sender_kem(
-      new EciesHkdfX25519SendKemBoringSsl(pubx));
+
+  internal::SslUniquePtr<EVP_PKEY> peer_public_key(EVP_PKEY_new_raw_public_key(
+      /*type=*/EVP_PKEY_X25519, /*unused=*/nullptr,
+      /*in=*/reinterpret_cast<const uint8_t*>(pubx.data()),
+      /*len=*/internal::Ed25519KeyPubKeySize()));
+  if (peer_public_key == nullptr) {
+    return util::Status(absl::StatusCode::kInternal,
+                        "EVP_PKEY_new_raw_public_key failed");
+  }
+  std::unique_ptr<const EciesHkdfSenderKemBoringSsl> sender_kem(
+      new EciesHkdfX25519SendKemBoringSsl(std::move(peer_public_key)));
   return std::move(sender_kem);
 }
 
-util::StatusOr<std::unique_ptr<EciesHkdfSenderKemBoringSsl::KemKey>>
+util::StatusOr<std::unique_ptr<const EciesHkdfSenderKemBoringSsl::KemKey>>
 EciesHkdfX25519SendKemBoringSsl::GenerateKey(
     subtle::HashType hash, absl::string_view hkdf_salt,
     absl::string_view hkdf_info, uint32_t key_size_in_bytes,
     subtle::EcPointFormat point_format) const {
   if (point_format != EcPointFormat::COMPRESSED) {
     return util::Status(
-        util::error::INVALID_ARGUMENT,
+        absl::StatusCode::kInvalidArgument,
         "X25519 only supports compressed elliptic curve points");
   }
 
-  uint8_t ephemeral_private_key[X25519_PRIVATE_KEY_LEN];
-  uint8_t ephemeral_public_value[X25519_PUBLIC_VALUE_LEN];
-  X25519_keypair(ephemeral_public_value, ephemeral_private_key);
-  std::string kem_bytes(ephemeral_public_value,
-                   &ephemeral_public_value[X25519_PUBLIC_VALUE_LEN]);
+  // Generate an ephemeral key pair; the public key is the KEM key to use.
+  util::StatusOr<std::unique_ptr<internal::X25519Key>> ephemeral_key =
+      internal::NewX25519Key();
 
-  uint8_t shared_key[X25519_SHARED_KEY_LEN];
-  X25519(shared_key, ephemeral_private_key, peer_public_value_);
-  std::string shared_secret(shared_key, &shared_key[X25519_SHARED_KEY_LEN]);
-
-  auto status_or_string_symmetric_key = Hkdf::ComputeEciesHkdfSymmetricKey(
-      hash, kem_bytes, shared_secret, hkdf_salt, hkdf_info, key_size_in_bytes);
-  if (!status_or_string_symmetric_key.ok()) {
-    return status_or_string_symmetric_key.status();
+  internal::SslUniquePtr<EVP_PKEY> ssl_priv_key(EVP_PKEY_new_raw_private_key(
+      /*type=*/EVP_PKEY_X25519, /*unused=*/nullptr,
+      /*in=*/(*ephemeral_key)->private_key,
+      /*len=*/internal::Ed25519KeyPrivKeySize()));
+  if (ssl_priv_key == nullptr) {
+    return util::Status(absl::StatusCode::kInternal,
+                        "EVP_PKEY_new_raw_private_key failed");
   }
-  std::string symmetric_key(status_or_string_symmetric_key.ValueOrDie());
-  auto kem_key = absl::make_unique<KemKey>(kem_bytes, symmetric_key);
-  return std::move(kem_key);
+
+  util::StatusOr<util::SecretData> shared_secret =
+      internal::ComputeX25519SharedSecret(ssl_priv_key.get(),
+                                          peer_public_key_.get());
+
+  auto public_key = absl::string_view(
+      reinterpret_cast<const char*>((*ephemeral_key)->public_value),
+      internal::X25519KeyPubKeySize());
+
+  util::StatusOr<util::SecretData> symmetric_key_or =
+      Hkdf::ComputeEciesHkdfSymmetricKey(hash, public_key, *shared_secret,
+                                         hkdf_salt, hkdf_info,
+                                         key_size_in_bytes);
+  if (!symmetric_key_or.ok()) {
+    return symmetric_key_or.status();
+  }
+  util::SecretData symmetric_key = *symmetric_key_or;
+  return absl::make_unique<const KemKey>(std::string(public_key),
+                                         symmetric_key);
 }
 
 }  // namespace subtle

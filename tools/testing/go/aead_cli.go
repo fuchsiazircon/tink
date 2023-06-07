@@ -16,18 +16,20 @@
 
 // A command-line utility for testing AEAD-primitives.
 // It requires 5 arguments:
-//   keyset-file:  name of the file with the keyset to be used for encryption
-//   operation: the actual AEAD-operation, i.e. "encrypt" or "decrypt"
-//   input-file:  name of the file with input (plaintext for encryption, or
-//                or ciphertext for decryption)
-//   associated-data-file:  name of the file containing associated data
-//   output-file:  name of the file for the resulting output
+//
+//	keyset-file:  name of the file with the keyset to be used for encryption
+//	operation: the actual AEAD-operation, i.e. "encrypt" or "decrypt"
+//	input-file:  name of the file with input (plaintext for encryption, or
+//	             or ciphertext for decryption)
+//	associated-data-file:  name of the file containing associated data
+//	output-file:  name of the file for the resulting output
 package main
 
 import (
 	"io/ioutil"
 	"log"
 	"os"
+	"path/filepath"
 
 	"github.com/google/tink/go/aead"
 	"github.com/google/tink/go/core/registry"
@@ -37,29 +39,21 @@ import (
 	"github.com/google/tink/go/testkeyset"
 )
 
-const (
+var (
 	gcpURI      = "gcp-kms://projects/tink-test-infrastructure/locations/global/keyRings/unit-and-integration-testing/cryptoKeys/aead-key"
-	gcpCredFile = "testdata/credential.json"
+	gcpCredFile = filepath.Join(os.Getenv("TEST_SRCDIR"), "tools/testdata/gcp/credential.json")
 	awsURI      = "aws-kms://arn:aws:kms:us-east-2:235739564943:key/3ee50705-5a82-4f5b-9753-05c4f473922f"
-	awsCredFile = "testdata/credentials_aws.csv"
+	awsCredFile = filepath.Join(os.Getenv("TEST_SRCDIR"), "tools/testdata/aws/credentials.csv")
 )
 
 func init() {
-	gcpclient, err := gcpkms.NewGCPClient(gcpURI)
-	if err != nil {
-		log.Fatal(err)
-	}
-	_, err = gcpclient.LoadCredentials(gcpCredFile)
+	gcpclient, err := gcpkms.NewClientWithCredentials(gcpURI, gcpCredFile)
 	if err != nil {
 		log.Fatal(err)
 	}
 	registry.RegisterKMSClient(gcpclient)
 
-	awsclient, err := awskms.NewAWSClient(awsURI)
-	if err != nil {
-		log.Fatal(err)
-	}
-	_, err = awsclient.LoadCredentials(awsCredFile)
+	awsclient, err := awskms.NewClientWithCredentials(awsURI, awsCredFile)
 	if err != nil {
 		log.Fatal(err)
 	}
