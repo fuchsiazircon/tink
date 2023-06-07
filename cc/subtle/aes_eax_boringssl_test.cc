@@ -17,143 +17,181 @@
 #include "tink/subtle/aes_eax_boringssl.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "gtest/gtest.h"
+#include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
+#include "openssl/err.h"
+#include "tink/config/tink_fips.h"
 #include "tink/subtle/wycheproof_util.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
+#include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
-#include "gtest/gtest.h"
-#include "openssl/err.h"
 
 namespace crypto {
 namespace tink {
 namespace subtle {
 namespace {
 
-TEST(AesEaxBoringSslTest, testBasic) {
-  std::string key(test::HexDecodeOrDie("000102030405060708090a0b0c0d0e0f"));
+using ::crypto::tink::test::StatusIs;
+
+TEST(AesEaxBoringSslTest, TestBasic) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+
+  util::SecretData key = util::SecretDataFromStringView(
+      test::HexDecodeOrDie("000102030405060708090a0b0c0d0e0f"));
   size_t nonce_size = 12;
   auto res = AesEaxBoringSsl::New(key, nonce_size);
   EXPECT_TRUE(res.ok()) << res.status();
-  auto cipher = std::move(res.ValueOrDie());
+  auto cipher = std::move(res.value());
   std::string message = "Some data to encrypt.";
-  std::string aad = "Some data to authenticate.";
-  auto ct = cipher->Encrypt(message, aad);
+  std::string associated_data = "Some data to authenticate.";
+  auto ct = cipher->Encrypt(message, associated_data);
   EXPECT_TRUE(ct.ok()) << ct.status();
-  EXPECT_EQ(ct.ValueOrDie().size(), message.size() + nonce_size + 16);
-  auto pt = cipher->Decrypt(ct.ValueOrDie(), aad);
+  EXPECT_EQ(ct.value().size(), message.size() + nonce_size + 16);
+  auto pt = cipher->Decrypt(ct.value(), associated_data);
   EXPECT_TRUE(pt.ok()) << pt.status();
-  EXPECT_EQ(pt.ValueOrDie(), message);
+  EXPECT_EQ(pt.value(), message);
 }
 
-TEST(AesEaxBoringSslTest, testMessageSize) {
-  std::string key(test::HexDecodeOrDie("000102030405060708090a0b0c0d0e0f"));
+TEST(AesEaxBoringSslTest, TestMessageSize) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+
+  util::SecretData key = util::SecretDataFromStringView(
+      test::HexDecodeOrDie("000102030405060708090a0b0c0d0e0f"));
   size_t nonce_size = 12;
   auto res = AesEaxBoringSsl::New(key, nonce_size);
   EXPECT_TRUE(res.ok()) << res.status();
-  auto cipher = std::move(res.ValueOrDie());
+  auto cipher = std::move(res.value());
   for (size_t size = 0; size < 260; size++) {
     std::string message(size, 'x');
-    std::string aad = "";
-    auto ct = cipher->Encrypt(message, aad);
+    std::string associated_data = "";
+    auto ct = cipher->Encrypt(message, associated_data);
     EXPECT_TRUE(ct.ok()) << ct.status();
-    EXPECT_EQ(ct.ValueOrDie().size(), message.size() + nonce_size + 16);
-    auto pt = cipher->Decrypt(ct.ValueOrDie(), aad);
+    EXPECT_EQ(ct.value().size(), message.size() + nonce_size + 16);
+    auto pt = cipher->Decrypt(ct.value(), associated_data);
     EXPECT_TRUE(pt.ok()) << pt.status();
-    EXPECT_EQ(pt.ValueOrDie(), message);
+    EXPECT_EQ(pt.value(), message);
   }
 }
 
-TEST(AesEaxBoringSslTest, testAadSize) {
-  std::string key(test::HexDecodeOrDie("000102030405060708090a0b0c0d0e0f"));
+TEST(AesEaxBoringSslTest, TestAssociatedDataSize) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+
+  util::SecretData key = util::SecretDataFromStringView(
+      test::HexDecodeOrDie("000102030405060708090a0b0c0d0e0f"));
   size_t nonce_size = 12;
   auto res = AesEaxBoringSsl::New(key, nonce_size);
   EXPECT_TRUE(res.ok()) << res.status();
-  auto cipher = std::move(res.ValueOrDie());
+  auto cipher = std::move(res.value());
   for (size_t size = 0; size < 260; size++) {
     std::string message("Some message");
-    std::string aad(size, 'x');
-    auto ct = cipher->Encrypt(message, aad);
+    std::string associated_data(size, 'x');
+    auto ct = cipher->Encrypt(message, associated_data);
     EXPECT_TRUE(ct.ok()) << ct.status();
-    EXPECT_EQ(ct.ValueOrDie().size(), message.size() + nonce_size + 16);
-    auto pt = cipher->Decrypt(ct.ValueOrDie(), aad);
+    EXPECT_EQ(ct.value().size(), message.size() + nonce_size + 16);
+    auto pt = cipher->Decrypt(ct.value(), associated_data);
     EXPECT_TRUE(pt.ok()) << pt.status();
-    EXPECT_EQ(pt.ValueOrDie(), message);
+    EXPECT_EQ(pt.value(), message);
   }
 }
 
-TEST(AesEaxBoringSslTest, testLongNonce) {
-  std::string key(test::HexDecodeOrDie("000102030405060708090a0b0c0d0e0f"));
+TEST(AesEaxBoringSslTest, TestLongNonce) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+
+  util::SecretData key = util::SecretDataFromStringView(
+      test::HexDecodeOrDie("000102030405060708090a0b0c0d0e0f"));
   size_t nonce_size = 16;
   auto res = AesEaxBoringSsl::New(key, nonce_size);
   EXPECT_TRUE(res.ok()) << res.status();
-  auto cipher = std::move(res.ValueOrDie());
+  auto cipher = std::move(res.value());
   std::string message = "Some data to encrypt.";
-  std::string aad = "Some data to authenticate.";
-  auto ct = cipher->Encrypt(message, aad);
+  std::string associated_data = "Some associated data.";
+  auto ct = cipher->Encrypt(message, associated_data);
   EXPECT_TRUE(ct.ok()) << ct.status();
-  EXPECT_EQ(ct.ValueOrDie().size(), message.size() + nonce_size + 16);
-  auto pt = cipher->Decrypt(ct.ValueOrDie(), aad);
+  EXPECT_EQ(ct.value().size(), message.size() + nonce_size + 16);
+  auto pt = cipher->Decrypt(ct.value(), associated_data);
   EXPECT_TRUE(pt.ok()) << pt.status();
-  EXPECT_EQ(pt.ValueOrDie(), message);
+  EXPECT_EQ(pt.value(), message);
 }
 
-TEST(AesEaxBoringSslTest, testModification) {
+TEST(AesEaxBoringSslTest, TestModification) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+
   size_t nonce_size = 12;
-  std::string key(test::HexDecodeOrDie("000102030405060708090a0b0c0d0e0f"));
-  auto cipher = std::move(AesEaxBoringSsl::New(key, nonce_size).ValueOrDie());
+  util::SecretData key = util::SecretDataFromStringView(
+      test::HexDecodeOrDie("000102030405060708090a0b0c0d0e0f"));
+  auto cipher = std::move(AesEaxBoringSsl::New(key, nonce_size).value());
   std::string message = "Some data to encrypt.";
-  std::string aad = "Some data to authenticate.";
-  std::string ct = cipher->Encrypt(message, aad).ValueOrDie();
-  EXPECT_TRUE(cipher->Decrypt(ct, aad).ok());
+  std::string associated_data = "Some data to authenticate.";
+  std::string ct = cipher->Encrypt(message, associated_data).value();
+  EXPECT_TRUE(cipher->Decrypt(ct, associated_data).ok());
   // Modify the ciphertext
   for (size_t i = 0; i < ct.size() * 8; i++) {
     std::string modified_ct = ct;
     modified_ct[i / 8] ^= 1 << (i % 8);
-    EXPECT_FALSE(cipher->Decrypt(modified_ct, aad).ok()) << i;
+    EXPECT_FALSE(cipher->Decrypt(modified_ct, associated_data).ok()) << i;
   }
-  // Modify the additional data
-  for (size_t i = 0; i < aad.size() * 8; i++) {
-    std::string modified_aad = aad;
-    modified_aad[i / 8] ^= 1 << (i % 8);
-    auto decrypted = cipher->Decrypt(ct, modified_aad);
-    EXPECT_FALSE(decrypted.ok()) << i << " pt:" << decrypted.ValueOrDie();
+  // Modify the associated data
+  for (size_t i = 0; i < associated_data.size() * 8; i++) {
+    std::string modified_associated_data = associated_data;
+    modified_associated_data[i / 8] ^= 1 << (i % 8);
+    auto decrypted = cipher->Decrypt(ct, modified_associated_data);
+    EXPECT_FALSE(decrypted.ok()) << i << " pt:" << decrypted.value();
   }
   // Truncate the ciphertext
   for (size_t i = 0; i < ct.size(); i++) {
     std::string truncated_ct(ct, 0, i);
-    EXPECT_FALSE(cipher->Decrypt(truncated_ct, aad).ok()) << i;
+    EXPECT_FALSE(cipher->Decrypt(truncated_ct, associated_data).ok()) << i;
   }
 }
 
-TEST(AesEaxBoringSslTest, testInvalidKeySizes) {
+TEST(AesEaxBoringSslTest, TestInvalidKeySizes) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+
   size_t nonce_size = 12;
   for (int keysize = 0; keysize < 65; keysize++) {
     if (keysize == 16 || keysize == 32) {
       continue;
     }
-    std::string key(keysize, 'x');
+    util::SecretData key(keysize, 'x');
     auto cipher = AesEaxBoringSsl::New(key, nonce_size);
     EXPECT_FALSE(cipher.ok());
   }
-  absl::string_view null_string_view;
-  auto nokeycipher = AesEaxBoringSsl::New(null_string_view, nonce_size);
-  EXPECT_FALSE(nokeycipher.ok());
 }
 
-TEST(AesEaxBoringSslTest, testEmpty) {
+TEST(AesEaxBoringSslTest, TestEmpty) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+
   size_t nonce_size = 12;
-  std::string key(test::HexDecodeOrDie("bedcfb5a011ebc84600fcb296c15af0d"));
+  util::SecretData key = util::SecretDataFromStringView(
+      test::HexDecodeOrDie("bedcfb5a011ebc84600fcb296c15af0d"));
   std::string nonce(test::HexDecodeOrDie("438a547a94ea88dce46c6c85"));
-  // Expected tag is an empty std::string with an empty tag is encrypted with
+  // Expected tag is an empty string with an empty tag is encrypted with
   // the nonce above;
   std::string tag(test::HexDecodeOrDie("9607977cd7556b1dfedf0c73a35a5197"));
   std::string ciphertext = nonce + tag;
   auto res = AesEaxBoringSsl::New(key, nonce_size);
   EXPECT_TRUE(res.ok()) << res.status();
-  auto cipher = std::move(res.ValueOrDie());
+  auto cipher = std::move(res.value());
 
   // Test decryption of the arguments above.
   std::string empty_string("");
@@ -162,40 +200,40 @@ TEST(AesEaxBoringSslTest, testEmpty) {
 
   auto pt = cipher->Decrypt(ciphertext, empty_string);
   EXPECT_TRUE(pt.ok());
-  EXPECT_EQ(0, pt.ValueOrDie().size());
+  EXPECT_EQ(0, pt.value().size());
 
   pt = cipher->Decrypt(ciphertext, empty_string_view);
   EXPECT_TRUE(pt.ok());
-  EXPECT_EQ(0, pt.ValueOrDie().size());
+  EXPECT_EQ(0, pt.value().size());
 
   pt = cipher->Decrypt(ciphertext, null_string_view);
   EXPECT_TRUE(pt.ok());
-  EXPECT_EQ(0, pt.ValueOrDie().size());
+  EXPECT_EQ(0, pt.value().size());
 
   // Test encryption.
   auto ct = cipher->Encrypt(empty_string, empty_string);
   EXPECT_TRUE(ct.ok());
-  pt = cipher->Decrypt(ct.ValueOrDie(), empty_string);
+  pt = cipher->Decrypt(ct.value(), empty_string);
   EXPECT_TRUE(pt.ok());
-  EXPECT_EQ(0, pt.ValueOrDie().size());
+  EXPECT_EQ(0, pt.value().size());
 
   ct = cipher->Encrypt(empty_string_view, empty_string_view);
   EXPECT_TRUE(ct.ok());
-  pt = cipher->Decrypt(ct.ValueOrDie(), empty_string);
+  pt = cipher->Decrypt(ct.value(), empty_string);
   EXPECT_TRUE(pt.ok());
-  EXPECT_EQ(0, pt.ValueOrDie().size());
+  EXPECT_EQ(0, pt.value().size());
 
   ct = cipher->Encrypt(empty_string_view, empty_string_view);
   EXPECT_TRUE(ct.ok());
-  pt = cipher->Decrypt(ct.ValueOrDie(), empty_string);
+  pt = cipher->Decrypt(ct.value(), empty_string);
   EXPECT_TRUE(pt.ok());
-  EXPECT_EQ(0, pt.ValueOrDie().size());
+  EXPECT_EQ(0, pt.value().size());
 
   ct = cipher->Encrypt(null_string_view, null_string_view);
   EXPECT_TRUE(ct.ok());
-  pt = cipher->Decrypt(ct.ValueOrDie(), empty_string);
+  pt = cipher->Decrypt(ct.value(), empty_string);
   EXPECT_TRUE(pt.ok());
-  EXPECT_EQ(0, pt.ValueOrDie().size());
+  EXPECT_EQ(0, pt.value().size());
 }
 
 static std::string GetError() {
@@ -236,20 +274,20 @@ bool WycheproofTest(const rapidjson::Document &root) {
     }
     for (const rapidjson::Value& test : test_group["tests"].GetArray()) {
       std::string comment = test["comment"].GetString();
-      std::string key = WycheproofUtil::GetBytes(test["key"]);
+      util::SecretData key =
+          util::SecretDataFromStringView(WycheproofUtil::GetBytes(test["key"]));
       std::string iv = WycheproofUtil::GetBytes(test["iv"]);
       std::string msg = WycheproofUtil::GetBytes(test["msg"]);
       std::string ct = WycheproofUtil::GetBytes(test["ct"]);
-      std::string aad = WycheproofUtil::GetBytes(test["aad"]);
+      std::string associated_data = WycheproofUtil::GetBytes(test["aad"]);
       std::string tag = WycheproofUtil::GetBytes(test["tag"]);
       std::string id = absl::StrCat(test["tcId"].GetInt());
       std::string expected = test["result"].GetString();
-      auto cipher =
-         std::move(AesEaxBoringSsl::New(key, iv_size / 8).ValueOrDie());
-      auto result = cipher->Decrypt(iv + ct + tag, aad);
+      auto cipher = std::move(AesEaxBoringSsl::New(key, iv_size / 8).value());
+      auto result = cipher->Decrypt(iv + ct + tag, associated_data);
       bool success = result.ok();
       if (success) {
-        std::string decrypted = result.ValueOrDie();
+        std::string decrypted = result.value();
         if (expected == "invalid") {
           ADD_FAILURE() << "decrypted invalid ciphertext:" << id;
           errors++;
@@ -274,9 +312,29 @@ bool WycheproofTest(const rapidjson::Document &root) {
 }
 
 TEST(AesEaxBoringSslTest, TestVectors) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+
   std::unique_ptr<rapidjson::Document> root =
       WycheproofUtil::ReadTestVectors("aes_eax_test.json");
   ASSERT_TRUE(WycheproofTest(*root));
+}
+
+TEST(AesEaxBoringSslTest, TestFipsOnly) {
+  if (!IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Only supported in FIPS-only mode";
+  }
+
+  util::SecretData key128 = util::SecretDataFromStringView(
+      test::HexDecodeOrDie("000102030405060708090a0b0c0d0e0f"));
+  util::SecretData key256 = util::SecretDataFromStringView(test::HexDecodeOrDie(
+      "000102030405060708090a0b0c0d0e0f000102030405060708090a0b0c0d0e0f"));
+
+  EXPECT_THAT(subtle::AesEaxBoringSsl::New(key128, 16).status(),
+              StatusIs(absl::StatusCode::kInternal));
+  EXPECT_THAT(subtle::AesEaxBoringSsl::New(key256, 16).status(),
+              StatusIs(absl::StatusCode::kInternal));
 }
 
 }  // namespace

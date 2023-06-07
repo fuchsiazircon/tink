@@ -21,8 +21,8 @@ package google.crypto.tink;
 
 option java_package = "com.google.crypto.tink.proto";
 option java_multiple_files = true;
-option objc_class_prefix = "TINKPB";
 option go_package = "github.com/google/tink/proto/tink_go_proto";
+option objc_class_prefix = "TINKPB";
 
 // Each instantiation of a Tink primitive is identified by type_url,
 // which is a global URL pointing to a *Key-proto that holds key material
@@ -50,13 +50,17 @@ option go_package = "github.com/google/tink/proto/tink_go_proto";
 // to the name of the *Key-proto from type_url-field suffixed with "Format".
 
 message KeyTemplate {
-  // Required.
-  string type_url = 1;  // in format type.googleapis.com/packagename.messagename
-  // Optional.
-  // If missing, it means the key type doesn't require a *KeyFormat proto.
-  bytes value = 2;      // contains specific serialized *KeyFormat proto
-  // Optional.
-  // If missing, uses OutputPrefixType.TINK.
+  // Required. The type_url of the key type in format
+  // type.googleapis.com/packagename.messagename -- see above for details.
+  // This is typically the protobuf type URL of the *Key proto. In particular,
+  // this is different of the protobuf type URL of the *KeyFormat proto.
+  string type_url = 1;
+
+  // Required. The serialized *KeyFormat proto.
+  bytes value = 2;
+
+  // Required. The type of prefix used when computing some primitives to
+  // identify the ciphertext/signature, etc.
   OutputPrefixType output_prefix_type = 3;
 }
 
@@ -72,7 +76,10 @@ enum KeyStatusType {
 // entirely by the primitive, but the prefix has to be one of the following
 // 4 types:
 //   - Legacy: prefix is 5 bytes, starts with \x00 and followed by a 4-byte
-//             key id that is computed from the key material.
+//             key id that is computed from the key material. In addition to
+//             that, signature schemes and MACs will add a \x00 byte to the
+//             end of the data being signed / MACed when operating on keys
+//             with this OutputPrefixType.
 //   - Crunchy: prefix is 5 bytes, starts with \x00 and followed by a 4-byte
 //             key id that is generated randomly.
 //   - Tink  : prefix is 5 bytes, starts with \x01 and followed by 4-byte
@@ -83,22 +90,18 @@ enum OutputPrefixType {
   TINK = 1;
   LEGACY = 2;
   RAW = 3;
-  // CRUNCHY is like LEGACY, but with two differences:
-  //   - Its key id is generated randomly (like TINK)
-  //   - Its signature schemes don't append zero to sign messages
   CRUNCHY = 4;
 }
 
 // Each *Key proto by convention contains a version field, which
-// identifies the version of implementation that can work with this key.
+// identifies the version of the key.
 //   message SomeInstantiationKey {
 //     uint32 version = 1;
 //     ...
 //   }
-// Version is a monotonic counter: each implementation of a primitive
-// has its associated "current version", which starts at 0 and is incremented
-// upon updates of the code/key proto.  A key with version n needs
-// an implementation version n or higher to work.
+// If a key type does not mention anything else, only version 0 is currently
+// specified. An implementation must only accept keys with versions it knows,
+// and must reject all keys with unknown version.
 
 // For public key primitives, the public and private keys are distinct entities
 // and represent distinct primitives.  However, by convention, the private key
@@ -112,13 +115,14 @@ message KeyData {
   // Required.
   string type_url = 1;  // In format type.googleapis.com/packagename.messagename
   // Required.
-  bytes value = 2;      // contains specific serialized *Key proto
+  // Contains specific serialized *Key proto
+  bytes value = 2;  // Placeholder for ctype.
   enum KeyMaterialType {
     UNKNOWN_KEYMATERIAL = 0;
     SYMMETRIC = 1;
     ASYMMETRIC_PRIVATE = 2;
     ASYMMETRIC_PUBLIC = 3;
-    REMOTE = 4;         // points to a remote key, i.e., in a KMS.
+    REMOTE = 4;  // points to a remote key, i.e., in a KMS.
   }
   // Required.
   KeyMaterialType key_material_type = 3;
@@ -130,7 +134,6 @@ message KeyData {
 // Any given keyset (and any given key) can be used for one primitive only.
 message Keyset {
   message Key {
-
     // Contains the actual, instantiation specific key proto.
     // By convention, each key proto contains a version field.
     KeyData key_data = 1;
