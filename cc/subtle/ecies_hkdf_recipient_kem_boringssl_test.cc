@@ -16,16 +16,25 @@
 
 #include "tink/subtle/ecies_hkdf_recipient_kem_boringssl.h"
 
+#include <string>
+#include <utility>
+
+#include "gtest/gtest.h"
+#include "absl/status/status.h"
+#include "absl/strings/escaping.h"
+#include "tink/config/tink_fips.h"
 #include "tink/subtle/common_enums.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
-#include "tink/util/test_util.h"
-#include "gtest/gtest.h"
+#include "tink/util/test_matchers.h"
 
 namespace crypto {
 namespace tink {
 namespace subtle {
 namespace {
+
+using ::crypto::tink::test::StatusIs;
 
 class EciesHkdfRecipientKemBoringSslTest : public ::testing::Test {};
 
@@ -67,91 +76,155 @@ static const std::vector<TestVector> test_vector(
       EcPointFormat::COMPRESSED, kX25519PublicValueHex, kX25519PrivateKeyHex,
       kSaltHex, kInfoHex, 32, kX25519SharedKeyHex}});
 
-TEST_F(EciesHkdfRecipientKemBoringSslTest, testBasic) {
+TEST_F(EciesHkdfRecipientKemBoringSslTest, TestBasic) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
   for (const TestVector& test : test_vector) {
-    auto ecies_kem(std::move(EciesHkdfRecipientKemBoringSsl::New(
-        test.curve, test::HexDecodeOrDie(test.priv_hex)).ValueOrDie()));
-    auto status_or_string = ecies_kem->GenerateKey(
-        test::HexDecodeOrDie(test.pub_encoded_hex), test.hash,
-        test::HexDecodeOrDie(test.salt_hex),
-        test::HexDecodeOrDie(test.info_hex), test.out_len, test.point_format);
-    EXPECT_TRUE(status_or_string.ok());
-
-    EXPECT_EQ(test.out_key_hex, test::HexEncode(status_or_string.ValueOrDie()));
+    auto ecies_kem_or = EciesHkdfRecipientKemBoringSsl::New(
+        test.curve,
+        util::SecretDataFromStringView(absl::HexStringToBytes(test.priv_hex)));
+    ASSERT_TRUE(ecies_kem_or.ok());
+    auto ecies_kem = std::move(ecies_kem_or).value();
+    auto kem_key_or = ecies_kem->GenerateKey(
+        absl::HexStringToBytes(test.pub_encoded_hex), test.hash,
+        absl::HexStringToBytes(test.salt_hex),
+        absl::HexStringToBytes(test.info_hex), test.out_len, test.point_format);
+    ASSERT_TRUE(kem_key_or.ok());
+    EXPECT_EQ(test.out_key_hex,
+              absl::BytesToHexString(
+                  util::SecretDataAsStringView(kem_key_or.value())));
   }
 }
 
-TEST_F(EciesHkdfRecipientKemBoringSslTest, testNewUnimplementedCurve) {
+TEST_F(EciesHkdfRecipientKemBoringSslTest, TestNewUnimplementedCurve) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
   auto status_or_recipient_kem =
-      EciesHkdfRecipientKemBoringSsl::New(EllipticCurveType::UNKNOWN_CURVE, "");
-  EXPECT_EQ(status_or_recipient_kem.status().error_code(),
-            util::error::UNIMPLEMENTED);
+      EciesHkdfRecipientKemBoringSsl::New(EllipticCurveType::UNKNOWN_CURVE, {});
+  EXPECT_EQ(status_or_recipient_kem.status().code(),
+            absl::StatusCode::kUnimplemented);
 }
 
 class EciesHkdfNistPCurveRecipientKemBoringSslTest : public ::testing::Test {};
 
-TEST_F(EciesHkdfNistPCurveRecipientKemBoringSslTest, testNew) {
+TEST_F(EciesHkdfNistPCurveRecipientKemBoringSslTest, TestNew) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
   auto status_or_recipient_kem = EciesHkdfNistPCurveRecipientKemBoringSsl::New(
       EllipticCurveType::NIST_P256,
-      test::HexDecodeOrDie(kNistP256PrivateKeyHex));
+      util::SecretDataFromStringView(
+          absl::HexStringToBytes(kNistP256PrivateKeyHex)));
   ASSERT_TRUE(status_or_recipient_kem.ok());
 }
 
-TEST_F(EciesHkdfNistPCurveRecipientKemBoringSslTest, testNewInvalidCurve) {
+TEST_F(EciesHkdfNistPCurveRecipientKemBoringSslTest, TestNewInvalidCurve) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
   auto status_or_recipient_kem = EciesHkdfNistPCurveRecipientKemBoringSsl::New(
       EllipticCurveType::CURVE25519,
-      test::HexDecodeOrDie(kNistP256PrivateKeyHex));
-  EXPECT_EQ(status_or_recipient_kem.status().error_code(),
-            util::error::UNIMPLEMENTED);
+      util::SecretDataFromStringView(
+          absl::HexStringToBytes(kNistP256PrivateKeyHex)));
+  EXPECT_EQ(status_or_recipient_kem.status().code(),
+            absl::StatusCode::kUnimplemented);
 }
 
-TEST_F(EciesHkdfNistPCurveRecipientKemBoringSslTest, testNewEmptyPrivateKey) {
+TEST_F(EciesHkdfNistPCurveRecipientKemBoringSslTest, TestNewEmptyPrivateKey) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
   auto status_or_recipient_kem = EciesHkdfNistPCurveRecipientKemBoringSsl::New(
-      EllipticCurveType::CURVE25519, "");
-  EXPECT_EQ(status_or_recipient_kem.status().error_code(),
-            util::error::INVALID_ARGUMENT);
+      EllipticCurveType::CURVE25519, {});
+  EXPECT_EQ(status_or_recipient_kem.status().code(),
+            absl::StatusCode::kInvalidArgument);
 }
 
-TEST_F(EciesHkdfNistPCurveRecipientKemBoringSslTest, testGenerateKey) {
+TEST_F(EciesHkdfNistPCurveRecipientKemBoringSslTest, TestGenerateKey) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
   auto status_or_recipient_kem = EciesHkdfNistPCurveRecipientKemBoringSsl::New(
       EllipticCurveType::NIST_P256,
-      test::HexDecodeOrDie(kNistP256PrivateKeyHex));
+      util::SecretDataFromStringView(
+          absl::HexStringToBytes(kNistP256PrivateKeyHex)));
   ASSERT_TRUE(status_or_recipient_kem.ok());
-  auto recipient_kem = std::move(status_or_recipient_kem.ValueOrDie());
+  auto recipient_kem = std::move(status_or_recipient_kem.value());
 
   auto status_or_shared_key = recipient_kem->GenerateKey(
-      test::HexDecodeOrDie(kNistP256PublicValueHex), HashType::SHA256,
-      test::HexDecodeOrDie(kSaltHex), test::HexDecodeOrDie(kInfoHex), 32,
+      absl::HexStringToBytes(kNistP256PublicValueHex), HashType::SHA256,
+      absl::HexStringToBytes(kSaltHex), absl::HexStringToBytes(kInfoHex), 32,
       EcPointFormat::UNCOMPRESSED);
   ASSERT_TRUE(status_or_shared_key.ok());
 
-  EXPECT_EQ(test::HexEncode(status_or_shared_key.ValueOrDie()),
+  EXPECT_EQ(absl::BytesToHexString(
+                util::SecretDataAsStringView(status_or_shared_key.value())),
             kNistP256SharedKeyHex);
 }
 
 class EciesHkdfX25519RecipientKemBoringSslTest : public ::testing::Test {};
 
-TEST_F(EciesHkdfX25519RecipientKemBoringSslTest, testNew) {
+TEST_F(EciesHkdfX25519RecipientKemBoringSslTest, TestNew) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
   auto status_or_recipient_kem = EciesHkdfX25519RecipientKemBoringSsl::New(
       EllipticCurveType::CURVE25519,
-      test::HexDecodeOrDie(kX25519PrivateKeyHex));
+      util::SecretDataFromStringView(
+          absl::HexStringToBytes(kX25519PrivateKeyHex)));
   ASSERT_TRUE(status_or_recipient_kem.ok());
 }
 
-TEST_F(EciesHkdfX25519RecipientKemBoringSslTest, testNewInvalidCurve) {
+TEST_F(EciesHkdfX25519RecipientKemBoringSslTest, TestNewInvalidCurve) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
   auto status_or_recipient_kem = EciesHkdfX25519RecipientKemBoringSsl::New(
-      EllipticCurveType::NIST_P256, test::HexDecodeOrDie(kX25519PrivateKeyHex));
-  EXPECT_EQ(status_or_recipient_kem.status().error_code(),
-            util::error::INVALID_ARGUMENT);
+      EllipticCurveType::NIST_P256,
+      util::SecretDataFromStringView(
+          absl::HexStringToBytes(kX25519PrivateKeyHex)));
+  EXPECT_EQ(status_or_recipient_kem.status().code(),
+            absl::StatusCode::kInvalidArgument);
 }
 
-TEST_F(EciesHkdfX25519RecipientKemBoringSslTest, testNewShortKey) {
-  std::string private_key = test::HexDecodeOrDie(kX25519PrivateKeyHex);
+TEST_F(EciesHkdfX25519RecipientKemBoringSslTest, TestNewShortKey) {
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+  util::SecretData private_key = util::SecretDataFromStringView(
+      absl::HexStringToBytes(kX25519PrivateKeyHex));
   private_key.resize(private_key.size() / 2);
   auto status_or_recipient_kem = EciesHkdfX25519RecipientKemBoringSsl::New(
       EllipticCurveType::CURVE25519, private_key);
-  EXPECT_EQ(status_or_recipient_kem.status().error_code(),
-            util::error::INVALID_ARGUMENT);
+  EXPECT_EQ(status_or_recipient_kem.status().code(),
+            absl::StatusCode::kInvalidArgument);
+}
+
+// Tests for FIPS only mode
+TEST_F(EciesHkdfNistPCurveRecipientKemBoringSslTest, TestFipsOnly) {
+  if (!IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Only supported in FIPS-only mode";
+  }
+  util::SecretData private_key = util::SecretDataFromStringView(
+      absl::HexStringToBytes(kNistP256PrivateKeyHex));
+  EXPECT_THAT(EciesHkdfRecipientKemBoringSsl::New(EllipticCurveType::NIST_P256,
+                                                  private_key)
+                  .status(),
+              StatusIs(absl::StatusCode::kInternal));
+}
+
+TEST_F(EciesHkdfX25519RecipientKemBoringSslTest, TestFipsOnly) {
+  if (!IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Only supported in FIPS-only mode";
+  }
+  util::SecretData private_key = util::SecretDataFromStringView(
+      absl::HexStringToBytes(kX25519PrivateKeyHex));
+  EXPECT_THAT(EciesHkdfX25519RecipientKemBoringSsl::New(
+                  EllipticCurveType::CURVE25519, private_key)
+                  .status(),
+              StatusIs(absl::StatusCode::kInternal));
 }
 
 }  // namespace

@@ -1,4 +1,4 @@
-# Copyright 2020 The Fuchsia Authors. All rights reserved.
+# Copyright 2023 The Fuchsia Authors. All rights reserved.
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
@@ -10,6 +10,25 @@ source_set("config_util") {
     "config_util.cc",
     "config_util.h",
   ]
-  public_deps = [ "//third_party/tink/proto:config_proto" ]
+  public_deps = [ "//third_party/tink/cc/proto:config_proto" ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+
+# CC Library : tink_fips
+source_set("tink_fips") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "tink_fips.cc",
+    "tink_fips.h",
+  ]
+  public_deps = [
+    "//third_party/tink/cc/internal:fips_utils",
+    "//third_party/tink/cc/internal:registry_impl",
+    "//third_party/tink/cc/util:status",
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+

@@ -26,7 +26,6 @@
 #import "objc/hybrid/TINKHybridDecryptInternal.h"
 #import "objc/util/TINKErrors.h"
 
-#include "tink/hybrid/hybrid_decrypt_factory.h"
 #include "tink/keyset_handle.h"
 #include "tink/util/status.h"
 
@@ -44,11 +43,11 @@
     return nil;
   }
   id<TINKHybridDecrypt> hybrid =
-      [[TINKHybridDecryptInternal alloc] initWithCCHybridDecrypt:std::move(st.ValueOrDie())];
+      [[TINKHybridDecryptInternal alloc] initWithCCHybridDecrypt:std::move(st.value())];
   if (!hybrid) {
     if (error) {
       *error = TINKStatusToError(crypto::tink::util::Status(
-          crypto::tink::util::error::RESOURCE_EXHAUSTED, "Cannot initialize TINKHybridDecrypt"));
+          absl::StatusCode::kResourceExhausted, "Cannot initialize TINKHybridDecrypt"));
     }
     return nil;
   }

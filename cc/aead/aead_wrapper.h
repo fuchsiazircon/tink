@@ -17,12 +17,12 @@
 #ifndef TINK_AEAD_AEAD_WRAPPER_H_
 #define TINK_AEAD_AEAD_WRAPPER_H_
 
-#include "absl/strings/string_view.h"
+#include <memory>
+
 #include "tink/aead.h"
 #include "tink/primitive_set.h"
 #include "tink/primitive_wrapper.h"
 #include "tink/util/statusor.h"
-#include "proto/tink.pb.h"
 
 namespace crypto {
 namespace tink {
@@ -32,7 +32,7 @@ namespace tink {
 // instances, depending on the context:
 //   * Aead::Encrypt(...) uses the primary instance from the set
 //   * Aead::Decrypt(...) uses the instance that matches the ciphertext prefix.
-class AeadWrapper : public PrimitiveWrapper<Aead> {
+class AeadWrapper : public PrimitiveWrapper<Aead, Aead> {
  public:
   // Returns an Aead-primitive that uses Aead-instances provided in 'aead_set',
   // which must be non-NULL and must contain a primary instance.

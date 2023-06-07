@@ -1,3 +1,5 @@
+// Copyright 2018 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -14,14 +16,22 @@
 
 #include "tink/aead/aes_eax_key_manager.h"
 
+#include <stdint.h>
+
+#include <memory>
+#include <string>
+
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "tink/aead.h"
 #include "tink/subtle/aead_test_util.h"
+#include "tink/subtle/aes_eax_boringssl.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 #include "tink/util/test_matchers.h"
 #include "proto/aes_eax.pb.h"
+#include "proto/tink.pb.h"
 
 namespace crypto {
 namespace tink {
@@ -98,10 +108,9 @@ TEST(AesEaxKeyManagerTest, CreateKey) {
   format.set_key_size(32);
   format.mutable_params()->set_iv_size(16);
   auto key_or = AesEaxKeyManager().CreateKey(format);
-  ASSERT_THAT(key_or.status(), IsOk());
-  EXPECT_THAT(key_or.ValueOrDie().key_value(), SizeIs(format.key_size()));
-  EXPECT_THAT(key_or.ValueOrDie().params().iv_size(),
-              Eq(format.params().iv_size()));
+  ASSERT_THAT(key_or, IsOk());
+  EXPECT_THAT(key_or.value().key_value(), SizeIs(format.key_size()));
+  EXPECT_THAT(key_or.value().params().iv_size(), Eq(format.params().iv_size()));
 }
 
 TEST(AesEaxKeyManagerTest, CreateKeyIsValid) {
@@ -109,8 +118,8 @@ TEST(AesEaxKeyManagerTest, CreateKeyIsValid) {
   format.set_key_size(32);
   format.mutable_params()->set_iv_size(16);
   auto key_or = AesEaxKeyManager().CreateKey(format);
-  ASSERT_THAT(key_or.status(), IsOk());
-  EXPECT_THAT(AesEaxKeyManager().ValidateKey(key_or.ValueOrDie()), IsOk());
+  ASSERT_THAT(key_or, IsOk());
+  EXPECT_THAT(AesEaxKeyManager().ValidateKey(key_or.value()), IsOk());
 }
 
 TEST(AesEaxKeyManagerTest, MultipleCreateCallsCreateDifferentKeys) {
@@ -119,11 +128,10 @@ TEST(AesEaxKeyManagerTest, MultipleCreateCallsCreateDifferentKeys) {
   format.set_key_size(32);
   format.mutable_params()->set_iv_size(16);
   auto key1_or = manager.CreateKey(format);
-  ASSERT_THAT(key1_or.status(), IsOk());
+  ASSERT_THAT(key1_or, IsOk());
   auto key2_or = manager.CreateKey(format);
-  ASSERT_THAT(key2_or.status(), IsOk());
-  EXPECT_THAT(key1_or.ValueOrDie().key_value(),
-              Ne(key2_or.ValueOrDie().key_value()));
+  ASSERT_THAT(key2_or, IsOk());
+  EXPECT_THAT(key1_or.value().key_value(), Ne(key2_or.value().key_value()));
 }
 
 TEST(AesEaxKeyManagerTest, ValidKey) {
@@ -170,20 +178,20 @@ TEST(AesGcmKeyManagerTest, CreateAead) {
   format.set_key_size(32);
   format.mutable_params()->set_iv_size(16);
   StatusOr<AesEaxKey> key_or = AesEaxKeyManager().CreateKey(format);
-  ASSERT_THAT(key_or.status(), IsOk());
+  ASSERT_THAT(key_or, IsOk());
 
   StatusOr<std::unique_ptr<Aead>> aead_or =
-      AesEaxKeyManager().GetPrimitive<Aead>(key_or.ValueOrDie());
+      AesEaxKeyManager().GetPrimitive<Aead>(key_or.value());
 
-  ASSERT_THAT(aead_or.status(), IsOk());
+  ASSERT_THAT(aead_or, IsOk());
 
   StatusOr<std::unique_ptr<Aead>> boring_ssl_aead_or =
-      subtle::AesEaxBoringSsl::New(key_or.ValueOrDie().key_value(),
-                                   key_or.ValueOrDie().params().iv_size());
-  ASSERT_THAT(boring_ssl_aead_or.status(), IsOk());
+      subtle::AesEaxBoringSsl::New(
+          util::SecretDataFromStringView(key_or.value().key_value()),
+          key_or.value().params().iv_size());
+  ASSERT_THAT(boring_ssl_aead_or, IsOk());
 
-  ASSERT_THAT(EncryptThenDecrypt(aead_or.ValueOrDie().get(),
-                                 boring_ssl_aead_or.ValueOrDie().get(),
+  ASSERT_THAT(EncryptThenDecrypt(*aead_or.value(), *boring_ssl_aead_or.value(),
                                  "message", "aad"),
               IsOk());
 }
