@@ -17,8 +17,10 @@
 #include "tink/subtle/aes_gcm_hkdf_stream_segment_decrypter.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "gtest/gtest.h"
 #include "absl/strings/str_cat.h"
 #include "tink/subtle/aes_gcm_hkdf_stream_segment_encrypter.h"
 #include "tink/subtle/common_enums.h"
@@ -28,28 +30,23 @@
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 #include "tink/util/test_util.h"
-#include "gtest/gtest.h"
-
 
 namespace crypto {
 namespace tink {
 namespace subtle {
 namespace {
 
-util::StatusOr<std::unique_ptr<StreamSegmentEncrypter>>
-GetEncrypter(absl::string_view ikm,
-             HashType hkdf_hash,
-             int derived_key_size,
-             int ciphertext_offset,
-             int ciphertext_segment_size,
-             absl::string_view associated_data) {
+util::StatusOr<std::unique_ptr<StreamSegmentEncrypter>> GetEncrypter(
+    const util::SecretData& ikm, HashType hkdf_hash, int derived_key_size,
+    int ciphertext_offset, int ciphertext_segment_size,
+    absl::string_view associated_data) {
   AesGcmHkdfStreamSegmentEncrypter::Params params;
   params.salt = Random::GetRandomBytes(derived_key_size);
   auto hkdf_result = Hkdf::ComputeHkdf(
       hkdf_hash, ikm, params.salt, associated_data,
       derived_key_size);
   if (!hkdf_result.ok()) return hkdf_result.status();
-  params.key_value = hkdf_result.ValueOrDie();
+  params.key = hkdf_result.value();
   params.ciphertext_offset = ciphertext_offset;
   params.ciphertext_segment_size = ciphertext_segment_size;
   return AesGcmHkdfStreamSegmentEncrypter::New(params);
@@ -74,7 +71,7 @@ TEST(AesGcmHkdfStreamSegmentDecrypterTest, testBasic) {
 
               // Construct a decrypter.
               AesGcmHkdfStreamSegmentDecrypter::Params params;
-              params.ikm = Random::GetRandomBytes(ikm_size);
+              params.ikm = Random::GetRandomKeyBytes(ikm_size);
               params.hkdf_hash = hkdf_hash;
               params.derived_key_size = derived_key_size;
               params.ciphertext_offset = ciphertext_offset;
@@ -82,21 +79,22 @@ TEST(AesGcmHkdfStreamSegmentDecrypterTest, testBasic) {
               params.associated_data = associated_data;
               auto result = AesGcmHkdfStreamSegmentDecrypter::New(params);
               EXPECT_TRUE(result.ok()) << result.status();
-              auto dec = std::move(result.ValueOrDie());
+              auto dec = std::move(result.value());
 
               // Try to use the decrypter.
               std::vector<uint8_t> pt;
               auto status = dec->DecryptSegment(pt, 42, false, nullptr);
               EXPECT_FALSE(status.ok());
-              EXPECT_EQ(util::error::FAILED_PRECONDITION, status.error_code());
+              EXPECT_EQ(absl::StatusCode::kFailedPrecondition, status.code());
               EXPECT_PRED_FORMAT2(testing::IsSubstring, "not initialized",
-                                  status.error_message());
+                                  std::string(status.message()));
 
               // Get an encrypter and initialize the decrypter.
-              auto enc = std::move(
-                  GetEncrypter(params.ikm, hkdf_hash, derived_key_size,
-                               ciphertext_offset, ct_segment_size,
-                               associated_data).ValueOrDie());
+              auto enc =
+                  std::move(GetEncrypter(params.ikm, hkdf_hash,
+                                         derived_key_size, ciphertext_offset,
+                                         ct_segment_size, associated_data)
+                                .value());
               status = dec->Init(enc->get_header());
               EXPECT_TRUE(status.ok()) << status;
 
@@ -135,12 +133,12 @@ TEST(AesGcmHkdfStreamSegmentDecrypterTest, testBasic) {
               status = dec->DecryptSegment(ct, 42, true, nullptr);
               EXPECT_FALSE(status.ok());
               EXPECT_PRED_FORMAT2(testing::IsSubstring, "ciphertext too long",
-                                  status.error_message());
+                                  std::string(status.message()));
               ct.resize(dec->get_plaintext_segment_size());
               status = dec->DecryptSegment(ct, 42, true, nullptr);
               EXPECT_FALSE(status.ok());
               EXPECT_PRED_FORMAT2(testing::IsSubstring, "must be non-null",
-                                  status.error_message());
+                                  std::string(status.message()));
             }
           }
         }
@@ -159,7 +157,7 @@ TEST(AesGcmHkdfStreamSegmentDecrypterTest, testWrongDerivedKeySize) {
             ", hkdf_hash = ", EnumToString(hkdf_hash),
             ", ciphertext_segment_size = ", ct_segment_size));
         AesGcmHkdfStreamSegmentDecrypter::Params params;
-        params.ikm = Random::GetRandomBytes(derived_key_size);
+        params.ikm = Random::GetRandomKeyBytes(derived_key_size);
         params.hkdf_hash = hkdf_hash;
         params.derived_key_size = derived_key_size;
         params.ciphertext_offset = 0;
@@ -167,9 +165,9 @@ TEST(AesGcmHkdfStreamSegmentDecrypterTest, testWrongDerivedKeySize) {
         params.associated_data = "associated data";
         auto result = AesGcmHkdfStreamSegmentDecrypter::New(params);
         EXPECT_FALSE(result.ok());
-        EXPECT_EQ(util::error::INVALID_ARGUMENT, result.status().error_code());
+        EXPECT_EQ(absl::StatusCode::kInvalidArgument, result.status().code());
         EXPECT_PRED_FORMAT2(testing::IsSubstring, "must be 16 or 32",
-                            result.status().error_message());
+                            std::string(result.status().message()));
       }
     }
   }
@@ -184,7 +182,8 @@ TEST(AesGcmHkdfStreamSegmentDecrypterTest, testWrongIkmSize) {
             ", hkdf_hash = ", EnumToString(hkdf_hash),
             ", ikm_size_delta = ", ikm_size_delta));
         AesGcmHkdfStreamSegmentDecrypter::Params params;
-        params.ikm = Random::GetRandomBytes(derived_key_size + ikm_size_delta);
+        params.ikm =
+            Random::GetRandomKeyBytes(derived_key_size + ikm_size_delta);
         params.hkdf_hash = hkdf_hash;
         params.derived_key_size = derived_key_size;
         params.ciphertext_offset = 0;
@@ -192,9 +191,9 @@ TEST(AesGcmHkdfStreamSegmentDecrypterTest, testWrongIkmSize) {
         params.associated_data = "associated data";
         auto result = AesGcmHkdfStreamSegmentDecrypter::New(params);
         EXPECT_FALSE(result.ok());
-        EXPECT_EQ(util::error::INVALID_ARGUMENT, result.status().error_code());
+        EXPECT_EQ(absl::StatusCode::kInvalidArgument, result.status().code());
         EXPECT_PRED_FORMAT2(testing::IsSubstring, "ikm too small",
-                            result.status().error_message());
+                            std::string(result.status().message()));
       }
     }
   }
@@ -209,7 +208,7 @@ TEST(AesGcmHkdfStreamSegmentDecrypterTest, testWrongCiphertextOffset) {
             ", hkdf_hash = ", EnumToString(hkdf_hash),
             ", ciphertext_offset = ", ciphertext_offset));
         AesGcmHkdfStreamSegmentDecrypter::Params params;
-        params.ikm = Random::GetRandomBytes(derived_key_size);
+        params.ikm = Random::GetRandomKeyBytes(derived_key_size);
         params.hkdf_hash = hkdf_hash;
         params.derived_key_size = derived_key_size;
         params.ciphertext_offset = ciphertext_offset;
@@ -217,9 +216,9 @@ TEST(AesGcmHkdfStreamSegmentDecrypterTest, testWrongCiphertextOffset) {
         params.associated_data = "associated data";
         auto result = AesGcmHkdfStreamSegmentDecrypter::New(params);
         EXPECT_FALSE(result.ok());
-        EXPECT_EQ(util::error::INVALID_ARGUMENT, result.status().error_code());
+        EXPECT_EQ(absl::StatusCode::kInvalidArgument, result.status().code());
         EXPECT_PRED_FORMAT2(testing::IsSubstring, "must be non-negative",
-                            result.status().error_message());
+                            std::string(result.status().message()));
       }
     }
   }
@@ -242,7 +241,7 @@ TEST(AesGcmHkdfStreamSegmentDecrypterTest, testWrongCiphertextSegmentSize) {
               ", ciphertext_offset = ", ciphertext_offset,
               ", ciphertext_segment_size = ", ct_segment_size));
           AesGcmHkdfStreamSegmentDecrypter::Params params;
-          params.ikm = Random::GetRandomBytes(derived_key_size);
+          params.ikm = Random::GetRandomKeyBytes(derived_key_size);
           params.hkdf_hash = hkdf_hash;
           params.derived_key_size = derived_key_size;
           params.ciphertext_offset = ciphertext_offset;
@@ -250,10 +249,10 @@ TEST(AesGcmHkdfStreamSegmentDecrypterTest, testWrongCiphertextSegmentSize) {
           auto result = AesGcmHkdfStreamSegmentDecrypter::New(params);
           if (ct_segment_size < min_ct_segment_size) {
             EXPECT_FALSE(result.ok());
-            EXPECT_EQ(util::error::INVALID_ARGUMENT,
-                      result.status().error_code());
+            EXPECT_EQ(absl::StatusCode::kInvalidArgument,
+                      result.status().code());
             EXPECT_PRED_FORMAT2(testing::IsSubstring, "too small",
-                                result.status().error_message());
+                                std::string(result.status().message()));
           } else {
             EXPECT_TRUE(result.ok()) << result.status();
           }

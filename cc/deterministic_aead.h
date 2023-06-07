@@ -17,6 +17,8 @@
 #ifndef TINK_DETERMINISTIC_AEAD_H_
 #define TINK_DETERMINISTIC_AEAD_H_
 
+#include <string>
+
 #include "absl/strings/string_view.h"
 #include "tink/util/statusor.h"
 
@@ -40,8 +42,7 @@ class DeterministicAead {
   // The ciphertext allows for checking authenticity and integrity
   // of the associated data, but does not guarantee its secrecy.
   virtual crypto::tink::util::StatusOr<std::string> EncryptDeterministically(
-      absl::string_view plaintext,
-      absl::string_view associated_data) const = 0;
+      absl::string_view plaintext, absl::string_view associated_data) const = 0;
 
   // Decrypts 'ciphertext' with 'associated_data' as associated data,
   // and returns the resulting plaintext.
