@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "93843fb1_fdca93bb",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2023-06-07T18:04:50Z",
+      "side": 1,
+      "message": "Hi Alex, upstream/1.7 looks good. However there is only 4 checks performed instead of 39+ in your cl. Are they only performed before submit?",
+      "revId": "310960e4ee0dd199d01214e2eb6eecabb85d127c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
