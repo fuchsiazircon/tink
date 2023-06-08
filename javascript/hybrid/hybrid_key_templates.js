@@ -86,10 +86,10 @@ class HybridKeyTemplates {
 }
 
 /**
- * @param {PbEllipticCurveType} curveType
- * @param {PbHashType} hkdfHash
- * @param {PbPointFormat} pointFormat
- * @param {PbKeyTemplate} demKeyTemplate
+ * @param {!PbEllipticCurveType} curveType
+ * @param {!PbHashType} hkdfHash
+ * @param {!PbPointFormat} pointFormat
+ * @param {!PbKeyTemplate} demKeyTemplate
  * @param {!Uint8Array} hkdfSalt
  *
  * @return {!PbKeyTemplate}
@@ -113,10 +113,10 @@ const createEciesAeadHkdfKeyTemplate_ = function(
 };
 
 /**
- * @param {PbEllipticCurveType} curveType
- * @param {PbHashType} hkdfHash
- * @param {PbPointFormat} pointFormat
- * @param {PbKeyTemplate} demKeyTemplate
+ * @param {!PbEllipticCurveType} curveType
+ * @param {!PbHashType} hkdfHash
+ * @param {!PbPointFormat} pointFormat
+ * @param {!PbKeyTemplate} demKeyTemplate
  * @param {!Uint8Array} hkdfSalt
  *
  * @return {!PbEciesAeadHkdfParams}
@@ -142,5 +142,4 @@ const createEciesAeadHkdfParams_ = function(
   return params;
 };
 
-goog.exportSymbol('tink.hybrid.HybridKeyTemplates', HybridKeyTemplates);
 exports = HybridKeyTemplates;
