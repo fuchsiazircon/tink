@@ -10,6 +10,7 @@
 
 1. [Introduction](#introduction)
 2. [Getting started](#getting-started)
+3. [Overview](#overview)
 3. [Current status](#current-status)
 4. [Learn more](#learn-more)
 5. [Contact and mailing list](#contact-and-mailing-list)
@@ -39,10 +40,19 @@ at [Real World Crypto 2019](https://rwc.iacr.org/2019/).
 
 ## Getting started
 
-**TIP** The easiest way to get started with Tink is to install
-[Bazel](https://docs.bazel.build/versions/master/install.html), then build, run
-and play with the [`hello world
-examples`](https://github.com/google/tink/tree/master/examples/helloworld).
+Tink primarily uses [Bazel](https://bazel.build) to manage building and testing
+the project.
+
+The recommended way to get started with Tink is to use
+[Bazelisk](https://github.com/bazelbuild/bazelisk). This tool is developed by
+the Bazel team and makes it easy to ensure usage of a version of Bazel that's
+compatible with the project.
+
+As a starting point, the [`hello world
+examples`](https://github.com/google/tink/tree/master/examples/helloworld)
+demonstrate performing simple tasks using Tink in a variety of languages.
+
+## Overview
 
 Tink performs cryptographic tasks via so-called [primitives](docs/PRIMITIVES.md),
 each of which is defined via a corresponding interface that specifies the
@@ -99,8 +109,8 @@ AEAD primitive in Java:
 *   [Java and Android](docs/JAVA-HOWTO.md), [C++](docs/CPP-HOWTO.md),
     [Obj-C](docs/OBJC-HOWTO.md), and [Go](docs/GOLANG-HOWTO.md) are field
     tested and ready for production. The latest version is
-    [1.3.0-rc2](https://github.com/google/tink/releases/tag/v1.3.0-rc2),
-    released on 2019-09-25.
+    [1.3.0](https://github.com/google/tink/releases/tag/v1.3.0), released on
+    2020-03-11.
 
 *   Tink for Python and JavaScript are in active development.
 
@@ -136,9 +146,8 @@ If you want to contribute, please read [CONTRIBUTING](docs/CONTRIBUTING.md)
 and send us pull requests. You can also report bugs or file feature requests.
 
 If you'd like to talk to the developers or get notified about major product
-updates, you may want to subscribe to our [mailing
-list](https://groups.google.com/forum/#!forum/tink-users). To join, simply send
-an empty email to tink-users+subscribe@googlegroups.com.
+updates, you may want to subscribe to our
+[mailing list](https://groups.google.com/forum/#!forum/tink-users).
 
 ## Maintainers
 
