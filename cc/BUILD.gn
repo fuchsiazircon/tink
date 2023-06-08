@@ -1,6 +1,18 @@
-# Copyright 2020 The Fuchsia Authors. All rights reserved.
+# Copyright 2023 The Fuchsia Authors. All rights reserved.
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
+
+# CC Library : input_stream
+source_set("input_stream") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "input_stream.h" ]
+  public_deps = [
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
 
 # CC Library : aead
 source_set("aead") {
@@ -8,8 +20,8 @@ source_set("aead") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "aead.h" ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -20,8 +32,8 @@ source_set("hybrid_decrypt") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "hybrid_decrypt.h" ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -32,8 +44,8 @@ source_set("hybrid_encrypt") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "hybrid_encrypt.h" ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -44,9 +56,9 @@ source_set("mac") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "mac.h" ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -85,12 +97,12 @@ source_set("binary_keyset_reader") {
   ]
   public_deps = [
     ":keyset_reader",
-    "//third_party/abseil-cpp/absl/memory:memory",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/protobuf:protobuf_lite",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/protobuf:protobuf_lite",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -105,14 +117,13 @@ source_set("binary_keyset_writer") {
   ]
   public_deps = [
     ":keyset_writer",
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
-  configs += [ "//build/config:Wno-extra-semi" ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
@@ -123,8 +134,8 @@ source_set("catalogue") {
   sources = [ "catalogue.h" ]
   public_deps = [
     ":key_manager",
-    "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/base:core_headers",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -155,11 +166,11 @@ source_set("primitive_set") {
   ]
   public_deps = [
     ":crypto_format",
-    "//third_party/abseil-cpp/absl/memory:memory",
-    "//third_party/abseil-cpp/absl/synchronization:synchronization",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/synchronization:synchronization",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -182,10 +193,10 @@ source_set("registry") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "registry.h" ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/core:registry_impl",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -205,9 +216,9 @@ source_set("keyset_handle") {
     ":keyset_writer",
     ":primitive_set",
     ":registry",
-    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory:memory",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -239,13 +250,13 @@ source_set("key_manager") {
     "key_manager.h",
   ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/memory:memory",
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -257,8 +268,8 @@ source_set("kms_client") {
   sources = [ "kms_client.h" ]
   public_deps = [
     ":aead",
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -273,12 +284,13 @@ source_set("kms_clients") {
   ]
   public_deps = [
     ":kms_client",
-    "//third_party/abseil-cpp/absl/base:base",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/abseil-cpp/absl/synchronization:synchronization",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/base:base",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/synchronization:synchronization",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+

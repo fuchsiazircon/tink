@@ -1,4 +1,4 @@
-# Copyright 2020 The Fuchsia Authors. All rights reserved.
+# Copyright 2023 The Fuchsia Authors. All rights reserved.
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
@@ -11,7 +11,6 @@ source_set("aead_wrapper") {
     "aead_wrapper.h",
   ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:crypto_format",
     "//third_party/tink/cc:primitive_set",
@@ -21,6 +20,7 @@ source_set("aead_wrapper") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -42,12 +42,12 @@ source_set("aead_config") {
     ":kms_aead_key_manager",
     ":kms_envelope_aead_key_manager",
     ":xchacha20_poly1305_key_manager",
-    "//third_party/abseil-cpp/absl/base:core_headers",
-    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/tink/cc/config:config_util",
     "//third_party/tink/cc/mac:mac_config",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/proto:config_proto",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/memory:memory",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -78,7 +78,6 @@ source_set("aes_eax_key_manager") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "aes_eax_key_manager.h" ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc/core:core/key_type_manager",
     "//third_party/tink/cc/subtle:aes_eax_boringssl",
@@ -90,6 +89,7 @@ source_set("aes_eax_key_manager") {
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/cc/util:validation",
     "//third_party/tink/proto:aes_eax_proto",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -100,21 +100,21 @@ source_set("aes_gcm_key_manager") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "aes_gcm_key_manager.h" ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/base:base",
     "//third_party/tink/cc:aead",
-    "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc/core:core/key_type_manager",
+    "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc/subtle:aes_gcm_boringssl",
     "//third_party/tink/cc/subtle:random",
     "//third_party/tink/cc/util:constants",
     "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:input_stream_util",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/cc/util:validation",
     "//third_party/tink/proto:aes_gcm_proto",
-    "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -125,7 +125,6 @@ source_set("aes_gcm_siv_key_manager") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "aes_gcm_siv_key_manager.h" ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/base:base",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc/core:core/key_type_manager",
     "//third_party/tink/cc/subtle:aes_gcm_siv_boringssl",
@@ -139,6 +138,7 @@ source_set("aes_gcm_siv_key_manager") {
     "//third_party/tink/proto:aes_gcm_siv_proto",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/base:base",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -152,11 +152,10 @@ source_set("aes_ctr_hmac_aead_key_manager") {
     "aes_ctr_hmac_aead_key_manager.h",
   ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/base:base",
     "//third_party/tink/cc:aead",
+    "//third_party/tink/cc/core:core/key_type_manager",
     "//third_party/tink/cc:mac",
     "//third_party/tink/cc:registry",
-    "//third_party/tink/cc/core:core/key_type_manager",
     "//third_party/tink/cc/mac:hmac_key_manager",
     "//third_party/tink/cc/subtle:aes_ctr_boringssl",
     "//third_party/tink/cc/subtle:encrypt_then_authenticate",
@@ -172,6 +171,7 @@ source_set("aes_ctr_hmac_aead_key_manager") {
     "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/base:base",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -182,7 +182,6 @@ source_set("xchacha20_poly1305_key_manager") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "xchacha20_poly1305_key_manager.h" ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc/core:core/key_type_manager",
     "//third_party/tink/cc/subtle:random",
@@ -194,6 +193,7 @@ source_set("xchacha20_poly1305_key_manager") {
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/cc/util:validation",
     "//third_party/tink/proto:xchacha20_poly1305_proto",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -204,15 +204,15 @@ source_set("kms_aead_key_manager") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "kms_aead_key_manager.h" ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:aead",
-    "//third_party/tink/cc:kms_clients",
     "//third_party/tink/cc/core:core/key_type_manager",
+    "//third_party/tink/cc:kms_clients",
     "//third_party/tink/cc/util:constants",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/cc/util:validation",
     "//third_party/tink/proto:kms_aead_proto",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -226,7 +226,6 @@ source_set("kms_envelope_aead") {
     "kms_envelope_aead.h",
   ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:errors",
@@ -234,6 +233,8 @@ source_set("kms_envelope_aead") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/base:endian",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -248,12 +249,10 @@ source_set("kms_envelope_aead_key_manager") {
   ]
   public_deps = [
     ":kms_envelope_aead",
-    "//third_party/abseil-cpp/absl/memory:memory",
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:aead",
+    "//third_party/tink/cc/core:core/key_type_manager",
     "//third_party/tink/cc:kms_client",
     "//third_party/tink/cc:kms_clients",
-    "//third_party/tink/cc/core:core/key_type_manager",
     "//third_party/tink/cc/util:constants",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:protobuf_helper",
@@ -261,6 +260,9 @@ source_set("kms_envelope_aead_key_manager") {
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/cc/util:validation",
     "//third_party/tink/proto:kms_envelope_proto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+

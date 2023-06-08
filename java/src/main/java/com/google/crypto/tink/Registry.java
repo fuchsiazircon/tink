@@ -21,7 +21,9 @@ import com.google.crypto.tink.proto.KeyStatusType;
 import com.google.crypto.tink.proto.KeyTemplate;
 import com.google.crypto.tink.proto.Keyset;
 import com.google.protobuf.ByteString;
+import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.MessageLite;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
 import java.util.Collections;
 import java.util.Set;
@@ -76,6 +78,9 @@ public final class Registry {
   private static final ConcurrentMap<String, KeyManagerContainer> keyManagerMap =
       new ConcurrentHashMap<>(); // typeUrl -> KeyManager mapping
 
+  private static final ConcurrentMap<String, KeyDeriverContainer> keyDeriverMap =
+      new ConcurrentHashMap<>(); // typeUrl -> deriver (created out of KeyTypeManager).
+
   private static final ConcurrentMap<String, Boolean> newKeyAllowedMap =
       new ConcurrentHashMap<>(); // typeUrl -> newKeyAllowed mapping
 
@@ -115,6 +120,15 @@ public final class Registry {
      * as first argument with "registerAsymmetricKeyManagers". Null otherwise.
      */
     Class<?> publicKeyManagerClassOrNull();
+
+    /**
+     * Parses a key into a corresponding message lite. Only works if the key type has been
+     * registered with a KeyTypeManager, returns null otherwise.
+     *
+     * <p>Can throw exceptions if validation fails or if parsing fails.
+     */
+    MessageLite parseKey(ByteString serializedKey)
+        throws GeneralSecurityException, InvalidProtocolBufferException;
   }
 
   private static <P> KeyManagerContainer createContainerFor(KeyManager<P> keyManager) {
@@ -149,6 +163,12 @@ public final class Registry {
 
       @Override
       public Class<?> publicKeyManagerClassOrNull() {
+        return null;
+      }
+
+      @Override
+      public MessageLite parseKey(ByteString serializedKey)
+          throws GeneralSecurityException, InvalidProtocolBufferException {
         return null;
       }
     };
@@ -187,6 +207,14 @@ public final class Registry {
       @Override
       public Class<?> publicKeyManagerClassOrNull() {
         return null;
+      }
+
+      @Override
+      public MessageLite parseKey(ByteString serializedKey)
+          throws GeneralSecurityException, InvalidProtocolBufferException {
+        KeyProtoT result = localKeyManager.parseKey(serializedKey);
+        localKeyManager.validateKey(result);
+        return result;
       }
     };
   }
@@ -232,6 +260,54 @@ public final class Registry {
       public Class<?> publicKeyManagerClassOrNull() {
         return localPublicKeyManager.getClass();
       }
+
+      @Override
+      public MessageLite parseKey(ByteString serializedKey)
+          throws GeneralSecurityException, InvalidProtocolBufferException {
+        KeyProtoT result = localPrivateKeyManager.parseKey(serializedKey);
+        localPrivateKeyManager.validateKey(result);
+        return result;
+      }
+    };
+  }
+
+  private static interface KeyDeriverContainer {
+    KeyData deriveKey(ByteString serializedKeyFormat, InputStream stream)
+        throws GeneralSecurityException;
+  }
+
+  private static <KeyProtoT extends MessageLite> KeyDeriverContainer createDeriverFor(
+      final KeyTypeManager<KeyProtoT> keyManager) {
+    return new KeyDeriverContainer() {
+      private <KeyFormatProtoT extends MessageLite> MessageLite deriveKeyWithFactory(
+          ByteString serializedKeyFormat,
+          InputStream stream,
+          KeyTypeManager.KeyFactory<KeyFormatProtoT, KeyProtoT> keyFactory)
+          throws GeneralSecurityException {
+        KeyFormatProtoT keyFormat;
+        try {
+          keyFormat = keyFactory.parseKeyFormat(serializedKeyFormat);
+        } catch (InvalidProtocolBufferException e) {
+          throw new GeneralSecurityException("parsing key format failed in deriveKey", e);
+        }
+        keyFactory.validateKeyFormat(keyFormat);
+        return keyFactory.deriveKey(keyFormat, stream);
+      }
+
+      @Override
+      public KeyData deriveKey(ByteString serializedKeyFormat, InputStream stream)
+          throws GeneralSecurityException {
+        KeyTypeManager.KeyFactory<?, KeyProtoT> keyFactory;
+        keyFactory = keyManager.keyFactory();
+        MessageLite keyValue = deriveKeyWithFactory(serializedKeyFormat, stream, keyFactory);
+        KeyData keyData =
+            KeyData.newBuilder()
+                .setTypeUrl(keyManager.getKeyType())
+                .setValue(keyValue.toByteString())
+                .setKeyMaterialType(keyManager.keyMaterialType())
+                .build();
+        return keyData;
+      }
     };
   }
 
@@ -253,6 +329,7 @@ public final class Registry {
    */
   static synchronized void reset() {
     keyManagerMap.clear();
+    keyDeriverMap.clear();
     newKeyAllowedMap.clear();
     catalogueMap.clear();
     primitiveWrapperMap.clear();
@@ -415,6 +492,7 @@ public final class Registry {
     ensureKeyManagerInsertable(typeUrl, manager.getClass(), newKeyAllowed);
     if (!keyManagerMap.containsKey(typeUrl)) {
       keyManagerMap.put(typeUrl, createContainerFor(manager));
+      keyDeriverMap.put(typeUrl, createDeriverFor(manager));
     }
     newKeyAllowedMap.put(typeUrl, Boolean.valueOf(newKeyAllowed));
   }
@@ -474,10 +552,13 @@ public final class Registry {
       keyManagerMap.put(
           privateTypeUrl,
           createPrivateKeyContainerFor(privateKeyTypeManager, publicKeyTypeManager));
+      keyDeriverMap.put(privateTypeUrl, createDeriverFor(privateKeyTypeManager));
     }
     newKeyAllowedMap.put(privateTypeUrl, newKeyAllowed);
     if (!keyManagerMap.containsKey(publicTypeUrl)) {
       keyManagerMap.put(publicTypeUrl, createContainerFor(publicKeyTypeManager));
+      // We do not allow key derivation for public key types. It doesn't seem like this would make
+      // sense.
     }
     newKeyAllowedMap.put(publicTypeUrl, false);
   }
@@ -598,12 +679,11 @@ public final class Registry {
     return b.toString();
   }
 
-  @SuppressWarnings("unchecked")
   private static <P> KeyManager<P> getKeyManagerInternal(String typeUrl, Class<P> primitiveClass)
       throws GeneralSecurityException {
     KeyManagerContainer container = getKeyManagerContainerOrThrow(typeUrl);
     if (primitiveClass == null) {
-      @SuppressWarnings("Unchecked")  // Only called from deprecated functions; unavoidable there.
+      @SuppressWarnings("unchecked")  // Only called from deprecated functions; unavoidable there.
       KeyManager<P> result = (KeyManager<P>) container.getUntypedKeyManager();
       return result;
     }
@@ -675,6 +755,27 @@ public final class Registry {
     } else {
       throw new GeneralSecurityException("newKey-operation not permitted for key type " + typeUrl);
     }
+  }
+
+  /**
+   * Method to derive a key, using the given {@param keyTemplate}, with the randomness as provided
+   * by the second argument.
+   *
+   * <p>This method is on purpose not in the public interface. Calling it twice using different key
+   * templates and the same randomness can completely destroy any security in a system, so we
+   * prevent this by making it accessible only to safe call sites.
+   *
+   * <p>This functions ignores {@code keyTemplate.getOutputPrefix()}.
+   */
+  static synchronized KeyData deriveKey(KeyTemplate keyTemplate, InputStream randomStream)
+      throws GeneralSecurityException {
+    String typeUrl = keyTemplate.getTypeUrl();
+    if (!keyDeriverMap.containsKey(typeUrl)) {
+      throw new GeneralSecurityException(
+          "No keymanager registered or key manager cannot derive keys for " + typeUrl);
+    }
+    KeyDeriverContainer deriver = keyDeriverMap.get(typeUrl);
+    return deriver.deriveKey(keyTemplate.getValue(), randomStream);
   }
 
   /**
@@ -938,5 +1039,16 @@ public final class Registry {
           "No wrapper found for " + primitiveSet.getPrimitiveClass().getName());
     }
     return wrapper.wrap(primitiveSet);
+  }
+
+  /**
+   * Returns the key proto in the keyData if a corresponding key type manager was registered.
+   * Returns null if the key type was registered with a {@link KeyManager} (and not a {@link
+   * KeyTypeManager}).
+   */
+  static MessageLite parseKeyData(KeyData keyData)
+      throws GeneralSecurityException, InvalidProtocolBufferException {
+    KeyManagerContainer container = getKeyManagerContainerOrThrow(keyData.getTypeUrl());
+    return container.parseKey(keyData.getValue());
   }
 }

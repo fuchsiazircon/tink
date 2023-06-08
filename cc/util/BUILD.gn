@@ -1,4 +1,4 @@
-# Copyright 2020 The Fuchsia Authors. All rights reserved.
+# Copyright 2023 The Fuchsia Authors. All rights reserved.
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
@@ -35,11 +35,11 @@ source_set("enums") {
     "enums.h",
   ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/subtle:common_enums",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:ecdsa_proto",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -95,3 +95,20 @@ source_set("protobuf_helper") {
   public_deps = [ "//third_party/protobuf:protobuf_lite" ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+
+# CC Library : input_stream_util
+source_set("input_stream_util") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "input_stream_util.cc",
+    "input_stream_util.h",
+  ]
+  public_deps = [
+    ":statusor",
+    "//third_party/tink/cc:input_stream",
+    "//third_party/abseil-cpp/absl/strings:strings",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
