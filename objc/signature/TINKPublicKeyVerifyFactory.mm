@@ -27,7 +27,6 @@
 #import "objc/util/TINKErrors.h"
 
 #include "tink/keyset_handle.h"
-#include "tink/signature/public_key_verify_factory.h"
 #include "tink/util/status.h"
 
 @implementation TINKPublicKeyVerifyFactory
@@ -44,11 +43,11 @@
     return nil;
   }
   id<TINKPublicKeyVerify> publicKeyVerify =
-      [[TINKPublicKeyVerifyInternal alloc] initWithCCPublicKeyVerify:std::move(st.ValueOrDie())];
+      [[TINKPublicKeyVerifyInternal alloc] initWithCCPublicKeyVerify:std::move(st.value())];
   if (!publicKeyVerify) {
     if (error) {
       *error = TINKStatusToError(crypto::tink::util::Status(
-          crypto::tink::util::error::RESOURCE_EXHAUSTED, "Cannot initialize TINKPublicKeyVerify"));
+          absl::StatusCode::kResourceExhausted, "Cannot initialize TINKPublicKeyVerify"));
     }
     return nil;
   }

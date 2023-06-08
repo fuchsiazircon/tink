@@ -16,6 +16,8 @@
  **************************************************************************
  */
 
+#ifdef __cplusplus
+
 #import "objc/TINKPublicKeyVerify.h"
 
 #import <Foundation/Foundation.h>
@@ -30,7 +32,7 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @interface TINKPublicKeyVerifyInternal : NSObject <TINKPublicKeyVerify>
 
-- (nullable instancetype)init NS_UNAVAILABLE;
+- (instancetype)init NS_UNAVAILABLE;
 
 - (nullable instancetype)initWithCCPublicKeyVerify:
     (std::unique_ptr<crypto::tink::PublicKeyVerify>)ccPublicKeyVerify NS_DESIGNATED_INITIALIZER;
@@ -40,3 +42,5 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 NS_ASSUME_NONNULL_END
+
+#endif  // __cplusplus

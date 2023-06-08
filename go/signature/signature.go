@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -15,39 +17,7 @@
 // Package signature provides implementations of the Signer and Verifier
 // primitives.
 //
-// To sign data using Tink you can use ECDSA or ED25519 key templates.
-//
-// Example:
-//
-//   package main
-//
-//   import (
-//       "fmt"
-//
-//       "github.com/google/tink/go/signature"
-//       "github.com/google/tink/go/keyset"
-//   )
-//
-//   func main() {
-//
-//       kh, err := keyset.NewHandle(signature.ECDSAP256KeyTemplate()) // other key templates can also be used
-//       if err != nil {
-//           // handle the error
-//       }
-//
-//       s := signature.NewSigner(kh)
-//
-//       a , err := s.Sign([]byte("this data needs to be signed"))
-//       if err != nil {
-//           // handle error
-//       }
-//
-//       v := signature.NewVerifier(kh)
-//
-//       if err := v.Verify(a, []byte("this data needs to be signed")); err != nil {
-//           // handle error
-//       }
-//   }
+// To sign data using Tink you can use ECDSA, ED25519 or RSA-SSA-PKCS1 key templates.
 package signature
 
 import (
@@ -58,18 +28,26 @@ import (
 
 func init() {
 	// ECDSA
-	if err := registry.RegisterKeyManager(newECDSASignerKeyManager()); err != nil {
+	if err := registry.RegisterKeyManager(new(ecdsaSignerKeyManager)); err != nil {
 		panic(fmt.Sprintf("signature.init() failed: %v", err))
 	}
-	if err := registry.RegisterKeyManager(newECDSAVerifierKeyManager()); err != nil {
+	if err := registry.RegisterKeyManager(new(ecdsaVerifierKeyManager)); err != nil {
 		panic(fmt.Sprintf("signature.init() failed: %v", err))
 	}
 
 	// ED25519
-	if err := registry.RegisterKeyManager(newED25519SignerKeyManager()); err != nil {
+	if err := registry.RegisterKeyManager(new(ed25519SignerKeyManager)); err != nil {
 		panic(fmt.Sprintf("signature.init() failed: %v", err))
 	}
-	if err := registry.RegisterKeyManager(newED25519VerifierKeyManager()); err != nil {
+	if err := registry.RegisterKeyManager(new(ed25519VerifierKeyManager)); err != nil {
+		panic(fmt.Sprintf("signature.init() failed: %v", err))
+	}
+
+	// RSA SSA PKCS1
+	if err := registry.RegisterKeyManager(new(rsaSSAPKCS1SignerKeyManager)); err != nil {
+		panic(fmt.Sprintf("signature.init() failed: %v", err))
+	}
+	if err := registry.RegisterKeyManager(new(rsaSSAPKCS1VerifierKeyManager)); err != nil {
 		panic(fmt.Sprintf("signature.init() failed: %v", err))
 	}
 }

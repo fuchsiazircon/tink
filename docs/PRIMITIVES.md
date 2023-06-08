@@ -2,78 +2,74 @@
 
 [Tink](https://github.com/google/tink) performs cryptographic tasks via
 so-called _primitives_, which provide an abstract representation of the provided
-functionality.  Currently Tink supports the following cryptographic operations
-via the corresponding primitives:
+functionality. Tink primitives encompass the following cryptographic operations
+and are supported via the corresponding interfaces:
 
--   authenticated encryption with associated data (primitive: AEAD)
--   *streaming* authenticated encryption with associated data (primitive:
-    StreamingAead)
--   *deterministic* authenticated encryption with associated data (primitive:
-    DeterministicAead)
--   message authentication codes (primitive: MAC),
--   digital signatures (primitives: PublicKeySign and PublicKeyVerify)
--   hybrid encryption (primitives: HybridEncrypt and HybridDecrypt).
+| **Primitive**                                       | **Interfaces**                 |
+| --------------------------------------------------- | ------------------------------ |
+| Authenticated Encryption with Associated Data (AEAD)| AEAD                           |
+| *Streaming* AEAD                                    | StreamingAEAD                  |
+| *Deterministic* AEAD                                | DeterministicAEAD              |
+| Message Authentication Code (MAC)                   | MAC                            |
+| Pseudo Random Function Family (PRF)                 | Prf, PrfSet                    |
+| Hybrid encryption                                   | HybridEncrypt, HybridDecrypt   |
+| Digital signatures                                  | PublicKeySign, PublicKeyVerify |
 
-The tables in the section below summarise the current implementations of
+The interface names above correspond with the Java implementation. Other
+language implementations may have modified interface names due to differing
+naming conventions.
+
+The tables in the section below summarize the current implementations of
 primitives available in the corresponding languages, and the subsequent sections
 describe the main properties of Tink primitives.
 
 ## Supported primitives and their implementations
 
-**Primitive**      | **Java** | **C++** | **ObjC** | **Go**
------------------- | -------- | ------- | -------- | ------
-AEAD               | yes      | yes     | yes      | yes
-Streaming AEAD     | yes      | yes     | no       | no
-Deterministic AEAD | yes      | yes     | yes      | yes
-MAC                | yes      | yes     | yes      | yes
-Digital Signatures | yes      | yes     | yes      | yes
-Hybrid Encryption  | yes      | yes     | yes      | yes
+### Primitives supported by language
 
-In development: JavaScript and Python.
+**Primitive**      | **Java** | **C++** | **Objective-C** | **Go** | **Python**
+------------------ | :------: | :-----: | :-------------: | :----: | :--------:
+AEAD               | yes      | yes     | yes             | yes    | yes
+Streaming AEAD     | yes      | yes     | **no**          | yes    | yes
+Deterministic AEAD | yes      | yes     | yes             | yes    | yes
+MAC                | yes      | yes     | yes             | yes    | yes
+PRF                | yes      | yes     | **no**          | yes    | yes
+Digital signatures | yes      | yes     | yes             | yes    | yes
+Hybrid encryption  | yes      | yes     | yes             | yes    | yes
 
-### Java
+JavaScript is currently under development.
 
-Primitive          | Java Implementations
------------------- | ---------------------------------------------------------------------------------
-AEAD               | AES-EAX, AES-GCM, AES-CTR-HMAC, KMS Envelope, CHACHA20-POLY1305, XCHACHA-POLY1305
-Streaming AEAD     | AES-GCM-HKDF-STREAMING, AES-CTR-HMAC-STREAMING
-Deterministic AEAD | AES-SIV
-MAC                | HMAC-SHA2
-Digital Signatures | ECDSA over NIST curves, Ed25519, RSA-SSA-PKCS1, RSA-SSA-PSS
-Hybrid Encryption  | ECIES with AEAD and HKDF
+### Primitive implementations supported by language
 
-### C++
+| **Primitive**      | **Implementation**                | **Java** | **C++ (BoringSSL)** | **C++ (OpenSSL)** | **Objective-C** | **Go**     | **Python** |
+| ------------------ | --------------------------------- | :------: | :-----------------: | :---------------: | :-------------: | :--------: | :--------: |
+| AEAD               | AES-GCM                           | yes      | yes                 | yes               | yes             | yes        | yes        |
+|                    | AES-GCM-SIV                       | yes      | yes                 | **no**            | **no**          | **no**     | **no**     |
+|                    | AES-CTR-HMAC                      | yes      | yes                 | yes               | yes             | yes        | yes        |
+|                    | AES-EAX                           | yes      | yes                 | yes               | yes             | **no**     | yes        |
+|                    | KMS Envelope                      | yes      | yes                 | yes               | **no**          | yes        | yes        |
+|                    | CHACHA20-POLY1305                 | yes      | **no**              | **no**            | **no**          | yes        | **no**     |
+|                    | XCHACHA20-POLY1305                | yes      | yes                 | **no**            | yes             | yes        | yes        |
+| Streaming AEAD     | AES-GCM-HKDF-STREAMING            | yes      | yes                 | yes               | **no**          | yes        | yes        |
+|                    | AES-CTR-HMAC-STREAMING            | yes      | yes                 | yes               | **no**          | yes        | yes        |
+| Deterministic AEAD | AES-SIV                           | yes      | yes                 | yes               | yes             | yes        | yes        |
+| MAC                | HMAC-SHA2                         | yes      | yes                 | yes               | yes             | yes        | yes        |
+|                    | AES-CMAC                          | yes      | yes                 | yes               | yes             | yes        | yes        |
+| PRF                | HKDF-SHA2                         | yes      | yes                 | yes               | **no**          | yes        | yes        |
+|                    | HMAC-SHA2                         | yes      | yes                 | yes               | **no**          | yes        | yes        |
+|                    | AES-CMAC                          | yes      | yes                 | yes               | **no**          | yes        | yes        |
+| Digital Signatures | ECDSA over NIST curves            | yes      | yes                 | yes \*            | yes             | yes        | yes        |
+|                    | Ed25519                           | yes      | yes                 | yes               | yes             | yes        | yes        |
+|                    | RSA-SSA-PKCS1                     | yes      | yes                 | yes               | yes             | **no**     | yes        |
+|                    | RSA-SSA-PSS                       | yes      | yes                 | yes               | yes             | **no**     | yes        |
+| Hybrid Encryption  | HPKE                              | yes      | yes                 | **no**            | **no**          | yes        | yes        |
+|                    | ECIES with AEAD                   | yes      | yes                 | yes               | yes             | yes        | yes        |
+|                    | ECIES with DeterministicAEAD      | yes      | yes                 | yes               | **no**          | yes        | yes        |
+|                    | HKDF                              | yes      | yes                 | yes               | yes             | yes        | yes        |
 
-Primitive          | C++ Implementations
------------------- | ----------------------------------------------------------------
-AEAD               | AES-GCM, AES-CTR-HMAC, AES-EAX, KMS Envelope, XCHACHA20-POLY1305
-Streaming AEAD     | AES-GCM-HKDF-STREAMING, AES-CTR-HMAC-STREAMING
-Deterministic AEAD | AES-SIV
-MAC                | HMAC-SHA2, AES-CMAC
-Digital Signatures | ECDSA over NIST curves, Ed25519, RSA-SSA-PKCS1, RSA-SSA-PSS
-Hybrid Encryption  | ECIES with AEAD and HKDF
+\* EC key creation from seed (`DeriveKey`) is unsupported.
 
-### Objective-C
-
-Primitive          | Objective-C Implementations
------------------- | -----------------------------------------------------------
-AEAD               | AES-GCM, AES-CTR-HMAC, AES-EAX, XCHACHA20-POLY1305
-Deterministic AEAD | AES-SIV
-MAC                | HMAC-SHA2
-Digital Signatures | ECDSA over NIST curves, Ed25519, RSA-SSA-PKCS1, RSA-SSA-PSS
-Hybrid Encryption  | ECIES with AEAD and HKDF
-
-### Golang
-
-Primitive          | Golang Implementations
------------------- | ----------------------------------------------------------
-AEAD               | AES-GCM, AES-CTR-HMAC, CHACHA20-PLOY1305, XCHACHA-POLY1305
-Deterministic AEAD | AES-SIV
-MAC                | HMAC-SHA2
-Digital Signatures | ECDSA over NIST curves, Ed25519
-Hybrid Encryption  | ECIES with AEAD and HKDF
-
-## General properties of all primitives:
+## General properties of all primitives
 
 - stateless (hence thread-safe)
 - copy-safe (for the parameters)
@@ -191,6 +187,41 @@ Minimal properties:
   keys)
 - at least 80-bit authentication strength
 
+## Pseudo Random Function Families
+
+The PRF set primitive allows to redact data in a deterministic fashion, for
+example personal identifiable information or internal IDs, or to come up with a
+user ID from user information without revealing said information in the ID. This
+allows someone with access to the output of the PRF without access to the key do
+some types of analysis, while limiting others.
+
+Note that while in theory PRFs can be used in other ways, for example for
+encryption or message authentication, the corresponding primitives should only
+be used for these use cases.
+
+WARNING: Since PRFs operate deterministically on their input, using a PRF to
+redact will not automatically provide anonymity, but only provide pseudonymity.
+It is an important tool to build privacy aware systems, but has to be used
+carefully.
+
+Minimal properties:
+
+-   without knowledge of the key the PRF is indistinguishable from a random
+    function
+-   at least 128-bit security, also in multi-user scenarios (when an attacker is
+    not targeting a specific key, but any key from a set of up to 2<sup>32</sup>
+    keys)
+-   at least 16 byte of output available
+
+WARNING: While HMAC-SHA-2 and HKDF-SHA-2 behave like a cryptographically secure
+hash function if the key is revealed, and still provide some protection against
+revealing the input, AES-CMAC is only secure as long as the key is secure.
+
+Since Tink operates on key sets, this primitive exposes a corresponding set of
+PRFs instead of a single PRF. The PRFs are indexed by a 32 bit key id. This can
+be used to rotate the key used to redact a piece of information, without losing
+the previous association.
+
 ## Hybrid Encryption
 
 Hybrid Encryption combines the efficiency of symmetric encryption with the
@@ -228,6 +259,9 @@ _context info_ to the ciphertext in various ways, for example:
 - use context\_info as "CtxInfo"-input for HKDF (if the implementation uses HKDF
   as key derivation function, cf.
   [RFC 5869](https://tools.ietf.org/html/rfc5869)).
+
+Furthermore, the DataEncapsulationMechanism can be achieved using either an Aead
+primitive or a Determinisitic Aead.
 
 Minimal properties:
 

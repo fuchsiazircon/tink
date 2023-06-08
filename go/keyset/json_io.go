@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -16,25 +18,25 @@ package keyset
 
 import (
 	"io"
+	"io/ioutil"
 
-	"github.com/golang/protobuf/jsonpb"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
-	"github.com/golang/protobuf/proto"
-
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 // JSONReader deserializes a keyset from json format.
 type JSONReader struct {
 	r io.Reader
-	j *jsonpb.Unmarshaler
+	j *protojson.UnmarshalOptions
 }
 
 // NewJSONReader returns new JSONReader that will read from r.
 func NewJSONReader(r io.Reader) *JSONReader {
 	return &JSONReader{
 		r: r,
-		j: &jsonpb.Unmarshaler{},
+		j: &protojson.UnmarshalOptions{},
 	}
 }
 
@@ -59,21 +61,26 @@ func (bkr *JSONReader) ReadEncrypted() (*tinkpb.EncryptedKeyset, error) {
 }
 
 func (bkr *JSONReader) readJSON(r io.Reader, msg proto.Message) error {
-	return bkr.j.Unmarshal(r, msg)
+	b, err := ioutil.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	return bkr.j.Unmarshal(b, msg)
 }
 
-// JSONWriter serializes a keyset into binary proto format.
+// JSONWriter serializes a keyset into json format.
 type JSONWriter struct {
 	w io.Writer
-	j *jsonpb.Marshaler
+	j *protojson.MarshalOptions
 }
 
 // NewJSONWriter returns a new JSONWriter that will write to w.
 func NewJSONWriter(w io.Writer) *JSONWriter {
 	return &JSONWriter{
 		w: w,
-		j: &jsonpb.Marshaler{
-			EmitDefaults: true,
+		j: &protojson.MarshalOptions{
+			EmitUnpopulated: true,
+			Indent:          "",
 		},
 	}
 }
@@ -89,5 +96,10 @@ func (bkw *JSONWriter) WriteEncrypted(keyset *tinkpb.EncryptedKeyset) error {
 }
 
 func (bkw *JSONWriter) writeJSON(w io.Writer, msg proto.Message) error {
-	return bkw.j.Marshal(w, msg)
+	b, err := bkw.j.Marshal(msg)
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(b)
+	return err
 }

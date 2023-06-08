@@ -16,15 +16,21 @@
 
 #include "tink/signature/rsa_ssa_pss_verify_key_manager.h"
 
+#include <string>
+
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "absl/status/status.h"
 #include "absl/strings/escaping.h"
 #include "openssl/rsa.h"
+#include "tink/internal/bn_util.h"
+#include "tink/internal/rsa_util.h"
+#include "tink/internal/ssl_unique_ptr.h"
 #include "tink/public_key_sign.h"
 #include "tink/public_key_verify.h"
 #include "tink/signature/rsa_ssa_pss_sign_key_manager.h"
 #include "tink/subtle/rsa_ssa_pss_sign_boringssl.h"
-#include "tink/subtle/subtle_util_boringssl.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 #include "tink/util/test_matchers.h"
@@ -44,8 +50,8 @@ using ::google::crypto::tink::RsaSsaPssKeyFormat;
 using ::google::crypto::tink::RsaSsaPssPrivateKey;
 using ::google::crypto::tink::RsaSsaPssPublicKey;
 using ::testing::Eq;
-using ::testing::Not;
 using ::testing::HasSubstr;
+using ::testing::Not;
 
 TEST(RsaSsaPssVerifyKeyManagerTest, Basics) {
   EXPECT_THAT(RsaSsaPssVerifyKeyManager().get_version(), Eq(0));
@@ -70,11 +76,10 @@ RsaSsaPssKeyFormat CreateKeyFormat(HashType sig_hash, HashType mgf1_hash,
   params->set_salt_length(salt_length);
   key_format.set_modulus_size_in_bits(modulus_size_in_bits);
 
-  bssl::UniquePtr<BIGNUM> e(BN_new());
+  internal::SslUniquePtr<BIGNUM> e(BN_new());
   BN_set_word(e.get(), public_exponent);
   key_format.set_public_exponent(
-      subtle::SubtleUtilBoringSSL::bn2str(e.get(), BN_num_bytes(e.get()))
-          .ValueOrDie());
+      internal::BignumToString(e.get(), BN_num_bytes(e.get())).value());
 
   return key_format;
 }
@@ -84,13 +89,13 @@ RsaSsaPssKeyFormat ValidKeyFormat() {
 }
 
 RsaSsaPssPrivateKey CreateValidPrivateKey() {
-  return RsaSsaPssSignKeyManager().CreateKey(ValidKeyFormat()).ValueOrDie();
+  return RsaSsaPssSignKeyManager().CreateKey(ValidKeyFormat()).value();
 }
 
 RsaSsaPssPublicKey CreateValidPublicKey() {
   return RsaSsaPssSignKeyManager()
       .GetPublicKey(CreateValidPrivateKey())
-      .ValueOrDie();
+      .value();
 }
 
 // Checks that a public key generaed by the SignKeyManager is considered valid.
@@ -131,8 +136,14 @@ TEST(RsaSsaPssVerifyKeyManagerTest, ValidateKeyFormatSmallModulusDisallowed) {
   key.set_n("\x23");
   key.set_e("\x3");
   EXPECT_THAT(RsaSsaPssVerifyKeyManager().ValidateKey(key),
-              StatusIs(util::error::INVALID_ARGUMENT,
+              StatusIs(absl::StatusCode::kInvalidArgument,
                        HasSubstr("only modulus size >= 2048")));
+}
+
+TEST(RsaSsaPssVerifyKeyManagerTest, NegativeSaltLengthFails) {
+  RsaSsaPssPublicKey key = CreateValidPublicKey();
+  key.mutable_params()->set_salt_length(-5);
+  EXPECT_THAT(RsaSsaPssVerifyKeyManager().ValidateKey(key), Not(IsOk()));
 }
 
 TEST(RsaSsaPssSignKeyManagerTest, Create) {
@@ -140,20 +151,20 @@ TEST(RsaSsaPssSignKeyManagerTest, Create) {
       CreateKeyFormat(HashType::SHA256, HashType::SHA256, 32, 3072, RSA_F4);
   StatusOr<RsaSsaPssPrivateKey> private_key_or =
       RsaSsaPssSignKeyManager().CreateKey(key_format);
-  ASSERT_THAT(private_key_or.status(), IsOk());
-  RsaSsaPssPrivateKey private_key = private_key_or.ValueOrDie();
+  ASSERT_THAT(private_key_or, IsOk());
+  RsaSsaPssPrivateKey private_key = private_key_or.value();
   RsaSsaPssPublicKey public_key =
-      RsaSsaPssSignKeyManager().GetPublicKey(private_key).ValueOrDie();
+      RsaSsaPssSignKeyManager().GetPublicKey(private_key).value();
 
-  subtle::SubtleUtilBoringSSL::RsaPrivateKey private_key_subtle;
+  internal::RsaPrivateKey private_key_subtle;
   private_key_subtle.n = private_key.public_key().n();
   private_key_subtle.e = private_key.public_key().e();
-  private_key_subtle.d = private_key.d();
-  private_key_subtle.p = private_key.p();
-  private_key_subtle.q = private_key.q();
-  private_key_subtle.dp = private_key.dp();
-  private_key_subtle.dq = private_key.dq();
-  private_key_subtle.crt = private_key.crt();
+  private_key_subtle.d = util::SecretDataFromStringView(private_key.d());
+  private_key_subtle.p = util::SecretDataFromStringView(private_key.p());
+  private_key_subtle.q = util::SecretDataFromStringView(private_key.q());
+  private_key_subtle.dp = util::SecretDataFromStringView(private_key.dp());
+  private_key_subtle.dq = util::SecretDataFromStringView(private_key.dq());
+  private_key_subtle.crt = util::SecretDataFromStringView(private_key.crt());
 
   auto direct_signer_or = subtle::RsaSsaPssSignBoringSsl::New(
       private_key_subtle, {crypto::tink::subtle::HashType::SHA256,
@@ -161,13 +172,12 @@ TEST(RsaSsaPssSignKeyManagerTest, Create) {
 
   auto verifier_or =
       RsaSsaPssVerifyKeyManager().GetPrimitive<PublicKeyVerify>(public_key);
-  ASSERT_THAT(verifier_or.status(), IsOk());
+  ASSERT_THAT(verifier_or, IsOk());
 
   std::string message = "Some message";
-  EXPECT_THAT(
-      verifier_or.ValueOrDie()->Verify(
-          direct_signer_or.ValueOrDie()->Sign(message).ValueOrDie(), message),
-      IsOk());
+  EXPECT_THAT(verifier_or.value()->Verify(
+                  direct_signer_or.value()->Sign(message).value(), message),
+              IsOk());
 }
 
 // Test vector from
@@ -222,13 +232,12 @@ TEST(RsaSsaPssVerifyKeyManagerTest, TestVector) {
   key.set_n(nist_test_vector->n);
   key.set_e(nist_test_vector->e);
   auto result = RsaSsaPssVerifyKeyManager().GetPrimitive<PublicKeyVerify>(key);
-  ASSERT_THAT(result.status(), IsOk());
-  EXPECT_THAT(result.ValueOrDie()->Verify(nist_test_vector->signature,
-                                          nist_test_vector->message),
+  ASSERT_THAT(result, IsOk());
+  EXPECT_THAT(result.value()->Verify(nist_test_vector->signature,
+                                     nist_test_vector->message),
               IsOk());
 }
 
 }  // namespace
 }  // namespace tink
 }  // namespace crypto
-

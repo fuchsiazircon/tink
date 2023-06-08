@@ -17,6 +17,7 @@
 #ifndef TINK_AEAD_AEAD_KEY_TEMPLATES_H_
 #define TINK_AEAD_AEAD_KEY_TEMPLATES_H_
 
+#include "absl/strings/string_view.h"
 #include "proto/tink.pb.h"
 
 namespace crypto {
@@ -32,7 +33,7 @@ namespace tink {
 //   auto handle_result =
 //       KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm());
 //   if (!handle_result.ok()) { /* fail with error */ }
-//   auto keyset_handle = std::move(handle_result.ValueOrDie());
+//   auto keyset_handle = std::move(handle_result.value());
 class AeadKeyTemplates {
  public:
   // Returns a KeyTemplate that generates new instances of AesEaxKey
@@ -61,11 +62,27 @@ class AeadKeyTemplates {
 
   // Returns a KeyTemplate that generates new instances of AesGcmKey
   // with the following parameters:
+  //   - key size: 16 bytes
+  //   - IV size: 12 bytes
+  //   - tag size: 16 bytes
+  //   - OutputPrefixType: RAW
+  static const google::crypto::tink::KeyTemplate& Aes128GcmNoPrefix();
+
+  // Returns a KeyTemplate that generates new instances of AesGcmKey
+  // with the following parameters:
   //   - key size: 32 bytes
   //   - IV size: 12 bytes
   //   - tag size: 16 bytes
   //   - OutputPrefixType: TINK
   static const google::crypto::tink::KeyTemplate& Aes256Gcm();
+
+  // Returns a KeyTemplate that generates new instances of AesGcmKey
+  // with the following parameters:
+  //   - key size: 32 bytes
+  //   - IV size: 12 bytes
+  //   - tag size: 16 bytes
+  //   - OutputPrefixType: RAW
+  static const google::crypto::tink::KeyTemplate& Aes256GcmNoPrefix();
 
   // Returns a KeyTemplate that generates new instances of AesGcmSivKey
   // with the following parameters:
@@ -109,6 +126,19 @@ class AeadKeyTemplates {
   //   - IV size: 24 bytes
   //   - OutputPrefixType: TINK
   static const google::crypto::tink::KeyTemplate& XChaCha20Poly1305();
+
+  // Returns a KeyTemplate that generates new instances of KmsEnvelopeAeadKey
+  // with the following parameters:
+  //   - KEK is pointing to kek_uri
+  //   - DEK template is dek_template
+  //   - OutputPrefixType: RAW. This uses RAW output prefix to make it
+  //   compatible with the remote KMS' encrypt/decrypt operations. Unlike other
+  //   templates, when you generate new keys with this template, Tink does not
+  //   generate new key material, but only creates a reference to the remote
+  //   KEK.
+  static google::crypto::tink::KeyTemplate KmsEnvelopeAead(
+      absl::string_view kek_uri,
+      const google::crypto::tink::KeyTemplate& dek_template);
 };
 
 }  // namespace tink
