@@ -302,6 +302,9 @@ source_set("subtle_util") {
     "subtle_util.h",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
+
+  # TODO(fxb/58162): delete the below and fix compiler warnings
+  configs += [ "//build/config:Wno-conversion" ]
 }
 
 # CC Library : subtle_util_boringssl

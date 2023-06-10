@@ -124,6 +124,7 @@ source_set("binary_keyset_writer") {
     "//third_party/tink/proto:tink_proto",
     "//third_party/abseil-cpp/absl/strings:strings",
   ]
+  configs += [ "//build/config:Wno-extra-semi" ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
