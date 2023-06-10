@@ -11,6 +11,9 @@ config("tink_config") {
 
     # The tink library uses absl headers with implicit copy constructors.
     "-Wno-deprecated-copy",
+
+    # The tink library does not restrict extra semicolon.
+    "-Wno-extra-semi",
   ]
 
   include_dirs = [
