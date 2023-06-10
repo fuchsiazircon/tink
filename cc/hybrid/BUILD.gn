@@ -15,6 +15,7 @@ source_set("hybrid_config") {
     ":ecies_aead_hkdf_public_key_manager",
     ":hybrid_decrypt_wrapper",
     ":hybrid_encrypt_wrapper",
+    "//third_party/tink/cc:binary_keyset_writer",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/aead:aead_config",
     "//third_party/tink/cc/config:config_util",
