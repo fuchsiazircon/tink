@@ -22,6 +22,30 @@
       },
       "revId": "5f0ef26db5d4b91fe784ab1fbf5fe0d431427221",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "29faea2f_97a62c5e",
+        "filename": "cc/BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 127,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2023-06-12T17:18:46Z",
+      "side": 1,
+      "message": "Is adding the flag to tink_config indicating apply to all?",
+      "parentUuid": "ea7074fd_8d1e4e1f",
+      "range": {
+        "startLine": 127,
+        "startChar": 2,
+        "endLine": 127,
+        "endChar": 9
+      },
+      "revId": "5f0ef26db5d4b91fe784ab1fbf5fe0d431427221",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }
