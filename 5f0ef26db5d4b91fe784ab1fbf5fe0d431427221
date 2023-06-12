@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ea7074fd_8d1e4e1f",
+        "filename": "cc/BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 127,
+      "author": {
+        "id": 7020
+      },
+      "writtenOn": "2023-06-12T17:07:12Z",
+      "side": 1,
+      "message": "Is there any way we could include that in \"tink_config\" instead:\n\nhttps://fuchsia.googlesource.com/third_party/tink/+/refs/heads/main/BUILD.gn",
+      "range": {
+        "startLine": 127,
+        "startChar": 2,
+        "endLine": 127,
+        "endChar": 9
+      },
+      "revId": "5f0ef26db5d4b91fe784ab1fbf5fe0d431427221",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
