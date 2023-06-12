@@ -46,6 +46,30 @@
       },
       "revId": "5f0ef26db5d4b91fe784ab1fbf5fe0d431427221",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "3ca2ec0b_b77aa0f1",
+        "filename": "cc/BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 127,
+      "author": {
+        "id": 7020
+      },
+      "writtenOn": "2023-06-12T17:22:08Z",
+      "side": 1,
+      "message": "Yes. Is that not what we want? (Since Tink does not consider that an error, it could come up again.)",
+      "parentUuid": "29faea2f_97a62c5e",
+      "range": {
+        "startLine": 127,
+        "startChar": 2,
+        "endLine": 127,
+        "endChar": 9
+      },
+      "revId": "5f0ef26db5d4b91fe784ab1fbf5fe0d431427221",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }
