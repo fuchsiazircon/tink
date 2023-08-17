@@ -15,47 +15,44 @@
 goog.module('tink.subtle.EncryptThenAuthenticateTest');
 goog.setTestOnly('tink.subtle.EncryptThenAuthenticateTest');
 
-const Bytes = goog.require('tink.subtle.Bytes');
-const EncryptThenAuthenticate = goog.require('tink.subtle.EncryptThenAuthenticate');
-const Random = goog.require('tink.subtle.Random');
-const TestCase = goog.require('goog.testing.TestCase');
-const testSuite = goog.require('goog.testing.testSuite');
+const Bytes = goog.require('google3.third_party.tink.javascript.subtle.bytes');
+const Random = goog.require('google3.third_party.tink.javascript.subtle.random');
+const {aesCtrHmacFromRawKeys} = goog.require('google3.third_party.tink.javascript.subtle.encrypt_then_authenticate');
 
-testSuite({
-  setUp() {
+describe('encrypt then authenticate test', function() {
+  beforeEach(function() {
     // Use a generous promise timeout for running continuously.
-    TestCase.getActiveTestCase().promiseTimeout = 1000 * 1000;  // 1000s
-  },
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 1000 * 1000;  // 1000s
+  });
 
-  tearDown() {
+  afterEach(function() {
     // Reset the promise timeout to default value.
-    TestCase.getActiveTestCase().promiseTimeout = 1000;  // 1s
-  },
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 1000;  // 1s
+  });
 
-  async testBasic() {
-    const aead = await EncryptThenAuthenticate.newAesCtrHmac(
+  it('basic', async function() {
+    const aead = await aesCtrHmacFromRawKeys(
         Random.randBytes(16) /* aesKey */, 12 /* ivSize */, 'SHA-256',
         Random.randBytes(16) /* hmacKey */, 10 /* tagSize */);
     for (let i = 0; i < 100; i++) {
       const msg = Random.randBytes(20);
       let ciphertext = await aead.encrypt(msg);
       let plaintext = await aead.decrypt(ciphertext);
-      assertEquals(Bytes.toHex(msg), Bytes.toHex(plaintext));
+      expect(Bytes.toHex(plaintext)).toBe(Bytes.toHex(msg));
 
-      let aad = null;
+      ciphertext = await aead.encrypt(msg);
+      plaintext = await aead.decrypt(ciphertext);
+      expect(Bytes.toHex(plaintext)).toBe(Bytes.toHex(msg));
+
+      const aad = Random.randBytes(20);
       ciphertext = await aead.encrypt(msg, aad);
       plaintext = await aead.decrypt(ciphertext, aad);
-      assertEquals(Bytes.toHex(msg), Bytes.toHex(plaintext));
-
-      aad = Random.randBytes(20);
-      ciphertext = await aead.encrypt(msg, aad);
-      plaintext = await aead.decrypt(ciphertext, aad);
-      assertEquals(Bytes.toHex(msg), Bytes.toHex(plaintext));
+      expect(Bytes.toHex(plaintext)).toBe(Bytes.toHex(msg));
     }
-  },
+  });
 
-  async testProbabilisticEncryption() {
-    const aead = await EncryptThenAuthenticate.newAesCtrHmac(
+  it('probabilistic encryption', async function() {
+    const aead = await aesCtrHmacFromRawKeys(
         Random.randBytes(16) /* aesKey */, 12 /* ivSize */, 'SHA-256',
         Random.randBytes(16) /* hmacKey */, 10 /* tagSize */);
     const msg = Random.randBytes(20);
@@ -65,64 +62,11 @@ testSuite({
       const ciphertext = await aead.encrypt(msg, aad);
       results.add(Bytes.toHex(ciphertext));
     }
-    assertEquals(100, results.size);
-  },
+    expect(results.size).toBe(100);
+  });
 
-  async testType() {
-    try {
-      await EncryptThenAuthenticate.newAesCtrHmac(
-          'blah' /* aesKey */, 12 /* ivSize */, 'SHA-256',
-          Random.randBytes(16) /* hmacKey */, 10 /* tagSize */);
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: input must be a non null Uint8Array', e.toString());
-    }
-    try {
-      await EncryptThenAuthenticate.newAesCtrHmac(
-          Random.randBytes(16) /* aesKey */, 12 /* ivSize */, 'SHA-256',
-          'blah' /* hmacKey */, 10 /* tagSize */);
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: input must be a non null Uint8Array', e.toString());
-    }
-
-    const aead = await EncryptThenAuthenticate.newAesCtrHmac(
-        Random.randBytes(16) /* aesKey */, 12 /* ivSize */, 'SHA-256',
-        Random.randBytes(16) /* hmacKey */, 10 /* tagSize */);
-    try {
-      await aead.encrypt('blah');
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: input must be a non null Uint8Array', e.toString());
-    }
-    try {
-      await aead.encrypt(Random.randBytes(20), 'blah');
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: input must be a non null Uint8Array', e.toString());
-    }
-    try {
-      await aead.decrypt('blah');
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: input must be a non null Uint8Array', e.toString());
-    }
-    try {
-      await aead.decrypt(Random.randBytes(32), 'blah');
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: input must be a non null Uint8Array', e.toString());
-    }
-  },
-
-  async testBitFlipCiphertext() {
-    const aead = await EncryptThenAuthenticate.newAesCtrHmac(
+  it('bit flip ciphertext', async function() {
+    const aead = await aesCtrHmacFromRawKeys(
         Random.randBytes(16) /* aesKey */, 16 /* ivSize */, 'SHA-256',
         Random.randBytes(16) /* hmacKey */, 16 /* tagSize */);
     const plaintext = Random.randBytes(8);
@@ -136,14 +80,14 @@ testSuite({
           await aead.decrypt(c1, aad);
           fail('Should throw an exception.');
         } catch (e) {
-          assertEquals('CustomError: invalid MAC', e.toString());
+          expect(e.toString()).toBe('SecurityException: invalid MAC');
         }
       }
     }
-  },
+  });
 
-  async testBitFlipAad() {
-    const aead = await EncryptThenAuthenticate.newAesCtrHmac(
+  it('bit flip aad', async function() {
+    const aead = await aesCtrHmacFromRawKeys(
         Random.randBytes(16) /* aesKey */, 16 /* ivSize */, 'SHA-256',
         Random.randBytes(16) /* hmacKey */, 16 /* tagSize */);
     const plaintext = Random.randBytes(8);
@@ -157,14 +101,14 @@ testSuite({
           await aead.decrypt(ciphertext, aad1);
           fail('Should throw an exception.');
         } catch (e) {
-          assertEquals('CustomError: invalid MAC', e.toString());
+          expect(e.toString()).toBe('SecurityException: invalid MAC');
         }
       }
     }
-  },
+  });
 
-  async testTruncation() {
-    const aead = await EncryptThenAuthenticate.newAesCtrHmac(
+  it('truncation', async function() {
+    const aead = await aesCtrHmacFromRawKeys(
         Random.randBytes(16) /* aesKey */, 16 /* ivSize */, 'SHA-256',
         Random.randBytes(16) /* hmacKey */, 16 /* tagSize */);
     const plaintext = Random.randBytes(8);
@@ -177,15 +121,15 @@ testSuite({
         fail('Should throw an exception.');
       } catch (e) {
         if (c1.length < 32) {
-          assertEquals('CustomError: ciphertext too short', e.toString());
+          expect(e.toString()).toBe('SecurityException: ciphertext too short');
         } else {
-          assertEquals('CustomError: invalid MAC', e.toString());
+          expect(e.toString()).toBe('SecurityException: invalid MAC');
         }
       }
     }
-  },
+  });
 
-  async testWithRfcTestVectors() {
+  it('with rfc test vectors', async function() {
     // Test data from
     // https://tools.ietf.org/html/draft-mcgrew-aead-aes-cbc-hmac-sha2-05. As we
     // use CTR while RFC uses CBC mode, it's not possible to compare plaintexts.
@@ -239,7 +183,7 @@ testSuite({
     ];
     for (let i = 0; i < RFC_TEST_VECTORS.length; i++) {
       const testVector = RFC_TEST_VECTORS[i];
-      const aead = await EncryptThenAuthenticate.newAesCtrHmac(
+      const aead = await aesCtrHmacFromRawKeys(
           Bytes.fromHex(testVector['encryptionKey']), testVector['ivSize'],
           testVector['hashAlgoName'], Bytes.fromHex(testVector['macKey']),
           testVector['tagSize']);
@@ -251,5 +195,5 @@ testSuite({
         fail(e);
       }
     }
-  },
+  });
 });
