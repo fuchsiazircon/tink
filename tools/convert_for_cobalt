@@ -43,16 +43,6 @@ class SetGnListValue(GnListValue):
   pass
 
 
-def CMakeTargetNameFromInTreeSpec(spec):
-  dirname, name = ParseTargetSpec(spec)
-  head = dirname
-  path_list = [name]
-  while head != '':
-    head, tail = os.path.split(head)
-    path_list.insert(0, tail)
-  return '_'.join(path_list)
-
-
 def IsSubdir(parent, child):
   if parent == child:
     return False
@@ -127,49 +117,7 @@ class BuildGraph(object):
         deps=deps,
         **kwargs)
     assert (isinstance(target, Target))
-    target = self.RemapTarget(target)
-    assert (isinstance(target, Target))
     self._targets[target.spec()] = target
-
-  def RemapTarget(self, target):
-    # CMake does not like it if a cc_library has headers in a subdir. So we
-    # move the target.
-    if not isinstance(target, CcLibTarget):
-      return target
-
-    dirnames = [os.path.dirname(hdr) for hdr in target.hdrs]
-    if not any(d != '' for d in dirnames):
-      return target
-
-    if not all(d != '' for d in dirnames):
-      raise Exception(
-          'I do not know how to deal with targets that have some headers and sources in a subdirectory and some not: '
-          + target.spec)
-
-    if not all(d == dirnames[0] for d in dirnames):
-      raise Exception(
-          'I do not know how to deal with targets that have headers and sources in different subdirectories: '
-          + target.spec)
-
-    subdir = dirnames[0]
-
-    old_spec = target.spec()
-    dirpath = os.path.join(target.dirpath(), subdir)
-    name = target.name()
-    sort_id = target.sort_id()
-    deps = target.deps()
-    srcs = [os.path.relpath(src, subdir) for src in target.srcs]
-    hdrs = [os.path.relpath(hdr, subdir) for hdr in target.hdrs]
-    target = CcLibTarget(dirpath, name, sort_id, deps, srcs=srcs, hdrs=hdrs)
-
-    new_spec = target.spec()
-
-    self._spec_map_old_to_new[old_spec] = new_spec
-
-    for t in self._targets.values():
-      t.RemapDep(old_spec, new_spec)
-
-    return target
 
   def GetTargetAdder(self, absdirpath, target_type):
     if not IsSubdir(self._root_path, absdirpath):
@@ -269,7 +217,8 @@ class Target(object):
     return self._name
 
   def spec(self):
-    return '//{}:{}'.format(self._dirpath, self._name)
+    dirpath = self._dirpath if self._dirpath != '.' else ''
+    return '//{}:{}'.format(dirpath, self._name)
 
   def deps(self):
     return self._deps
@@ -330,15 +279,6 @@ class ProtoLibTarget(LibTarget):
   def target_type(self):
     return 'Proto Library'
 
-  def GetCMakeDep(self):
-    spec = self.spec()
-    suffix = '_proto'
-    if not spec.endswith(suffix):
-      raise Exception('Unexpected name for proto_library: ' + self.spec())
-    spec = spec[:-len(suffix)] + '_lib'
-
-    return CMakeTargetNameFromInTreeSpec(spec)
-
 
 class CcProtoLibTarget(Target):
 
@@ -364,9 +304,6 @@ class CcLibTarget(LibTarget):
   def target_type(self):
     return 'CC Library'
 
-  def GetCMakeDep(self):
-    return CMakeTargetNameFromInTreeSpec(self.spec())
-
 
 ##############################################################
 # Target references. (Used mostly for dependencies)
@@ -391,6 +328,12 @@ def MakeTargetRef(dep, dirpath):
     dirpath, name = ParseTargetSpec(dep)
     return InTreeTargetRef(dirpath, name)
 
+  tink_base_prefix = '@tink_base'
+  if dep.startswith(tink_base_prefix):
+    dep = dep[len(tink_base_prefix):]
+    dirpath, name = ParseTargetSpec(dep)
+    return TinkBaseTargetRef(dirpath, name)
+
   absl_prefix = '@com_google_absl'
   if dep.startswith(absl_prefix):
     dep = dep[len(absl_prefix):]
@@ -398,6 +341,9 @@ def MakeTargetRef(dep, dirpath):
     return AbslTargetRef(dirpath, name)
 
   if dep == '@com_google_protobuf//:protobuf_lite':
+    return ProtobufLiteTargetRef()
+
+  if dep == '@com_google_protobuf//:protobuf':
     return ProtobufLiteTargetRef()
 
   if dep == '@rapidjson':
@@ -415,6 +361,7 @@ def MakeTargetRef(dep, dirpath):
     dirpath, name = ParseTargetSpec(dep)
     return BoringSslTargetRef(dirpath, name)
 
+  return UnknownTargetRef(dirpath, dep)
   raise Exception('I do not know how to deal with this dep: "{}"'.format(dep))
 
 
@@ -422,6 +369,21 @@ class TargetRef(object):
 
   def InTree(self):
     return False
+
+  def IsUnknown(self):
+    return False
+
+
+class UnknownTargetRef(TargetRef):
+  def __init__(self, dirpath, dep):
+    self._dirpath = dirpath
+    self._dep = dep
+
+  def IsUnknown(self):
+    return True
+
+  def spec(self):
+    return '<{} in {}'.format(self._dep, self._dirpath)
 
 
 class PathTargetRef(TargetRef):
@@ -434,13 +396,25 @@ class PathTargetRef(TargetRef):
     return self._name
 
   def spec(self):
-    return '//{}:{}'.format(self._dirpath, self._name)
+    dirpath = self._dirpath if self._dirpath != '.' else ''
+    return '//{}:{}'.format(dirpath, self._name)
 
   def dirpath(self):
     return self._dirpath
 
   def __repr__(self):
     return '{}<{}>'.format(type(self).__name__, self.spec())
+
+
+class TinkBaseTargetRef(PathTargetRef):
+
+  def GetGnDep(self):
+    spec = self.spec()
+    prefix = '//'
+    if not spec.startswith(prefix):
+      raise Exception(
+          'I do not know how to deal with Tink base dependency {}'.format(spec))
+    return '//third_party/tink/' + spec[len(prefix):]
 
 
 class InTreeTargetRef(PathTargetRef):
@@ -450,9 +424,6 @@ class InTreeTargetRef(PathTargetRef):
 
 
 class AbslTargetRef(PathTargetRef):
-
-  def GetCMakeDep(self):
-    return '::'.join(self._dirpath.split('/'))
 
   def GetGnDep(self):
     spec = self.spec()
@@ -469,9 +440,6 @@ class GoogleTestTargetRef(PathTargetRef):
 
 class ProtobufLiteTargetRef(TargetRef):
 
-  def GetCMakeDep(self):
-    return 'protobuf_lite'
-
   def GetGnDep(self):
     return '//third_party/protobuf:protobuf_lite'
 
@@ -486,9 +454,6 @@ class RapidJsonTargetRef(TargetRef):
 
 
 class BoringSslTargetRef(PathTargetRef):
-
-  def GetCMakeDep(self):
-    return self._name
 
   def GetGnDep(self):
     if self._dirpath:
@@ -520,7 +485,13 @@ class TargetFetcher(object):
     spec = self._to_fetch.pop(0)
     if spec in self._fetched:
       return
+    try:
+      self.Fetch(spec)
+    except:
+      print('Error fetching {}.'.format(spec))
+      raise
 
+  def Fetch(self, spec):
     target = self._build_graph.GetTarget(spec)
     if target.IsUnknown() and self._error_on_unknown:
       raise Exception('Found unknown target: {}'.format(target))
@@ -531,8 +502,12 @@ class TargetFetcher(object):
     self._fetched.add(target.spec())
     self._fetched.add(spec)
     for dep in target.deps():
+      if dep.IsUnknown():
+        raise Exception('Unknown dep: {} for {}'.format(dep.spec(), target.spec()))
       if not dep.InTree():
         continue
+      if 'key_type_manager' in dep.spec():
+        print('found in {}'.format(target.spec()))
       if dep.spec() not in self._fetched:
         self._to_fetch.append(dep.spec())
 
@@ -601,12 +576,6 @@ class BuildFileWriter(object):
   def GetTargetForInTreeDep(self, dep):
     assert (isinstance(dep, InTreeTargetRef))
     target = self._build_graph.GetTarget(dep.spec())
-    # We don't generate CcProtoLibTargets, so we try to dereference them to
-    # find the ProtoLibTarget that they refer to.
-    if isinstance(target, CcProtoLibTarget):
-      assert (len(target.deps()) == 1)
-      target = self._build_graph.GetTarget(target.deps()[0].spec())
-      assert (isinstance(target, ProtoLibTarget))
     return target
 
   def GetBuildFilePath(self, dirpath):
@@ -635,7 +604,10 @@ class BuildFileWriter(object):
     self.emitlines([
         '# Copyright {} The Fuchsia Authors. All rights reserved.'.format(year),
         '# Use of this source code is governed by a BSD-style license that can be',
-        '# found in the LICENSE file.'
+        '# found in the LICENSE file.',
+        '#',
+        '# WARNING: This file is automatically generated by convert_for_cobalt.',
+        '# Do not edit manually.'
     ])
 
   def WriteTarget(self, target):
@@ -666,100 +638,6 @@ class BuildFileWriter(object):
 
   def deindent(self):
     self._indent -= 1
-
-
-class CMakeWriter(BuildFileWriter):
-
-  def __init__(self, rootdir, target_prefix, build_graph, max_line):
-    super().__init__(
-        rootdir=rootdir, build_graph=build_graph, max_line=max_line)
-    self._target_prefix = target_prefix
-
-  def GetBuildFilePath(self, build_file):
-    return os.path.join(self._rootdir, build_file.dirpath, 'CMakeLists.txt')
-
-  def SingleLineFunction(self, func, *args):
-    return '{}({})'.format(func, ' '.join(args))
-
-  def WriteFunction(self, func, *args):
-    single = self.SingleLineFunction(func, *args)
-    if len(single) <= self._max_line:
-      self.emitnl(single)
-      return
-
-    self.emitnl('{}('.format(func))
-    self.indent()
-
-    for arg in args:
-      self.emitnl(arg)
-
-    self.deindent()
-    self.emitnl(')')
-
-  def WriteHeader(self):
-    super().WriteHeader()
-    self.nl()
-    for subdir in self._build_file.subdirs:
-      self.WriteFunction('add_subdirectory', subdir)
-    self.nl()
-
-  def WriteTarget(self, target):
-    # Skip cc_proto_lib targets.
-    if isinstance(target, CcProtoLibTarget):
-      return
-    super().WriteTarget(target)
-    if isinstance(target, CcLibTarget):
-      self.WriteCcLibTarget(target)
-      return
-    if isinstance(target, ProtoLibTarget):
-      self.WriteProtoLibTarget(target)
-      return
-    raise NotImplementedError('I do not know how to write {}'.format(
-        str(target)))
-
-  def WriteLibTargetDeps(self, target):
-    name = self.TargetName(target)
-    in_tree_deps = [self.DepName(dep) for dep in target.deps() if dep.InTree()]
-    deps = [self.DepName(dep) for dep in target.deps()]
-
-    if in_tree_deps:
-      self.WriteFunction('add_dependencies', name, *in_tree_deps)
-    if deps:
-      self.WriteFunction('target_link_libraries', name, *deps)
-
-  def WriteCcLibTarget(self, target):
-    name = self.TargetName(target)
-    self.WriteFunction('add_library', name, *target.hdrs, *target.srcs)
-    if not target.srcs:
-      self.WriteFunction('set_target_properties', name, 'PROPERTIES',
-                         'LINKER_LANGUAGE', 'CXX')
-    if target.hdrs:
-      self.WriteFunction('tink_export_hdrs', *target.hdrs)
-    self.WriteLibTargetDeps(target)
-    self.nl()
-
-  def WriteProtoLibTarget(self, target):
-    name = self.TargetName(target)
-    srcs = []
-    for src in target.srcs:
-      suffix = '.proto'
-      if not src.endswith(suffix):
-        raise Exception('Unexpected name {} for proto in {}'.format(
-            src, target.spec()))
-      srcs.append(src[:-len(suffix)])
-    hdrs_out = name.upper() + '_PROTO_HDRS'
-    self.WriteFunction('tink_make_protobuf_cpp_lib', name, hdrs_out, *srcs)
-    self.WriteLibTargetDeps(target)
-    self.nl()
-
-  def TargetName(self, target):
-    return self._target_prefix + '_' + target.GetCMakeDep()
-
-  def DepName(self, dep):
-    if dep.InTree():
-      target = self.GetTargetForInTreeDep(dep)
-      return self._target_prefix + '_' + target.GetCMakeDep()
-    return dep.GetCMakeDep()
 
 
 class GnWriter(BuildFileWriter):
@@ -802,8 +680,16 @@ class GnWriter(BuildFileWriter):
       return dep.GetGnDep()
 
     target = self.GetTargetForInTreeDep(dep)
+
+    # We don't generate CcProtoLibTargets, so we try to dereference them to
+    # find the ProtoLibTarget in Tink base that they refer to.
+    if isinstance(target, CcProtoLibTarget):
+      return target.deps()[0].GetGnDep()
+
     if target in self._build_file:
       return ':{}'.format(target.name())
+    if target.spec().startswith('//:'):
+      return '{}:{}'.format(self._deps_prefix, target.spec()[3:])
     return '{}/{}'.format(self._deps_prefix, target.spec()[2:])
 
   def FormatValue(self, value):
@@ -890,32 +776,64 @@ def main(args):
   # Targets listed her are the start of the fetch. Put all the targets you plan
   # on directly depending upon here.
   targets = [
-      '//cc/hybrid:hybrid_config',
-      '//cc/hybrid:hybrid_decrypt_factory',
-      '//cc/hybrid:hybrid_encrypt_factory',
-      '//cc/hybrid:hybrid_key_templates',
-      '//cc:binary_keyset_reader',
-      '//cc:binary_keyset_writer',
-      '//cc:cleartext_keyset_handle',
-      '//cc:hybrid_decrypt',
-      '//cc:hybrid_encrypt',
-      '//cc:keyset_handle',
+      '//hybrid:hybrid_config',
+      '//hybrid:hybrid_decrypt_factory',
+      '//hybrid:hybrid_encrypt_factory',
+      '//hybrid:hybrid_key_templates',
+      '//:binary_keyset_reader',
+      '//:binary_keyset_writer',
+      '//:cleartext_keyset_handle',
+      '//:hybrid_decrypt',
+      '//:hybrid_encrypt',
+      '//:keyset_handle',
   ]
   # Targets listed here will be ignored.
   ignored_targets = frozenset([])
-  graph = BuildGraph(tink_path, ignored_targets)
+  graph = BuildGraph(cc_path, ignored_targets)
   fetcher = TargetFetcher(graph, targets, error_on_unknown=True)
   targets = fetcher.FetchAll()
   print('Found {} targets.'.format(len(targets)))
   build_files = CreateBuildFiles(targets)
   gn_writer = GnWriter(
-      rootdir=tink_path,
+      rootdir=cc_path,
       build_graph=graph,
       max_line=80,
-      deps_prefix='//third_party/tink')
+      deps_prefix='//third_party/tink/cc')
   for f in build_files:
     gn_writer.WriteBuildFile(f)
 
+  # FechtTink ProtoLibTarget lives at tink base instead of the CC WORKSPACE.
+  # Attempt to fetch the ProtoLibTarget that the CcProtoLibTarget depends on
+  # This attempt should be removed upon the proto src avaliable in the CC
+  # WORKSPACE, i.e when Tink in Fuchsia is uprev to upstream/1.7.
+  tink_base_targets = [
+      '//proto:common_proto',
+      '//proto:config_proto',
+      '//proto:tink_proto',
+      '//proto:aes_gcm_siv_proto',
+      '//proto:hmac_proto',
+      '//proto:kms_envelope_proto',
+      '//proto:kms_aead_proto',
+      '//proto:aes_eax_proto',
+      '//proto:aes_gcm_proto',
+      '//proto:aes_ctr_hmac_aead_proto',
+      '//proto:aes_cmac_proto',
+      '//proto:xchacha20_poly1305_proto',
+      '//proto:ecdsa_proto',
+      '//proto:ecies_aead_hkdf_proto',
+  ]
+  tink_base_graph = BuildGraph(tink_path, ignored_targets)
+  tink_base_fetcher = TargetFetcher(tink_base_graph, tink_base_targets, error_on_unknown=True)
+  tink_base_targets = tink_base_fetcher.FetchAll()
+  print('Found {} targets.'.format(len(tink_base_targets)))
+  tink_base_build_files = CreateBuildFiles(tink_base_targets)
+  tink_base_gn_writer = GnWriter(
+      rootdir=tink_path,
+      build_graph=tink_base_graph,
+      max_line=80,
+      deps_prefix='//third_party/tink')
+  for f in tink_base_build_files:
+    tink_base_gn_writer.WriteBuildFile(f)
 
 if __name__ == '__main__':
   sys.exit(main(sys.argv))

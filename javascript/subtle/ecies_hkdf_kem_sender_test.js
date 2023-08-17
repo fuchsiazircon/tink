@@ -15,24 +15,16 @@
 goog.module('tink.subtle.EciesHkdfKemSenderTest');
 goog.setTestOnly('tink.subtle.EciesHkdfKemSenderTest');
 
-const Bytes = goog.require('tink.subtle.Bytes');
-const EciesHkdfKemSender = goog.require('tink.subtle.EciesHkdfKemSender');
-const EllipticCurves = goog.require('tink.subtle.EllipticCurves');
-const Random = goog.require('tink.subtle.Random');
-const testSuite = goog.require('goog.testing.testSuite');
-const userAgent = goog.require('goog.userAgent');
+const Bytes = goog.require('google3.third_party.tink.javascript.subtle.bytes');
+const EllipticCurves = goog.require('google3.third_party.tink.javascript.subtle.elliptic_curves');
+const Random = goog.require('google3.third_party.tink.javascript.subtle.random');
+const {EciesHkdfKemSender, fromJsonWebKey} = goog.require('google3.third_party.tink.javascript.subtle.ecies_hkdf_kem_sender');
 
-
-testSuite({
-  shouldRunTests() {
-    // https://msdn.microsoft.com/en-us/library/mt801195(v=vs.85).aspx
-    return !userAgent.EDGE;  // b/120286783
-  },
-
-  async testEncapsulate_alwaysGenerateRandomKey() {
+describe('ecies hkdf kem sender test', function() {
+  it('encapsulate, always generate random key', async function() {
     const keyPair = await EllipticCurves.generateKeyPair('ECDH', 'P-256');
     const publicKey = await EllipticCurves.exportCryptoKey(keyPair.publicKey);
-    const sender = await EciesHkdfKemSender.newInstance(publicKey);
+    const sender = await fromJsonWebKey(publicKey);
     const keySizeInBytes = 32;
     const pointFormat = EllipticCurves.PointFormatType.UNCOMPRESSED;
     const hkdfHash = 'SHA-256';
@@ -46,14 +38,14 @@ testSuite({
       keys.add(Bytes.toHex(kemKeyToken['key']));
       tokens.add(Bytes.toHex(kemKeyToken['token']));
     }
-    assertEquals(20, keys.size);
-    assertEquals(20, tokens.size);
-  },
+    expect(keys.size).toBe(20);
+    expect(tokens.size).toBe(20);
+  });
 
-  async testEncapsulate_nonIntegerKeySize() {
+  it('encapsulate, non integer key size', async function() {
     const keyPair = await EllipticCurves.generateKeyPair('ECDH', 'P-256');
     const publicKey = await EllipticCurves.exportCryptoKey(keyPair.publicKey);
-    const sender = await EciesHkdfKemSender.newInstance(publicKey);
+    const sender = await fromJsonWebKey(publicKey);
     const pointFormat = EllipticCurves.PointFormatType.UNCOMPRESSED;
     const hkdfHash = 'SHA-256';
     const hkdfInfo = Random.randBytes(32);
@@ -62,51 +54,33 @@ testSuite({
       await sender.encapsulate(NaN, pointFormat, hkdfHash, hkdfInfo, hkdfSalt);
       fail('An exception should be thrown.');
     } catch (e) {
-      assertEquals('CustomError: size must be an integer', e.toString());
-    }
-    try {
-      await sender.encapsulate(
-          undefined, pointFormat, hkdfHash, hkdfInfo, hkdfSalt);
-      fail('An exception should be thrown.');
-    } catch (e) {
-      assertEquals('CustomError: size must be an integer', e.toString());
+      expect(e.toString())
+          .toBe('InvalidArgumentsException: size must be an integer');
     }
     try {
       await sender.encapsulate(0, pointFormat, hkdfHash, hkdfInfo, hkdfSalt);
       fail('An exception should be thrown.');
     } catch (e) {
-      assertEquals('CustomError: size must be positive', e.toString());
+      expect(e.toString())
+          .toBe('InvalidArgumentsException: size must be positive');
     }
-  },
+  });
 
-  async testNewInstance_invalidParameters() {
-    // Test newInstance without key.
-    try {
-      await EciesHkdfKemSender.newInstance(null);
-      fail('An exception should be thrown.');
-    } catch (e) {
-    }
-
-    // Test newInstance with public key instead private key.
+  it('new instance, invalid parameters', async function() {
+    // Test fromJsonWebKey with public key instead private key.
     const keyPair = await EllipticCurves.generateKeyPair('ECDH', 'P-256');
     const privateKey = await EllipticCurves.exportCryptoKey(keyPair.privateKey);
     try {
-      await EciesHkdfKemSender.newInstance(privateKey);
+      await fromJsonWebKey(privateKey);
       fail('An exception should be thrown.');
     } catch (e) {
     }
+  });
 
-    // Test newInstance with CryptoKey instead of JSON key.
-    try {
-      await EciesHkdfKemSender.newInstance(keyPair.publicKey);
-      fail('An exception should be thrown.');
-    } catch (e) {
-    }
-  },
-
-  async testNewInstance_invalidPublicKey() {
-    for (let crv of Object.keys(EllipticCurves.CurveType)) {
-      const curve = EllipticCurves.CurveType[crv];
+  it('new instance, invalid public key', async function() {
+    for (let curve
+             of [EllipticCurves.CurveType.P256, EllipticCurves.CurveType.P384,
+                 EllipticCurves.CurveType.P521]) {
       const crvString = EllipticCurves.curveToString(curve);
       const keyPair = await EllipticCurves.generateKeyPair('ECDH', crvString);
       const publicJwk = await EllipticCurves.exportCryptoKey(keyPair.publicKey);
@@ -119,7 +93,7 @@ testSuite({
       const hkdfInfo = Random.randBytes(10);
       const salt = Random.randBytes(8);
       try {
-        const sender = await EciesHkdfKemSender.newInstance(publicJwk);
+        const sender = await fromJsonWebKey(publicJwk);
         await sender.encapsulate(
             /* keySizeInBytes = */ 32,
             EllipticCurves.PointFormatType.UNCOMPRESSED,
@@ -128,37 +102,17 @@ testSuite({
       } catch (e) {
       }
     }
-  },
+  });
 
-  async testConstructor_invalidParameters() {
-    // Test constructor without key.
-    try {
-      new EciesHkdfKemSender(null);
-      fail('An exception should be thrown.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: Recipient public key has to be non-null.',
-          e.toString());
-    }
-
+  it('constructor, invalid parameters', async function() {
     // Test constructor with public key instead private key.
     const keyPair = await EllipticCurves.generateKeyPair('ECDH', 'P-256');
     try {
       new EciesHkdfKemSender(keyPair.privateKey);
       fail('An exception should be thrown.');
     } catch (e) {
-      assertEquals(
-          'CustomError: Expected Crypto key of type: public.', e.toString());
+      expect(e.toString())
+          .toBe('SecurityException: Expected Crypto key of type: public.');
     }
-
-    // Test that JSON key cannot be used instead of CryptoKey.
-    const publicKey = await EllipticCurves.exportCryptoKey(keyPair.publicKey);
-    try {
-      new EciesHkdfKemSender(publicKey);
-      fail('An exception should be thrown.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: Expected Crypto key of type: public.', e.toString());
-    }
-  },
+  });
 });
