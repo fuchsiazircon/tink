@@ -67,6 +67,27 @@ const (
 	HMACKeyVersion = 0
 	// HMACTypeURL is the type URL of HMAC keys.
 	HMACTypeURL = "type.googleapis.com/google.crypto.tink.HmacKey"
+	// AESCMACKeyVersion is the maxmimal version of HMAC keys that Tink supports.
+	AESCMACKeyVersion = 0
+	// AESCMACTypeURL is the type URL of AES-CMAC keys.
+	AESCMACTypeURL = "type.googleapis.com/google.crypto.tink.AesCmacKey"
+
+	// PRF Set
+
+	// AESCMACPRFKeyVersion is the maxmimal version of AES CMAC PRF keys that Tink supports.
+	AESCMACPRFKeyVersion = 0
+	// AESCMACPRFTypeURL is the type URL of AES CMAC PRF keys.
+	AESCMACPRFTypeURL = "type.googleapis.com/google.crypto.tink.AesCmacPrfKey"
+
+	// HKDFPRFKeyVersion is the maxmimal version of HKDF PRF keys that Tink supports.
+	HKDFPRFKeyVersion = 0
+	// HKDFPRFTypeURL is the type URL of HKDF PRF keys.
+	HKDFPRFTypeURL = "type.googleapis.com/google.crypto.tink.HkdfPrfKey"
+
+	// HMACPRFKeyVersion is the maxmimal version of HMAC PRF keys that Tink supports.
+	HMACPRFKeyVersion = 0
+	// HMACPRFTypeURL is the type URL of HMAC PRF keys.
+	HMACPRFTypeURL = "type.googleapis.com/google.crypto.tink.HmacPrfKey"
 
 	// Digital signatures
 
@@ -89,4 +110,11 @@ const (
 	ED25519VerifierKeyVersion = 0
 	// ED25519VerifierTypeURL is the type URL of ED25519 public keys.
 	ED25519VerifierTypeURL = "type.googleapis.com/google.crypto.tink.Ed25519PublicKey"
+
+	// Streaming AEAD
+
+	// AESGCMHKDFKeyVersion is the maximum version of AES-GCM-HKDF keys that Tink supports.
+	AESGCMHKDFKeyVersion = 0
+	// AESGCMHKDFTypeURL is the type URL of AES-GCM-HKDF keys that Tink supports.
+	AESGCMHKDFTypeURL = "type.googleapis.com/google.crypto.tink.AesGcmHkdfStreamingKey"
 )

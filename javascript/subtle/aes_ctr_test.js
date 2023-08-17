@@ -15,158 +15,100 @@
 goog.module('tink.subtle.AesCtrTest');
 goog.setTestOnly('tink.subtle.AesCtrTest');
 
-const AesCtr = goog.require('tink.subtle.AesCtr');
-const Bytes = goog.require('tink.subtle.Bytes');
-const Random = goog.require('tink.subtle.Random');
-const TestCase = goog.require('goog.testing.TestCase');
-const testSuite = goog.require('goog.testing.testSuite');
+const Bytes = goog.require('google3.third_party.tink.javascript.subtle.bytes');
+const Random = goog.require('google3.third_party.tink.javascript.subtle.random');
+const {fromRawKey: aesCtrFromRawKey} = goog.require('google3.third_party.tink.javascript.subtle.aes_ctr');
 
-testSuite({
-
-  setUp() {
+describe('aes ctr test', function() {
+  beforeEach(function() {
     // Use a generous promise timeout for running continuously.
-    TestCase.getActiveTestCase().promiseTimeout = 1000 * 1000;  // 1000s
-  },
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 1000 * 1000;  // 1000s
+  });
 
-  tearDown() {
+  afterEach(function() {
     // Reset the timeout.
-    TestCase.getActiveTestCase().promiseTimeout = 1000;  // 1s
-  },
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 1000;  // 1s
+  });
 
-  async testBasic() {
+  it('basic', async function() {
     // Set longer time for promiseTimout as the test sometimes takes longer than
     // 1 second in Firefox.
     const key = Random.randBytes(16);
     for (let i = 0; i < 100; i++) {
       const msg = Random.randBytes(20);
-      const cipher = await AesCtr.newInstance(key, 16);
+      const cipher = await aesCtrFromRawKey(key, 16);
       let ciphertext = await cipher.encrypt(msg);
       let plaintext = await cipher.decrypt(ciphertext);
-      assertEquals(Bytes.toHex(msg), Bytes.toHex(plaintext));
+      expect(Bytes.toHex(plaintext)).toBe(Bytes.toHex(msg));
     }
-  },
+  });
 
-  async testProbabilisticEncryption() {
-    const cipher = await AesCtr.newInstance(Random.randBytes(16), 16);
+  it('probabilistic encryption', async function() {
+    const cipher = await aesCtrFromRawKey(Random.randBytes(16), 16);
     const msg = Random.randBytes(20);
-    const aad = Random.randBytes(20);
     const results = new Set();
     for (let i = 0; i < 100; i++) {
-      const ciphertext = await cipher.encrypt(msg, aad);
+      const ciphertext = await cipher.encrypt(msg);
       results.add(Bytes.toHex(ciphertext));
     }
-    assertEquals(100, results.size);
-  },
+    expect(results.size).toBe(100);
+  });
 
-  async testConstructor() {
+  it('constructor', async function() {
     try {
-      await AesCtr.newInstance(123, 16);  // IV size too short
+      await aesCtrFromRawKey(Random.randBytes(16), 11);  // IV size too short
       fail('Should throw an exception.');
     } catch (e) {
-      assertEquals(
-          'CustomError: input must be a non null Uint8Array', e.toString());
+      expect(e.toString())
+          .toBe(
+              'SecurityException: invalid IV length, must be at least 12 and at most 16');
     }
     try {
-      await AesCtr.newInstance(Random.randBytes(16), 11);  // IV size too short
+      await aesCtrFromRawKey(Random.randBytes(16), 17);  // IV size too long
       fail('Should throw an exception.');
     } catch (e) {
-      assertEquals(
-          'CustomError: invalid IV length, must be at least 12 and at most 16',
-          e.toString());
+      expect(e.toString())
+          .toBe(
+              'SecurityException: invalid IV length, must be at least 12 and at most 16');
     }
     try {
-      await AesCtr.newInstance(Random.randBytes(16), 17);  // IV size too long
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: invalid IV length, must be at least 12 and at most 16',
-          e.toString());
-    }
-    try {
-      await AesCtr.newInstance(
+      await aesCtrFromRawKey(
           Random.randBytes(24), 12);  // 192-bit keys not supported
       fail('Should throw an exception.');
     } catch (e) {
-      assertEquals('CustomError: unsupported AES key size: 24', e.toString());
+      expect(e.toString())
+          .toBe('InvalidArgumentsException: unsupported AES key size: 24');
     }
-  },
+  });
 
-  async testConstructor_invalidIvSizes() {
+  it('constructor, invalid iv sizes', async function() {
     try {
-      await AesCtr.newInstance(Random.randBytes(16), NaN);
+      await aesCtrFromRawKey(Random.randBytes(16), NaN);
       fail('Should throw an exception.');
     } catch (e) {
-      assertEquals(
-          'CustomError: invalid IV length, must be an integer', e.toString());
-    }
-
-    try {
-      await AesCtr.newInstance(Random.randBytes(16), undefined);
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: invalid IV length, must be an integer', e.toString());
+      expect(e.toString())
+          .toBe('SecurityException: invalid IV length, must be an integer');
     }
 
     try {
-      await AesCtr.newInstance(Random.randBytes(16), 12.5);
+      await aesCtrFromRawKey(Random.randBytes(16), 12.5);
       fail('Should throw an exception.');
     } catch (e) {
-      assertEquals(
-          'CustomError: invalid IV length, must be an integer', e.toString());
+      expect(e.toString())
+          .toBe('SecurityException: invalid IV length, must be an integer');
     }
 
     try {
-      await AesCtr.newInstance(Random.randBytes(16), 0);
+      await aesCtrFromRawKey(Random.randBytes(16), 0);
       fail('Should throw an exception.');
     } catch (e) {
-      assertEquals(
-          'CustomError: invalid IV length, must be at least 12 and at most 16',
-          e.toString());
+      expect(e.toString())
+          .toBe(
+              'SecurityException: invalid IV length, must be at least 12 and at most 16');
     }
-  },
+  });
 
-  async testType() {
-    try {
-      await AesCtr.newInstance('blah', 12);
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: input must be a non null Uint8Array', e.toString());
-    }
-
-    const cipher = await AesCtr.newInstance(Random.randBytes(16), 12);
-    try {
-      await cipher.encrypt('blah');
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: input must be a non null Uint8Array', e.toString());
-    }
-    try {
-      await cipher.encrypt(123);
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: input must be a non null Uint8Array', e.toString());
-    }
-    try {
-      await cipher.decrypt('blah');
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: input must be a non null Uint8Array', e.toString());
-    }
-    try {
-      await cipher.decrypt(123);
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: input must be a non null Uint8Array', e.toString());
-    }
-  },
-
-  async testWithTestVectors() {
+  it('with test vectors', async function() {
     // Test data from NIST SP 800-38A pp 55.
     const NIST_TEST_VECTORS = [
       {
@@ -186,9 +128,9 @@ testSuite({
       const iv = Bytes.fromHex(testVector['iv']);
       const msg = Bytes.fromHex(testVector['message']);
       const ciphertext = Bytes.fromHex(testVector['ciphertext']);
-      const aesctr = await AesCtr.newInstance(key, iv.length);
+      const aesctr = await aesCtrFromRawKey(key, iv.length);
       const plaintext = await aesctr.decrypt(Bytes.concat(iv, ciphertext));
-      assertEquals(Bytes.toHex(msg), Bytes.toHex(plaintext));
+      expect(Bytes.toHex(plaintext)).toBe(Bytes.toHex(msg));
     }
-  },
+  });
 });
