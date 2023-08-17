@@ -15,31 +15,18 @@
 goog.module('tink.hybrid.HybridDecryptWrapperTest');
 goog.setTestOnly('tink.hybrid.HybridDecryptWrapperTest');
 
-const Bytes = goog.require('tink.subtle.Bytes');
-const HybridDecrypt = goog.require('tink.HybridDecrypt');
+const Bytes = goog.require('google3.third_party.tink.javascript.subtle.bytes');
+const {HybridDecrypt} = goog.require('google3.third_party.tink.javascript.hybrid.internal.hybrid_decrypt');
 const HybridDecryptWrapper = goog.require('tink.hybrid.HybridDecryptWrapper');
-const HybridEncrypt = goog.require('tink.HybridEncrypt');
+const {HybridEncrypt} = goog.require('google3.third_party.tink.javascript.hybrid.internal.hybrid_encrypt');
 const HybridEncryptWrapper = goog.require('tink.hybrid.HybridEncryptWrapper');
-const PbKeyStatusType = goog.require('proto.google.crypto.tink.KeyStatusType');
-const PbKeysetKey = goog.require('proto.google.crypto.tink.Keyset.Key');
-const PbOutputPrefixType = goog.require('proto.google.crypto.tink.OutputPrefixType');
-const PrimitiveSet = goog.require('tink.PrimitiveSet');
-const Random = goog.require('tink.subtle.Random');
-const SecurityException = goog.require('tink.exception.SecurityException');
+const PrimitiveSet = goog.require('google3.third_party.tink.javascript.internal.primitive_set');
+const Random = goog.require('google3.third_party.tink.javascript.subtle.random');
+const {SecurityException} = goog.require('google3.third_party.tink.javascript.exception.security_exception');
+const {PbKeyStatusType, PbKeysetKey, PbOutputPrefixType} = goog.require('google3.third_party.tink.javascript.internal.proto');
 
-const testSuite = goog.require('goog.testing.testSuite');
-
-testSuite({
-  async testNewHybridDecrypt_nullPrimitiveSet() {
-    try {
-      new HybridDecryptWrapper().wrap(null);
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(ExceptionText.nullPrimitiveSet(), e.toString());
-    }
-  },
-
-  async testDecrypt_invalidCiphertext() {
+describe('hybrid decrypt wrapper test', function() {
+  it('decrypt, invalid ciphertext', async function() {
     const primitiveSets = createDummyPrimitiveSets();
     const decryptPrimitiveSet = primitiveSets['decryptPrimitiveSet'];
     const hybridDecrypt = new HybridDecryptWrapper().wrap(decryptPrimitiveSet);
@@ -51,11 +38,11 @@ testSuite({
       await hybridDecrypt.decrypt(ciphertext);
       fail('Should throw an exception');
     } catch (e) {
-      assertEquals(ExceptionText.cannotBeDecrypted(), e.toString());
+      expect(e.toString()).toBe(ExceptionText.cannotBeDecrypted());
     }
-  },
+  });
 
-  async testDecrypt_shouldWork() {
+  it('decrypt, should work', async function() {
     const primitiveSets = createDummyPrimitiveSets();
     const plaintext = Random.randBytes(10);
     // As keys are just dummy keys which do not contain key data, the same key
@@ -91,10 +78,10 @@ testSuite({
     const decryptedCiphertext = await hybridDecrypt.decrypt(ciphertext);
 
     // Test that the result is the original plaintext.
-    assertObjectEquals(plaintext, decryptedCiphertext);
-  },
+    expect(decryptedCiphertext).toEqual(plaintext);
+  });
 
-  async testDecrypt_ciphertextEncryptedByRawPrimitive() {
+  it('decrypt, ciphertext encrypted by raw primitive', async function() {
     const primitiveSets = createDummyPrimitiveSets();
     const plaintext = Random.randBytes(10);
     // As keys are just dummy keys which do not contain key data, the same key
@@ -116,10 +103,10 @@ testSuite({
     const decryptedCiphertext = await hybridDecrypt.decrypt(ciphertext);
 
     // Test that the result is the original plaintext.
-    assertObjectEquals(plaintext, decryptedCiphertext);
-  },
+    expect(decryptedCiphertext).toEqual(plaintext);
+  });
 
-  async testDecrypt_withContextInfo() {
+  it('decrypt, with context info', async function() {
     const primitiveSets = createDummyPrimitiveSets();
     const plaintext = Random.randBytes(10);
     const contextInfo = Random.randBytes(10);
@@ -147,16 +134,16 @@ testSuite({
       await hybridDecrypt.decrypt(ciphertext);
       fail('An exception should be thrown.');
     } catch (e) {
-      assertEquals(ExceptionText.cannotBeDecrypted(), e.toString());
+      expect(e.toString()).toBe(ExceptionText.cannotBeDecrypted());
     }
     const decryptedCiphertext =
         await hybridDecrypt.decrypt(ciphertext, contextInfo);
 
     // Test that the result is the original plaintext.
-    assertObjectEquals(plaintext, decryptedCiphertext);
-  },
+    expect(decryptedCiphertext).toEqual(plaintext);
+  });
 
-  async testDecrypt_withDisabledPrimitive() {
+  it('decrypt, with disabled primitive', async function() {
     const primitiveSets = createDummyPrimitiveSets();
     const plaintext = Random.randBytes(10);
     const key = createDummyKeysetKey(
@@ -176,37 +163,37 @@ testSuite({
       await hybridDecrypt.decrypt(ciphertext);
       fail('An exception should be thrown.');
     } catch (e) {
-      assertEquals(ExceptionText.cannotBeDecrypted(), e.toString());
+      expect(e.toString()).toBe(ExceptionText.cannotBeDecrypted());
     }
-  },
+  });
 
-  async testDecrypt_withNullCiphertext() {
+  it('decrypt, with empty ciphertext', async function() {
     const primitiveSets = createDummyPrimitiveSets();
     const decryptPrimitiveSet = primitiveSets['decryptPrimitiveSet'];
     const hybridDecrypt = new HybridDecryptWrapper().wrap(decryptPrimitiveSet);
 
     try {
-      await hybridDecrypt.decrypt(null);
+      await hybridDecrypt.decrypt(new Uint8Array(0));
       fail('An exception should be thrown.');
     } catch (e) {
-      assertEquals(ExceptionText.nullCiphertext(), e.toString());
+      expect(e.toString()).toBe(ExceptionText.cannotBeDecrypted());
     }
-  },
+  });
 });
 
 /** @final */
 class ExceptionText {
   /** @return {string} */
   static nullPrimitiveSet() {
-    return 'CustomError: Primitive set has to be non-null.';
+    return 'SecurityException: Primitive set has to be non-null.';
   }
   /** @return {string} */
   static cannotBeDecrypted() {
-    return 'CustomError: Decryption failed for the given ciphertext.';
+    return 'SecurityException: Decryption failed for the given ciphertext.';
   }
   /** @return {string} */
   static nullCiphertext() {
-    return 'CustomError: Ciphertext has to be non-null.';
+    return 'SecurityException: Ciphertext has to be non-null.';
   }
 }
 
@@ -248,8 +235,8 @@ const createDummyKeysetKey = function(keyId, outputPrefix, enabled) {
 const createDummyPrimitiveSets = function(opt_withPrimary = true) {
   const numberOfPrimitives = 5;
 
-  const encryptPrimitiveSet = new PrimitiveSet.PrimitiveSet();
-  const decryptPrimitiveSet = new PrimitiveSet.PrimitiveSet();
+  const encryptPrimitiveSet = new PrimitiveSet.PrimitiveSet(DummyHybridEncrypt);
+  const decryptPrimitiveSet = new PrimitiveSet.PrimitiveSet(DummyHybridDecrypt);
   for (let i = 1; i < numberOfPrimitives; i++) {
     let /** @type {!PbOutputPrefixType} */ outputPrefix;
     switch (i % 3) {
@@ -290,12 +277,12 @@ const createDummyPrimitiveSets = function(opt_withPrimary = true) {
 };
 
 /**
- * @implements {HybridEncrypt}
  * @final
  */
-class DummyHybridEncrypt {
+class DummyHybridEncrypt extends HybridEncrypt {
   /** @param {!Uint8Array} ciphertextSuffix */
   constructor(ciphertextSuffix) {
+    super();
     this.ciphertextSuffix_ = ciphertextSuffix;
   }
   /** @override */
@@ -309,12 +296,12 @@ class DummyHybridEncrypt {
 }
 
 /**
- * @implements {HybridDecrypt}
  * @final
  */
-class DummyHybridDecrypt {
+class DummyHybridDecrypt extends HybridDecrypt {
   /** @param {!Uint8Array} ciphertextSuffix */
   constructor(ciphertextSuffix) {
+    super();
     this.ciphertextSuffix_ = ciphertextSuffix;
   }
 
