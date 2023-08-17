@@ -1,4 +1,4 @@
-VERS_1.3.0 {
+VERS_1.4.0 {
   global:
     *tink*;
     *absl*;
