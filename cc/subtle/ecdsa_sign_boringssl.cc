@@ -70,6 +70,9 @@ crypto::tink::util::StatusOr<std::string> DerToIeee(absl::string_view der,
 util::StatusOr<std::unique_ptr<EcdsaSignBoringSsl>> EcdsaSignBoringSsl::New(
     const SubtleUtilBoringSSL::EcKey& ec_key, HashType hash_type,
     EcdsaSignatureEncoding encoding) {
+  auto status = CheckFipsCompatibility<EcdsaSignBoringSsl>();
+  if (!status.ok()) return status;
+
   // Check hash.
   auto hash_status = SubtleUtilBoringSSL::ValidateSignatureHash(hash_type);
   if (!hash_status.ok()) {
@@ -99,8 +102,7 @@ util::StatusOr<std::unique_ptr<EcdsaSignBoringSsl>> EcdsaSignBoringSsl::New(
   }
 
   bssl::UniquePtr<BIGNUM> priv_key(
-      BN_bin2bn(reinterpret_cast<const unsigned char*>(ec_key.priv.data()),
-                ec_key.priv.size(), nullptr));
+      BN_bin2bn(ec_key.priv.data(), ec_key.priv.size(), nullptr));
   if (!EC_KEY_set_private_key(key.get(), priv_key.get())) {
     return util::Status(util::error::INVALID_ARGUMENT,
                         absl::StrCat("Invalid private key: ",
