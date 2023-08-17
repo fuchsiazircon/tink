@@ -222,6 +222,9 @@ func main() {
         }
 
         v, err := signature.NewVerifier(khPub)
+        if err != nil {
+                log.Fatal(err)
+        }
 
         if err := v.Verify(a, []byte("this data needs to be signed")); err != nil {
                 log.Fatal("signature verification failed")
@@ -392,9 +395,12 @@ func main() {
 
 ### Envelope encryption
 
-Tink APIs work with GCP and AWS KMS (cf. more info on
-[Key Management Systems](KEY-MANAGEMENT.md#key-management-systems)
-and [Credentials](KEY-MANAGEMENT.md#credentials)).
+Via the AEAD interface, Tink supports
+[envelope encryption](KEY-MANAGEMENT.md#envelope-encryption).
+
+For example, you can perform envelope encryption with a Google Cloud KMS key at
+`gcp-kms://projects/tink-examples/locations/global/keyRings/foo/cryptoKeys/bar`
+using the credentials in `credentials.json` as follows:
 
 ```go
 package main
@@ -409,17 +415,12 @@ import (
 )
 
 const (
-        keyURI          = "gcp-kms://......"   // customize for your key
-        credentialsPath = "/mysecurestorage/credentials.json"
+        keyURI          = "gcp-kms://projects/tink-examples/locations/global/keyRings/foo/cryptoKeys/bar"   // customize for your key
+        credentialsPath = "credentials.json"
 )
 
 func main() {
-        gcpclient, err := gcpkms.NewGCPClient(keyURI)
-        if err != nil {
-                log.Fatal(err)
-        }
-
-        _, err = gcpclient.LoadCredentials(credentialsPath)
+        gcpclient, err := gcpkms.NewClientWithCredentials(keyURI, credentialsPath)
         if err != nil {
                 log.Fatal(err)
         }
@@ -551,12 +552,7 @@ func main() {
         }
 
         // Fetch the master key from a KMS.
-        gcpClient := gcpkms.NewGCPClient(keyURI)
-
-        _, err := gpcClient.LoadCredentials(credentialsPath)
-        if err != nil {
-                log.Fatal(err)
-        }
+        gcpClient := gcpkms.NewClientWithCredentials(keyURI, credentialsPath)
 
         registry.RegisterKMSClient(gcpClient)
 
@@ -565,7 +561,7 @@ func main() {
                 log.Fatal(err)
         }
 
-        masterKey, err = aead.NewKMSEnvelopeAead(*aead.AES256GCMKeyTemplate(), backend)
+        masterKey, err = aead.NewKMSEnvelopeAEAD(*aead.AES256GCMKeyTemplate(), backend)
         if err != nil {
                 log.Fatal(err)
         }
