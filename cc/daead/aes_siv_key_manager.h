@@ -16,10 +16,10 @@
 #ifndef TINK_DAEAD_AES_SIV_KEY_MANAGER_H_
 #define TINK_DAEAD_AES_SIV_KEY_MANAGER_H_
 
-#include <algorithm>
-#include <vector>
+#include <string>
 
-#include "absl/strings/string_view.h"
+#include "absl/memory/memory.h"
+#include "absl/strings/str_cat.h"
 #include "tink/core/key_type_manager.h"
 #include "tink/deterministic_aead.h"
 #include "tink/subtle/aes_siv_boringssl.h"
@@ -27,6 +27,7 @@
 #include "tink/util/constants.h"
 #include "tink/util/errors.h"
 #include "tink/util/protobuf_helper.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 #include "tink/util/validation.h"
@@ -43,7 +44,8 @@ class AesSivKeyManager
   class DeterministicAeadFactory : public PrimitiveFactory<DeterministicAead> {
     crypto::tink::util::StatusOr<std::unique_ptr<DeterministicAead>> Create(
         const google::crypto::tink::AesSivKey& key) const override {
-      return subtle::AesSivBoringSsl::New(key.key_value());
+      return subtle::AesSivBoringSsl::New(
+          util::SecretDataFromStringView(key.key_value()));
     }
   };
 
