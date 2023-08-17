@@ -14,19 +14,15 @@
 
 goog.module('tink.hybrid.EciesAeadHkdfPublicKeyManager');
 
-const EciesAeadHkdfHybridEncrypt = goog.require('tink.subtle.EciesAeadHkdfHybridEncrypt');
+const encrypt = goog.require('google3.third_party.tink.javascript.subtle.ecies_aead_hkdf_hybrid_encrypt');
 const EciesAeadHkdfUtil = goog.require('tink.hybrid.EciesAeadHkdfUtil');
 const EciesAeadHkdfValidators = goog.require('tink.hybrid.EciesAeadHkdfValidators');
-const HybridEncrypt = goog.require('tink.HybridEncrypt');
-const KeyManager = goog.require('tink.KeyManager');
-const PbEciesAeadHkdfParams = goog.require('proto.google.crypto.tink.EciesAeadHkdfParams');
-const PbEciesAeadHkdfPublicKey = goog.require('proto.google.crypto.tink.EciesAeadHkdfPublicKey');
-const PbKeyData = goog.require('proto.google.crypto.tink.KeyData');
-const PbKeyTemplate = goog.require('proto.google.crypto.tink.KeyTemplate');
-const PbMessage = goog.require('jspb.Message');
+const {HybridEncrypt} = goog.require('google3.third_party.tink.javascript.hybrid.internal.hybrid_encrypt');
+const KeyManager = goog.require('google3.third_party.tink.javascript.internal.key_manager');
 const RegistryEciesAeadHkdfDemHelper = goog.require('tink.hybrid.RegistryEciesAeadHkdfDemHelper');
-const SecurityException = goog.require('tink.exception.SecurityException');
-const Util = goog.require('tink.Util');
+const {SecurityException} = goog.require('google3.third_party.tink.javascript.exception.security_exception');
+const Util = goog.require('google3.third_party.tink.javascript.internal.util');
+const {PbEciesAeadHkdfParams, PbEciesAeadHkdfPublicKey, PbKeyData, PbKeyTemplate, PbMessage} = goog.require('google3.third_party.tink.javascript.internal.proto');
 
 /**
  * @implements {KeyManager.KeyFactory}
@@ -80,7 +76,7 @@ class EciesAeadHkdfPublicKeyManager {
         Util.hashTypeProtoToString(params.getKemParams().getHkdfHashType());
     const hkdfSalt = params.getKemParams().getHkdfSalt_asU8();
 
-    return await EciesAeadHkdfHybridEncrypt.newInstance(
+    return await encrypt.fromJsonWebKey(
         recepientPublicKey, hkdfHash, pointFormat, demHelper, hkdfSalt);
   }
 

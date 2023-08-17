@@ -18,6 +18,7 @@
 
 #include <vector>
 
+#include "absl/memory/memory.h"
 #include "absl/strings/str_cat.h"
 #include "openssl/base.h"
 #include "openssl/evp.h"
@@ -32,6 +33,9 @@ namespace subtle {
 util::StatusOr<std::unique_ptr<PublicKeySign>> RsaSsaPssSignBoringSsl::New(
     const SubtleUtilBoringSSL::RsaPrivateKey& private_key,
     const SubtleUtilBoringSSL::RsaSsaPssParams& params) {
+  auto status = CheckFipsCompatibility<RsaSsaPssSignBoringSsl>();
+  if (!status.ok()) return status;
+
   // Check hash.
   util::Status sig_hash_valid =
       SubtleUtilBoringSSL::ValidateSignatureHash(params.sig_hash);
@@ -72,9 +76,9 @@ util::StatusOr<std::unique_ptr<PublicKeySign>> RsaSsaPssSignBoringSsl::New(
                                      SubtleUtilBoringSSL::GetErrors()));
   }
 
-  return std::unique_ptr<PublicKeySign>(
+  return {absl::WrapUnique(
       new RsaSsaPssSignBoringSsl(std::move(rsa), sig_hash.ValueOrDie(),
-                                 mgf1_hash.ValueOrDie(), params.salt_length));
+                                 mgf1_hash.ValueOrDie(), params.salt_length))};
 }
 
 RsaSsaPssSignBoringSsl::RsaSsaPssSignBoringSsl(bssl::UniquePtr<RSA> private_key,
