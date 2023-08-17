@@ -12,6 +12,7 @@ tink_cc_library(
     tink::hybrid::hybrid_encrypt_wrapper
     tink::core::registry
     tink::config::config_util
+    tink::config::tink_fips
     tink::aead::aead_config
     tink::util::status
     tink::proto::config_cc_proto
@@ -109,7 +110,9 @@ tink_cc_library(
     tink::core::aead
     tink::core::key_manager
     tink::core::registry
+    tink::util::errors
     tink::util::protobuf_helper
+    tink::util::secret_data
     tink::util::status
     tink::util::statusor
     tink::proto::aes_ctr_hmac_aead_cc_proto
@@ -131,11 +134,11 @@ tink_cc_library(
     tink::subtle::ec_util
     tink::subtle::ecies_hkdf_recipient_kem_boringssl
     tink::util::enums
+    tink::util::secret_data
     tink::util::status
     tink::util::statusor
-    tink::proto::common_cc_proto
     tink::proto::ecies_aead_hkdf_cc_proto
-    tink::proto::tink_cc_proto
+    absl::memory
 )
 
 tink_cc_library(
@@ -147,15 +150,13 @@ tink_cc_library(
     tink::hybrid::ecies_aead_hkdf_dem_helper
     tink::core::aead
     tink::core::hybrid_encrypt
-    tink::core::key_manager
-    tink::core::registry
     tink::subtle::ecies_hkdf_sender_kem_boringssl
     tink::util::enums
     tink::util::status
     tink::util::statusor
-    tink::proto::common_cc_proto
     tink::proto::ecies_aead_hkdf_cc_proto
-    tink::proto::tink_cc_proto
+    absl::memory
+    absl::strings
 )
 
 tink_cc_library(
@@ -175,6 +176,7 @@ tink_cc_library(
     tink::util::enums
     tink::util::errors
     tink::util::protobuf_helper
+    tink::util::secret_data
     tink::util::status
     tink::util::statusor
     tink::util::validation
@@ -202,6 +204,8 @@ tink_cc_library(
     tink::proto::common_cc_proto
     tink::proto::ecies_aead_hkdf_cc_proto
     tink::proto::tink_cc_proto
+    absl::strings
+    absl::memory
 )
 
 # tests
@@ -212,6 +216,7 @@ tink_cc_test(
   DEPS
     tink::hybrid::hybrid_config
     tink::hybrid::hybrid_key_templates
+    tink::config::tink_fips
     tink::core::config
     tink::core::hybrid_decrypt
     tink::core::hybrid_encrypt
