@@ -33,19 +33,19 @@ import (
 	"github.com/google/tink/go/integration/gcpkms"
 	"github.com/google/tink/go/keyset"
 
-	tinkpb "github.com/google/tink/proto/tink_go_proto"
+	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
 // lint placeholder header, please ignore
 var (
 	gcpURI      = "gcp-kms://projects/tink-test-infrastructure/locations/global/keyRings/unit-and-integration-testing/cryptoKeys/aead-key"
-	gcpCredFile = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "testdata/credential.json"
+	gcpCredFile = os.Getenv("TEST_SRCDIR") + "/tink_base/testdata/credential.json"
 	awsURI      = "aws-kms://arn:aws:kms:us-east-2:235739564943:key/3ee50705-5a82-4f5b-9753-05c4f473922f"
-	awsCredFile = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "testdata/credentials_aws.csv"
+	awsCredFile = os.Getenv("TEST_SRCDIR") + "/tink_base/testdata/credentials_aws.csv"
 )
 
 func init() {
-	certPath := os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "roots.pem"
+	certPath := os.Getenv("TEST_SRCDIR") + "/tink_base/" + "roots.pem"
 	flag.Set("cacerts", certPath)
 	os.Setenv("SSL_CERT_FILE", certPath)
 }
@@ -72,11 +72,7 @@ func main() {
 	}
 	switch strings.ToUpper(kms) {
 	case "GCP":
-		gcpclient, err := gcpkms.NewGCPClient(gcpURI)
-		if err != nil {
-			log.Fatal(err)
-		}
-		_, err = gcpclient.LoadCredentials(gcpCredFile)
+		gcpclient, err := gcpkms.NewClientWithCredentials(gcpURI, gcpCredFile)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -86,11 +82,7 @@ func main() {
 			log.Fatal(err)
 		}
 	case "AWS":
-		awsclient, err := awskms.NewAWSClient(awsURI)
-		if err != nil {
-			log.Fatal(err)
-		}
-		_, err = awsclient.LoadCredentials(awsCredFile)
+		awsclient, err := awskms.NewClientWithCredentials(awsURI, awsCredFile)
 		if err != nil {
 			log.Fatal(err)
 		}
