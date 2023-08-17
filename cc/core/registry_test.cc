@@ -37,6 +37,7 @@
 #include "tink/subtle/random.h"
 #include "tink/util/istream_input_stream.h"
 #include "tink/util/protobuf_helper.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 #include "tink/util/test_keyset_handle.h"
@@ -749,7 +750,8 @@ class ExampleKeyTypeManager : public KeyTypeManager<AesGcmKey, AesGcmKeyFormat,
     crypto::tink::util::StatusOr<std::unique_ptr<Aead>> Create(
         const AesGcmKey& key) const override {
       // Ignore the key and returned one with a fixed size for this test.
-      return {subtle::AesGcmBoringSsl::New(key.key_value())};
+      return {subtle::AesGcmBoringSsl::New(
+          util::SecretDataFromStringView(key.key_value()))};
     }
   };
 
@@ -796,7 +798,7 @@ class ExampleKeyTypeManager : public KeyTypeManager<AesGcmKey, AesGcmKeyFormat,
     // Note: in an actual key type manager we need to do more work, e.g., test
     // that the generated key is long enough.
     crypto::tink::util::StatusOr<std::string> randomness =
-        ReadAtMostFromStream(key_format.key_size(), input_stream);
+        ReadBytesFromStream(key_format.key_size(), input_stream);
     if (!randomness.status().ok()) {
       return randomness.status();
     }
@@ -806,7 +808,7 @@ class ExampleKeyTypeManager : public KeyTypeManager<AesGcmKey, AesGcmKeyFormat,
   }
 
  private:
-  static const int kVersion = 0;
+  static constexpr int kVersion = 0;
   const std::string kKeyType =
       "type.googleapis.com/google.crypto.tink.AesGcmKey";
 };
@@ -1319,7 +1321,13 @@ TEST_F(RegistryTest, AsymmetricGetWrongPrimitiveError) {
                        HasSubstr("not among supported primitives")));
 }
 
-TEST(PrivateKeyManagerImplTest, AsymmetricFactoryNewKeyFromMessage) {
+class PrivateKeyManagerImplTest : public testing::Test {
+  void SetUp() override {
+    Registry::Reset();
+  }
+};
+
+TEST_F(PrivateKeyManagerImplTest, AsymmetricFactoryNewKeyFromMessage) {
   ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
                   absl::make_unique<TestPrivateKeyTypeManager>(),
                   absl::make_unique<TestPublicKeyTypeManager>(), true)
@@ -1341,7 +1349,7 @@ TEST(PrivateKeyManagerImplTest, AsymmetricFactoryNewKeyFromMessage) {
               Eq(EcdsaSignatureEncoding::DER));
 }
 
-TEST(PrivateKeyManagerImplTest, AsymmetricNewKeyDisallowed) {
+TEST_F(PrivateKeyManagerImplTest, AsymmetricNewKeyDisallowed) {
   ASSERT_TRUE(Registry::RegisterAsymmetricKeyManagers(
                   absl::make_unique<TestPrivateKeyTypeManager>(),
                   absl::make_unique<TestPublicKeyTypeManager>(), true)
@@ -1503,7 +1511,7 @@ class DelegatingKeyTypeManager
  private:
   RegistryImpl* registry_;
 
-  static const int kVersion = 0;
+  static constexpr int kVersion = 0;
   const std::string kKeyType =
       "type.googleapis.com/google.crypto.tink.EcdsaPrivateKey";
 };
