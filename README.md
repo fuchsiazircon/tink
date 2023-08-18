@@ -48,9 +48,9 @@ The recommended way to get started with Tink is to use
 the Bazel team and makes it easy to ensure usage of a version of Bazel that's
 compatible with the project.
 
-As a starting point, the [`hello world
-examples`](https://github.com/google/tink/tree/master/examples/helloworld)
-demonstrate performing simple tasks using Tink in a variety of languages.
+As a starting point, the
+[`examples`](https://github.com/google/tink/tree/master/examples) demonstrate
+performing simple tasks using Tink in a variety of languages.
 
 ## Overview
 
@@ -106,13 +106,22 @@ AEAD primitive in Java:
 
 ## Current status
 
+*   The latest version is
+    [1.4.0](https://github.com/google/tink/releases/tag/v1.4.0), released on
+    2020-07-13.
 *   [Java and Android](docs/JAVA-HOWTO.md), [C++](docs/CPP-HOWTO.md),
+<<<<<<< HEAD   (6c81de [Wextra-semi] Reland of suppress -Wextra-semi in tink)
     [Obj-C](docs/OBJC-HOWTO.md), and [Go](docs/GOLANG-HOWTO.md) are field
     tested and ready for production. The latest version is
     [1.3.0](https://github.com/google/tink/releases/tag/v1.3.0), released on
     2020-03-11.
 
 *   Tink for Python and JavaScript are in active development.
+=======
+    [Obj-C](docs/OBJC-HOWTO.md), [Go](docs/GOLANG-HOWTO.md), and
+    [Python](docs/PYTHON-HOWTO.md) are field tested and ready for production.
+*   Tink for JavaScript is in active development.
+>>>>>>> BRANCH (a8ec74 Merge branch '1.4' of github.com:google/tink into 1.4)
 
 ## Learn more
 
@@ -120,6 +129,7 @@ AEAD primitive in Java:
 *   [C++ HOW-TO](docs/CPP-HOWTO.md)
 *   [Obj-C HOW-TO](docs/OBJC-HOWTO.md)
 *   [Go HOW-TO](docs/GOLANG-HOWTO.md)
+*   [Python HOW-TO](docs/PYTHON-HOWTO.md)
 *   [Security and Usability Design Goals](docs/SECURITY-USABILITY.md)
 *   [Supported Crypto Primitives](docs/PRIMITIVES.md)
 *   [Key Management](docs/KEY-MANAGEMENT.md)
@@ -158,10 +168,12 @@ Tink is maintained by (A-Z):
 -   Tanuj Dhir
 -   Thai Duong
 -   Thomas Holenstein
+-   Stefan Kölbl
 -   Charles Lee
 -   Quan Nguyen
 -   Bartosz Przydatek
 -   Enzo Puig
+-   Sophie Schmieg
 -   Veronika Slívová
 -   Paula Vidas
 -   Jürg Wullschleger

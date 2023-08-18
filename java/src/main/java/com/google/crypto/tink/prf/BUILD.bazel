@@ -1,3 +1,4 @@
+<<<<<<< HEAD   (6c81de [Wextra-semi] Reland of suppress -Wextra-semi in tink)
 load("//tools/build_defs:javac.bzl", "JAVACOPTS_OSS")
 
 licenses(["notice"])
@@ -57,3 +58,5 @@ java_library(
         "//proto:tink_java_proto_lite",
     ],
 )
+=======
+>>>>>>> BRANCH (a8ec74 Merge branch '1.4' of github.com:google/tink into 1.4)

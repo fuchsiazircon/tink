@@ -15,126 +15,109 @@
 goog.module('tink.subtle.EcdsaVerifyTest');
 goog.setTestOnly('tink.subtle.EcdsaVerifyTest');
 
-const Bytes = goog.require('tink.subtle.Bytes');
-const EcdsaSign = goog.require('tink.subtle.EcdsaSign');
-const EcdsaVerify = goog.require('tink.subtle.EcdsaVerify');
-const EllipticCurves = goog.require('tink.subtle.EllipticCurves');
-const Environment = goog.require('tink.subtle.Environment');
-const Random = goog.require('tink.subtle.Random');
-const TestCase = goog.require('goog.testing.TestCase');
-const Validators = goog.require('tink.subtle.Validators');
-const testSuite = goog.require('goog.testing.testSuite');
-const userAgent = goog.require('goog.userAgent');
+const Bytes = goog.require('google3.third_party.tink.javascript.subtle.bytes');
+const EllipticCurves = goog.require('google3.third_party.tink.javascript.subtle.elliptic_curves');
+const Random = goog.require('google3.third_party.tink.javascript.subtle.random');
+const Validators = goog.require('google3.third_party.tink.javascript.subtle.validators');
 const wycheproofEcdsaTestVectors = goog.require('tink.subtle.wycheproofEcdsaTestVectors');
+const ecdsaSign = goog.require('google3.third_party.tink.javascript.subtle.ecdsa_sign');
+const ecdsaVerify = goog.require('google3.third_party.tink.javascript.subtle.ecdsa_verify');
+const {PublicKeyVerify} = goog.require('google3.third_party.tink.javascript.signature.internal.public_key_verify');
 
-testSuite({
-  shouldRunTests() {
-    return Environment.IS_WEBCRYPTO_AVAILABLE &&
-        !userAgent.EDGE;  // b/120286783
-  },
-
-  setUp() {
+describe('ecdsa verify test', function() {
+  beforeEach(function() {
     // Use a generous promise timeout for running continuously.
-    TestCase.getActiveTestCase().promiseTimeout = 1000 * 1000;  // 1000s
-  },
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 1000 * 1000;  // 1000s
+  });
 
-  tearDown() {
+  afterEach(function() {
     // Reset the promise timeout to default value.
-    TestCase.getActiveTestCase().promiseTimeout = 1000;  // 1s
-  },
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 1000;  // 1s
+  });
 
-  async testVerify() {
+  it('verify', async function() {
     const keyPair = await EllipticCurves.generateKeyPair('ECDSA', 'P-256');
-    const signer = await EcdsaSign.newInstance(
+    const signer = await ecdsaSign.fromJsonWebKey(
         await EllipticCurves.exportCryptoKey(keyPair.privateKey), 'SHA-256');
-    const verifier = await EcdsaVerify.newInstance(
+    const verifier = await ecdsaVerify.fromJsonWebKey(
         await EllipticCurves.exportCryptoKey(keyPair.publicKey), 'SHA-256');
     for (let i = 0; i < 100; i++) {
       const data = Random.randBytes(i);
       const signature = await signer.sign(data);
-      assertTrue(await verifier.verify(signature, data));
+      expect(await verifier.verify(signature, data)).toBe(true);
     }
-  },
+  });
 
-  async testVerifyWithDerEncoding() {
+  it('verify with der encoding', async function() {
     const keyPair = await EllipticCurves.generateKeyPair('ECDSA', 'P-256');
-    const signer = await EcdsaSign.newInstance(
+    const signer = await ecdsaSign.fromJsonWebKey(
         await EllipticCurves.exportCryptoKey(keyPair.privateKey), 'SHA-256',
         EllipticCurves.EcdsaSignatureEncodingType.DER);
-    const verifier = await EcdsaVerify.newInstance(
+    const verifier = await ecdsaVerify.fromJsonWebKey(
         await EllipticCurves.exportCryptoKey(keyPair.publicKey), 'SHA-256');
-    const verifierDer = await EcdsaVerify.newInstance(
+    const verifierDer = await ecdsaVerify.fromJsonWebKey(
         await EllipticCurves.exportCryptoKey(keyPair.publicKey), 'SHA-256',
         EllipticCurves.EcdsaSignatureEncodingType.DER);
     for (let i = 0; i < 100; i++) {
       const data = Random.randBytes(i);
       const signature = await signer.sign(data);
-      assertFalse(await verifier.verify(signature, data));
-      assertTrue(await verifierDer.verify(signature, data));
+      expect(await verifier.verify(signature, data)).toBe(false);
+      expect(await verifierDer.verify(signature, data)).toBe(true);
     }
-  },
+  });
 
-  async testConstructorWithNullPublicKey() {
-    try {
-      await EcdsaVerify.newInstance(null, 'SHA-256');
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals('CustomError: public key has to be non-null', e.toString());
-    }
-  },
-
-  async testConstructorWithInvalidHash() {
+  it('constructor with invalid hash', async function() {
     try {
       const keyPair = await EllipticCurves.generateKeyPair('ECDSA', 'P-256');
-      await EcdsaVerify.newInstance(
+      await ecdsaVerify.fromJsonWebKey(
           await EllipticCurves.exportCryptoKey(keyPair.publicKey), 'SHA-1');
       fail('Should throw an exception.');
     } catch (e) {
-      assertEquals(
-          'CustomError: expected SHA-256 (because curve is P-256) but got SHA-1',
-          e.toString());
+      expect(e.toString())
+          .toBe(
+              'SecurityException: expected SHA-256 (because curve is P-256) but got SHA-1');
     }
 
     try {
       const keyPair = await EllipticCurves.generateKeyPair('ECDSA', 'P-384');
-      await EcdsaVerify.newInstance(
+      await ecdsaVerify.fromJsonWebKey(
           await EllipticCurves.exportCryptoKey(keyPair.publicKey), 'SHA-256');
       fail('Should throw an exception.');
     } catch (e) {
-      assertEquals(
-          'CustomError: expected SHA-384 or SHA-512 (because curve is P-384) but got SHA-256',
-          e.toString());
+      expect(e.toString())
+          .toBe(
+              'SecurityException: expected SHA-384 or SHA-512 (because curve is P-384) but got SHA-256');
     }
 
     try {
       const keyPair = await EllipticCurves.generateKeyPair('ECDSA', 'P-521');
-      await EcdsaVerify.newInstance(
+      await ecdsaVerify.fromJsonWebKey(
           await EllipticCurves.exportCryptoKey(keyPair.publicKey), 'SHA-256');
       fail('Should throw an exception.');
     } catch (e) {
-      assertEquals(
-          'CustomError: expected SHA-512 (because curve is P-521) but got SHA-256',
-          e.toString());
+      expect(e.toString())
+          .toBe(
+              'SecurityException: expected SHA-512 (because curve is P-521) but got SHA-256');
     }
-  },
+  });
 
-  async testConstructorWithInvalidCurve() {
+  it('constructor with invalid curve', async function() {
     try {
       const keyPair = await EllipticCurves.generateKeyPair('ECDSA', 'P-256');
       const jwk = await EllipticCurves.exportCryptoKey(keyPair.publicKey);
       jwk.crv = 'blah';
-      await EcdsaVerify.newInstance(jwk, 'SHA-256');
+      await ecdsaVerify.fromJsonWebKey(jwk, 'SHA-256');
       fail('Should throw an exception.');
     } catch (e) {
-      assertEquals('CustomError: unsupported curve: blah', e.toString());
+      expect(e.toString()).toBe('SecurityException: unsupported curve: blah');
     }
-  },
+  });
 
-  async testVerifyModifiedSignature() {
+  it('verify modified signature', async function() {
     const keyPair = await EllipticCurves.generateKeyPair('ECDSA', 'P-256');
-    const signer = await EcdsaSign.newInstance(
+    const signer = await ecdsaSign.fromJsonWebKey(
         await EllipticCurves.exportCryptoKey(keyPair.privateKey), 'SHA-256');
-    const verifier = await EcdsaVerify.newInstance(
+    const verifier = await ecdsaVerify.fromJsonWebKey(
         await EllipticCurves.exportCryptoKey(keyPair.publicKey), 'SHA-256');
     const data = Random.randBytes(20);
     const signature = await signer.sign(data);
@@ -143,16 +126,16 @@ testSuite({
       for (let j = 0; j < 8; j++) {
         const s1 = new Uint8Array(signature);
         s1[i] = (s1[i] ^ (1 << j));
-        assertFalse(await verifier.verify(s1, data));
+        expect(await verifier.verify(s1, data)).toBe(false);
       }
     }
-  },
+  });
 
-  async testVerifyModifiedData() {
+  it('verify modified data', async function() {
     const keyPair = await EllipticCurves.generateKeyPair('ECDSA', 'P-256');
-    const signer = await EcdsaSign.newInstance(
+    const signer = await ecdsaSign.fromJsonWebKey(
         await EllipticCurves.exportCryptoKey(keyPair.privateKey), 'SHA-256');
-    const verifier = await EcdsaVerify.newInstance(
+    const verifier = await ecdsaVerify.fromJsonWebKey(
         await EllipticCurves.exportCryptoKey(keyPair.publicKey), 'SHA-256');
     const data = Random.randBytes(20);
     const signature = await signer.sign(data);
@@ -161,12 +144,12 @@ testSuite({
       for (let j = 0; j < 8; j++) {
         const data1 = new Uint8Array(data);
         data1[i] = (data1[i] ^ (1 << j));
-        assertFalse(await verifier.verify(signature, data1));
+        expect(await verifier.verify(signature, data1)).toBe(false);
       }
     }
-  },
+  });
 
-  async testWycheproof() {
+  it('wycheproof', async function() {
     for (let testGroup of wycheproofEcdsaTestVectors['testGroups']) {
       try {
         Validators.validateEcdsaParams(
@@ -176,7 +159,7 @@ testSuite({
         continue;
       }
       const verifier =
-          await EcdsaVerify.newInstance(testGroup['jwk'], testGroup['sha']);
+          await ecdsaVerify.fromJsonWebKey(testGroup['jwk'], testGroup['sha']);
       let errors = '';
       for (let test of testGroup['tests']) {
         errors += await runWycheproofTest(verifier, test);
@@ -185,15 +168,14 @@ testSuite({
         fail(errors);
       }
     }
-  },
-
+  });
 });
 
 /**
  * Runs the test with test vector given as an input and returns either empty
  * string or a text describing the failure.
  *
- * @param {!EcdsaVerify} verifier
+ * @param {!PublicKeyVerify} verifier
  * @param {!Object} test - JSON object with test data
  * @return {!Promise<string>}
  */
