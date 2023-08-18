@@ -36,8 +36,8 @@ const (
 
 var (
 	// lint placeholder header, please ignore
-	vaultKey  = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "go/integration/hcvault/testdata/server.key"
-	vaultCert = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "go/integration/hcvault/testdata/server.crt"
+	vaultKey  = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/integration/hcvault/testdata/server.key"
+	vaultCert = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/integration/hcvault/testdata/server.crt"
 	// lint placeholder footer, please ignore
 )
 
@@ -45,7 +45,7 @@ func TestVaultAEAD_Encrypt(t *testing.T) {
 	port, stopFunc := newServer(t)
 	defer stopFunc()
 
-	client, err := NewHCVaultClient(
+	client, err := NewClient(
 		fmt.Sprintf("hcvault://localhost:%d/", port),
 		&tls.Config{InsecureSkipVerify: true},
 		token,
@@ -75,7 +75,7 @@ func TestVaultAEAD_Decrypt(t *testing.T) {
 	port, stopFunc := newServer(t)
 	defer stopFunc()
 
-	client, err := NewHCVaultClient(
+	client, err := NewClient(
 		fmt.Sprintf("hcvault://localhost:%d/", port),
 		&tls.Config{InsecureSkipVerify: true},
 		token,
