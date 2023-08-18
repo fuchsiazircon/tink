@@ -1,5 +1,6 @@
 licenses(["notice"])
 
+<<<<<<< HEAD   (6c81de [Wextra-semi] Reland of suppress -Wextra-semi in tink)
 package(default_visibility = ["//tools/build_defs:internal_pkg"])
 
 java_test(
@@ -12,5 +13,19 @@ java_test(
         "//proto:tink_java_proto",
         "//tools/testing:compare_keysets",
         "@maven//:junit_junit",
+=======
+package(default_visibility = ["//:__subpackages__"])
+
+java_test(
+    name = "CompareKeysetsTest",
+    size = "small",
+    srcs = ["CompareKeysetsTest.java"],
+    deps = [
+        "//testing:compare_keysets",
+        "@maven//:junit_junit",
+        "@tink_java//proto:tink_java_proto",
+        "@tink_java//src/main/java/com/google/crypto/tink/aead:aes_gcm_key_manager",
+        "@tink_java//src/main/java/com/google/crypto/tink/testing:test_util",
+>>>>>>> BRANCH (a8ec74 Merge branch '1.4' of github.com:google/tink into 1.4)
     ],
 )
