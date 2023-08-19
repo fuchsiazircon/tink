@@ -24,6 +24,30 @@
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "daa5f9a8_6aa945fd",
+        "filename": "cc/BUILD.gn",
+        "patchSetId": 2
+      },
+      "lineNbr": 75,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2023-08-19T00:48:57Z",
+      "side": 1,
+      "message": "Done by introducing TinkBaseTargetRef",
+      "parentUuid": "61a2253b_4b4dff6a",
+      "range": {
+        "startLine": 75,
+        "startChar": 28,
+        "endLine": 75,
+        "endChar": 29
+      },
+      "revId": "d243a0e37d8487fa4d027a2dc29197aecbeb2685",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "30961e63_bb4d950a",
@@ -37,6 +61,30 @@
       "writtenOn": "2023-08-18T17:12:57Z",
       "side": 1,
       "message": "You should be able to use `//third_party/tink/cc/core:registry_impl` here",
+      "range": {
+        "startLine": 199,
+        "startChar": 4,
+        "endLine": 199,
+        "endChar": 49
+      },
+      "revId": "d243a0e37d8487fa4d027a2dc29197aecbeb2685",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "0050be1e_ba546089",
+        "filename": "cc/BUILD.gn",
+        "patchSetId": 2
+      },
+      "lineNbr": 199,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2023-08-19T00:48:57Z",
+      "side": 1,
+      "message": "Done by removing Remap function that was specifically used for CMake",
+      "parentUuid": "30961e63_bb4d950a",
       "range": {
         "startLine": 199,
         "startChar": 4,
