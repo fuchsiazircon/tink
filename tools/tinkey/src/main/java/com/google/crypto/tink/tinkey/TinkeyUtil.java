@@ -31,6 +31,7 @@ import com.google.crypto.tink.aead.AeadKeyTemplates;
 import com.google.crypto.tink.daead.DeterministicAeadKeyTemplates;
 import com.google.crypto.tink.hybrid.HybridKeyTemplates;
 import com.google.crypto.tink.mac.MacKeyTemplates;
+import com.google.crypto.tink.prf.PrfKeyTemplates;
 import com.google.crypto.tink.proto.KeyTemplate;
 import com.google.crypto.tink.signature.SignatureKeyTemplates;
 import com.google.crypto.tink.streamingaead.StreamingAeadKeyTemplates;
@@ -65,6 +66,7 @@ class TinkeyUtil {
         DeterministicAeadKeyTemplates.class,
         HybridKeyTemplates.class,
         MacKeyTemplates.class,
+        PrfKeyTemplates.class,
         SignatureKeyTemplates.class,
         StreamingAeadKeyTemplates.class,
       };
@@ -229,7 +231,6 @@ class TinkeyUtil {
       InputStream inputStream, String inFormat, String masterKeyUri, String credentialPath)
       throws IOException, GeneralSecurityException {
     KeysetReader reader = createKeysetReader(inputStream, inFormat);
-    KeysetHandle handle;
     if (masterKeyUri != null) {
       Aead masterKey =
           KmsClients.getAutoLoaded(masterKeyUri)
