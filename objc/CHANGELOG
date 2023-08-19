@@ -1,3 +1,18 @@
+<<<<<<< HEAD   (6c81de [Wextra-semi] Reland of suppress -Wextra-semi in tink)
+=======
+Version 1.4.0
+==================================
+Obj-C protobufs removed.
+
+Version 1.4.0-rc2
+==================================
+No changes to the Obj-C implementation since 1.4.0-rc1.
+
+Version 1.4.0-rc1
+==================================
+No changes to the Obj-C implementation since 1.3.0.
+
+>>>>>>> BRANCH (a8ec74 Merge branch '1.4' of github.com:google/tink into 1.4)
 Version 1.3.0
 ==================================
 No changes to the Obj-C implementation since 1.3.0-rc4.
