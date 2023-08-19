@@ -24,9 +24,6 @@ import (
 
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/service/kms"
-
-	"github.com/google/tink/go/aead"
-	"github.com/google/tink/go/tink"
 )
 
 // AWSAEAD represents a AWS KMS service to a particular URI.
@@ -35,13 +32,10 @@ type AWSAEAD struct {
 	kms    *kms.KMS
 }
 
-var (
-	_       tink.AEAD = (*AWSAEAD)(nil)
-	awsaead           = aead.New
-)
-
-// NewAWSAEAD returns a new AWS KMS service.
-func NewAWSAEAD(keyURI string, kms *kms.KMS) *AWSAEAD {
+// newAWSAEAD returns a new AWS KMS service.
+// keyURI must have the following format: 'arn:<partition>:kms:<region>:[:path]'.
+// See http://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html.
+func newAWSAEAD(keyURI string, kms *kms.KMS) *AWSAEAD {
 	return &AWSAEAD{
 		keyURI: keyURI,
 		kms:    kms,
@@ -83,11 +77,11 @@ func (a *AWSAEAD) Decrypt(ciphertext, additionalData []byte) ([]byte, error) {
 		}
 	}
 	resp, err := a.kms.Decrypt(req)
-	if strings.Compare(*resp.KeyId, a.keyURI) != 0 {
-		return nil, errors.New("decryption failed: wrong key id")
-	}
 	if err != nil {
 		return nil, err
+	}
+	if strings.Compare(*resp.KeyId, a.keyURI) != 0 {
+		return nil, errors.New("decryption failed: wrong key id")
 	}
 	return resp.Plaintext, nil
 }
