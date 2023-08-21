@@ -18,8 +18,6 @@ import (
 	"bytes"
 	"errors"
 	"os"
-	// ignore-placeholder1
-	// ignore-placeholder2
 	"testing"
 
 	"flag"
@@ -28,7 +26,6 @@ import (
 	"github.com/google/tink/go/aead"
 	"github.com/google/tink/go/core/registry"
 	"github.com/google/tink/go/keyset"
-	// ignore-placeholder3
 	"github.com/google/tink/go/subtle/random"
 	"github.com/google/tink/go/tink"
 )
@@ -39,11 +36,8 @@ const (
 )
 
 var (
-	// lint placeholder header, please ignore
-	credFile    = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "testdata/credentials_aws.csv"
-	badCredFile = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "testdata/bad_access_keys_aws.csv"
-	credINIFile = os.Getenv("TEST_SRCDIR") + "/" + os.Getenv("TEST_WORKSPACE") + "/" + "testdata/credentials_aws.cred"
-	// lint placeholder footer, please ignore
+	credFile    = os.Getenv("TEST_SRCDIR") + "/tink_base/testdata/credentials_aws.csv"
+	credINIFile = os.Getenv("TEST_SRCDIR") + "/tink_base/testdata/credentials_aws.cred"
 )
 
 // lint placeholder header, please ignore
@@ -57,13 +51,9 @@ func init() {
 
 func setupKMS(t *testing.T, cf string) {
 	t.Helper()
-	g, err := NewAWSClient(keyURI)
+	g, err := NewClientWithCredentials(keyURI, cf)
 	if err != nil {
 		t.Fatalf("error setting up aws client: %v", err)
-	}
-	_, err = g.LoadCredentials(cf)
-	if err != nil {
-		t.Fatalf("error loading credentials : %v", err)
 	}
 	registry.RegisterKMSClient(g)
 }
@@ -91,13 +81,12 @@ func basicAEADTest(t *testing.T, a tink.AEAD) error {
 func TestBasicAead(t *testing.T) {
 	for _, file := range []string{credFile, credINIFile} {
 		setupKMS(t, file)
-		// ignore-placeholder4
 		dek := aead.AES128CTRHMACSHA256KeyTemplate()
 		kh, err := keyset.NewHandle(aead.KMSEnvelopeAEADKeyTemplate(keyURI, dek))
 		if err != nil {
 			t.Fatalf("error getting a new keyset handle: %v", err)
 		}
-		a, err := awsaead(kh)
+		a, err := aead.New(kh)
 		if err != nil {
 			t.Fatalf("error getting the primitive: %v", err)
 		}
@@ -110,17 +99,17 @@ func TestBasicAead(t *testing.T) {
 func TestBasicAeadWithoutAdditionalData(t *testing.T) {
 	for _, file := range []string{credFile, credINIFile} {
 		setupKMS(t, file)
-		// ignore-placeholder4
 		dek := aead.AES128CTRHMACSHA256KeyTemplate()
 		kh, err := keyset.NewHandle(aead.KMSEnvelopeAEADKeyTemplate(keyURI, dek))
 		if err != nil {
 			t.Fatalf("error getting a new keyset handle: %v", err)
 		}
-		a, err := awsaead(kh)
+		a, err := aead.New(kh)
 		if err != nil {
 			t.Fatalf("error getting the primitive: %v", err)
 		}
-		for i := 0; i < 100; i++ {
+		// Only test 10 times (instead of 100) because each test makes HTTP requests to AWS.
+		for i := 0; i < 10; i++ {
 			pt := random.GetRandomBytes(20)
 			ct, err := a.Encrypt(pt, nil)
 			if err != nil {
@@ -134,21 +123,5 @@ func TestBasicAeadWithoutAdditionalData(t *testing.T) {
 				t.Fatalf("decrypt not inverse of encrypt")
 			}
 		}
-	}
-}
-
-// ignore-placeholder5
-
-func TestLoadBadCSVCredential(t *testing.T) {
-	g, err := NewAWSClient(keyURI)
-	if err != nil {
-		t.Fatalf("error setting up aws client: %v", err)
-	}
-	_, err = g.LoadCredentials(badCredFile)
-	if err == nil {
-		t.Fatalf("does not reject two-column csv file, expect error : %v", errCredCSV)
-	}
-	if err != errCredCSV {
-		t.Fatalf("expect error : %v, got: %v", errCredCSV, err)
 	}
 }

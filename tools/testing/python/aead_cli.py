@@ -24,18 +24,29 @@ It requires 5 arguments:
 
 from __future__ import absolute_import
 from __future__ import division
-from __future__ import google_type_annotations
+# Placeholder for import for type annotations
 from __future__ import print_function
 
+import os
 # Special imports
 from absl import app
 from absl import flags
 from absl import logging
 import tink
 
-from tink.core import cleartext_keyset_handle
+from tink import aead
+from tink import cleartext_keyset_handle
+from tink.integration import awskms
+from tink.integration import gcpkms
+
 
 FLAGS = flags.FLAGS
+AWS_CREDENTIAL_PATH = os.path.join(os.environ['TEST_SRCDIR'],
+                                   'tink_base/testdata/aws_credentials_cc.txt')
+AWS_KEY_URI = 'aws-kms://arn:aws:kms:us-east-2:235739564943:key/3ee50705-5a82-4f5b-9753-05c4f473922f'
+GCP_CREDENTIAL_PATH = os.path.join(os.environ['TEST_SRCDIR'],
+                                   'tink_base/testdata/credential.json')
+GCP_KEY_URI = 'gcp-kms://projects/tink-test-infrastructure/locations/global/keyRings/unit-and-integration-testing/cryptoKeys/aead-key'
 
 
 def read_keyset(keyset_filename):
@@ -52,8 +63,7 @@ def read_keyset(keyset_filename):
   """
   with open(keyset_filename, 'rb') as keyset_file:
     text = keyset_file.read()
-    keyset = cleartext_keyset_handle.CleartextKeysetHandle(
-        tink.BinaryKeysetReader(text).read())
+    keyset = cleartext_keyset_handle.read(tink.BinaryKeysetReader(text))
   return keyset
 
 
@@ -78,21 +88,25 @@ def main(argv):
 
   # Initialise Tink
   try:
-    tink.tink_config.register()
+    aead.register()
   except tink.TinkError as e:
     logging.error('Error initialising Tink: %s', e)
     return 1
 
-  # Read the keyset
+  # Initialize KMS clients
+  awskms.AwsKmsClient.register_client(AWS_KEY_URI, AWS_CREDENTIAL_PATH)
+  gcpkms.GcpKmsClient.register_client(GCP_KEY_URI, GCP_CREDENTIAL_PATH)
+
+  # Read the keyset into keyset_handle
   try:
-    keyset = read_keyset(keyset_filename)
+    keyset_handle = read_keyset(keyset_filename)
   except tink.TinkError as e:
     logging.error('Error reading key: %s', e)
     return 1
 
   # Get the primitive
   try:
-    cipher = keyset.primitive(tink.Aead)
+    cipher = keyset_handle.primitive(aead.Aead)
   except tink.TinkError as e:
     logging.error('Error creating primitive: %s', e)
     return 1
@@ -109,11 +123,13 @@ def main(argv):
       output_data = cipher.encrypt(input_data, aad)
     except tink.TinkError as e:
       logging.error('Error encrypting the input: %s', e)
+      return 1
   elif operation.lower() == 'decrypt':
     try:
       output_data = cipher.decrypt(input_data, aad)
     except tink.TinkError as e:
       logging.error('Error decrypting the input: %s', e)
+      return 1
   else:
     logging.error(
         'Did not recognise operation %s.\n'
