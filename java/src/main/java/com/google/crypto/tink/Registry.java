@@ -1,3 +1,4 @@
+<<<<<<< HEAD   (6c81de [Wextra-semi] Reland of suppress -Wextra-semi in tink)
 // Copyright 2017 Google Inc.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -1052,3 +1053,5 @@ public final class Registry {
     return container.parseKey(keyData.getValue());
   }
 }
+=======
+>>>>>>> BRANCH (a8ec74 Merge branch '1.4' of github.com:google/tink into 1.4)
