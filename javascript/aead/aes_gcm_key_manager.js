@@ -14,17 +14,14 @@
 
 goog.module('tink.aead.AesGcmKeyManager');
 
-const Aead = goog.require('tink.Aead');
-const AesGcm = goog.require('tink.subtle.AesGcm');
-const KeyManager = goog.require('tink.KeyManager');
-const PbAesGcmKey = goog.require('proto.google.crypto.tink.AesGcmKey');
-const PbAesGcmKeyFormat = goog.require('proto.google.crypto.tink.AesGcmKeyFormat');
-const PbKeyData = goog.require('proto.google.crypto.tink.KeyData');
-const PbMessage = goog.require('jspb.Message');
-const Random = goog.require('tink.subtle.Random');
-const Registry = goog.require('tink.Registry');
-const SecurityException = goog.require('tink.exception.SecurityException');
-const Validators = goog.require('tink.subtle.Validators');
+const {Aead} = goog.require('google3.third_party.tink.javascript.aead.internal.aead');
+const aesGcm = goog.require('google3.third_party.tink.javascript.subtle.aes_gcm');
+const KeyManager = goog.require('google3.third_party.tink.javascript.internal.key_manager');
+const Random = goog.require('google3.third_party.tink.javascript.subtle.random');
+const Registry = goog.require('google3.third_party.tink.javascript.internal.registry');
+const {SecurityException} = goog.require('google3.third_party.tink.javascript.exception.security_exception');
+const Validators = goog.require('google3.third_party.tink.javascript.subtle.validators');
+const {PbAesGcmKey, PbAesGcmKeyFormat, PbKeyData, PbMessage} = goog.require('google3.third_party.tink.javascript.internal.proto');
 
 /**
  * @final
@@ -112,7 +109,7 @@ class AesGcmKeyFactory {
  * @final
  */
 class AesGcmKeyManager {
-  /** @private */
+  /** @package Visible for testing. */
   constructor() {
     /** @const @private {!AesGcmKeyFactory} */
     this.keyFactory_ = new AesGcmKeyFactory();
@@ -129,7 +126,7 @@ class AesGcmKeyManager {
     const keyProto = AesGcmKeyManager.getKeyProto_(key);
     AesGcmKeyManager.validateKey_(keyProto);
 
-    return await AesGcm.newInstance(keyProto.getKeyValue_asU8());
+    return await aesGcm.fromRawKey(keyProto.getKeyValue_asU8());
   }
 
   /** @override */
