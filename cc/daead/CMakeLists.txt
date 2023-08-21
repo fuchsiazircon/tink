@@ -12,10 +12,12 @@ tink_cc_library(
     tink::util::constants
     tink::util::errors
     tink::util::protobuf_helper
+    tink::util::secret_data
     tink::util::status
     tink::util::statusor
     tink::util::validation
     tink::proto::aes_siv_cc_proto
+    absl::memory
     absl::strings
 )
 
@@ -45,6 +47,7 @@ tink_cc_library(
     tink::daead::aes_siv_key_manager
     tink::daead::deterministic_aead_wrapper
     tink::config::config_util
+    tink::config::tink_fips
     tink::mac::mac_config
     tink::util::status
     tink::proto::config_cc_proto
@@ -88,6 +91,7 @@ tink_cc_test(
   DEPS
     tink::daead::aes_siv_key_manager
     tink::core::deterministic_aead
+    tink::util::secret_data
     tink::util::status
     tink::util::statusor
     tink::proto::aes_siv_cc_proto
@@ -115,6 +119,7 @@ tink_cc_test(
     tink::daead::aes_siv_key_manager
     tink::daead::deterministic_aead_config
     tink::daead::deterministic_aead_key_templates
+    tink::config::tink_fips
     tink::core::config
     tink::core::deterministic_aead
     tink::core::keyset_handle

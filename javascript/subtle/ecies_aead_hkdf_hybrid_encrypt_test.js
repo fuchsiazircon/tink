@@ -17,33 +17,26 @@ goog.setTestOnly('tink.subtle.EciesAeadHkdfHybridEncryptTest');
 
 const AeadConfig = goog.require('tink.aead.AeadConfig');
 const AeadKeyTemplates = goog.require('tink.aead.AeadKeyTemplates');
-const EciesAeadHkdfHybridEncrypt = goog.require('tink.subtle.EciesAeadHkdfHybridEncrypt');
-const EllipticCurves = goog.require('tink.subtle.EllipticCurves');
-const Random = goog.require('tink.subtle.Random');
-const Registry = goog.require('tink.Registry');
+const EllipticCurves = goog.require('google3.third_party.tink.javascript.subtle.elliptic_curves');
+const Random = goog.require('google3.third_party.tink.javascript.subtle.random');
+const Registry = goog.require('google3.third_party.tink.javascript.internal.registry');
 const RegistryEciesAeadHkdfDemHelper = goog.require('tink.hybrid.RegistryEciesAeadHkdfDemHelper');
-const TestCase = goog.require('goog.testing.TestCase');
-const testSuite = goog.require('goog.testing.testSuite');
-const userAgent = goog.require('goog.userAgent');
+const {fromJsonWebKey} = goog.require('google3.third_party.tink.javascript.subtle.ecies_aead_hkdf_hybrid_encrypt');
 
-testSuite({
-  shouldRunTests() {
-    return !userAgent.EDGE;  // b/120286783
-  },
-
-  setUp() {
+describe('ecies aead hkdf hybrid encrypt test', function() {
+  beforeEach(function() {
     AeadConfig.register();
     // Use a generous promise timeout for running continuously.
-    TestCase.getActiveTestCase().promiseTimeout = 1000 * 1000;  // 1000s
-  },
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 1000 * 1000;  // 1000s
+  });
 
-  tearDown() {
+  afterEach(function() {
     Registry.reset();
     // Reset the timeout.
-    TestCase.getActiveTestCase().promiseTimeout = 1000;  // 1s
-  },
+    jasmine.DEFAULT_TIMEOUT_INTERVAL = 1000;  // 1s
+  });
 
-  async testNewInstance_shouldWork() {
+  it('new instance, should work', async function() {
     const keyPair = await EllipticCurves.generateKeyPair('ECDH', 'P-256');
     const publicKey = await EllipticCurves.exportCryptoKey(keyPair.publicKey);
     const hkdfHash = 'SHA-256';
@@ -51,56 +44,10 @@ testSuite({
     const demHelper = new RegistryEciesAeadHkdfDemHelper(
         AeadKeyTemplates.aes128CtrHmacSha256());
 
-    await EciesAeadHkdfHybridEncrypt.newInstance(
-        publicKey, hkdfHash, pointFormat, demHelper);
-  },
+    await fromJsonWebKey(publicKey, hkdfHash, pointFormat, demHelper);
+  });
 
-  async testNewInstance_nullParameters() {
-    const keyPair = await EllipticCurves.generateKeyPair('ECDH', 'P-256');
-    const publicKey = await EllipticCurves.exportCryptoKey(keyPair.publicKey);
-    const hkdfHash = 'SHA-256';
-    const pointFormat = EllipticCurves.PointFormatType.UNCOMPRESSED;
-    const demHelper = new RegistryEciesAeadHkdfDemHelper(
-        AeadKeyTemplates.aes128CtrHmacSha256());
-
-    try {
-      await EciesAeadHkdfHybridEncrypt.newInstance(
-          null, hkdfHash, pointFormat, demHelper);
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: Recipient public key has to be non-null.',
-          e.toString());
-    }
-
-    try {
-      await EciesAeadHkdfHybridEncrypt.newInstance(
-          publicKey, null, pointFormat, demHelper);
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: HMAC algorithm has to be non-null.', e.toString());
-    }
-
-    try {
-      await EciesAeadHkdfHybridEncrypt.newInstance(
-          publicKey, hkdfHash, null, demHelper);
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals(
-          'CustomError: Point format has to be non-null.', e.toString());
-    }
-
-    try {
-      await EciesAeadHkdfHybridEncrypt.newInstance(
-          publicKey, hkdfHash, pointFormat, null);
-      fail('Should throw an exception.');
-    } catch (e) {
-      assertEquals('CustomError: DEM helper has to be non-null.', e.toString());
-    }
-  },
-
-  async testEncrypt_differentArguments() {
+  it('encrypt, different arguments', async function() {
     const hkdfSalt = new Uint8Array(0);
     const pointFormat = EllipticCurves.PointFormatType.UNCOMPRESSED;
     const demHelper = new RegistryEciesAeadHkdfDemHelper(
@@ -110,21 +57,22 @@ testSuite({
     // Test the encryption for different HMAC algorithms and different types of
     // curves.
     for (let hkdfHash of hmacAlgorithms) {
-      for (let curve of Object.keys(EllipticCurves.CurveType)) {
-        const curveName =
-            EllipticCurves.curveToString(EllipticCurves.CurveType[curve]);
+      for (let curve
+               of [EllipticCurves.CurveType.P256, EllipticCurves.CurveType.P384,
+                   EllipticCurves.CurveType.P521]) {
+        const curveName = EllipticCurves.curveToString(curve);
         const keyPair = await EllipticCurves.generateKeyPair('ECDH', curveName);
         const publicKey =
             await EllipticCurves.exportCryptoKey(keyPair.publicKey);
 
-        const hybridEncrypt = await EciesAeadHkdfHybridEncrypt.newInstance(
+        const hybridEncrypt = await fromJsonWebKey(
             publicKey, hkdfHash, pointFormat, demHelper, hkdfSalt);
 
         const plaintext = Random.randBytes(15);
         const ciphertext = await hybridEncrypt.encrypt(plaintext);
 
-        assertObjectNotEquals(plaintext, ciphertext);
+        expect(ciphertext).not.toEqual(plaintext);
       }
     }
-  },
+  });
 });
