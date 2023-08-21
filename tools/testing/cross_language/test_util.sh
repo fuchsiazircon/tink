@@ -13,9 +13,9 @@
 ################################################################################
 
 
-ROOT_DIR="$TEST_SRCDIR/tink"
-TINKEY_CLI="$ROOT_DIR/tools/tinkey/tinkey"
-ENVELOPE_CLI="$ROOT_DIR/tools/testing/go/generate_envelope_keyset"
+ROOT_DIR="$TEST_SRCDIR/tools"
+TINKEY_CLI="$ROOT_DIR/tinkey/tinkey"
+ENVELOPE_CLI="$ROOT_DIR/testing/go/generate_envelope_keyset"
 #############################################################################
 ##### Helper functions.
 
@@ -64,6 +64,37 @@ generate_symmetric_key() {
 
   $TINKEY_CLI create-keyset --key-template $key_template\
       --out-format $output_format --out $symmetric_key_file  || exit 1
+  echo "Done generating a symmetric keyset."
+}
+
+# Generates symmetric keys according to $key_template,
+# which should be supported by Tinkey.
+# Stores the key in file $symmetric_key_file.
+generate_symmetric_keys() {
+  local key_name="$1"
+  local key_template="$2"
+  local output_format="$3"
+  local number="$4"
+  if [ "$output_format" == "" ]; then
+    output_format="BINARY"
+  fi
+
+  symmetric_key_file="$TEST_TMPDIR/${key_name}_symmetric_key.bin"
+  echo "--- Using template $key_template to generate keyset"\
+      "to file $symmetric_key_file ..."
+
+  $TINKEY_CLI create-keyset --key-template $key_template\
+      --out-format $output_format --out "${symmetric_key_file}_1"  || exit 1
+
+  j=1
+  for i in `seq 2 $number`
+  do
+    $TINKEY_CLI add-key --key-template $key_template\
+        --in-format $output_format --in "${symmetric_key_file}_${j}"\
+        --out-format $output_format --out "${symmetric_key_file}_${i}"  || exit 1
+    j=$i
+  done
+  cp "${symmetric_key_file}_${number}" $symmetric_key_file
   echo "Done generating a symmetric keyset."
 }
 
@@ -144,7 +175,7 @@ assert_files_equal() {
   echo "*** Checking that 2 files are equal:"
   echo "    file #1: $expected_file"
   echo "    file #2: $given_file"
-  diff -q $expected_file $given_file
+  diff $expected_file $given_file
   if [ $? -ne 0 ]; then
     echo "--- Failure: the files are different."
     exit 1
