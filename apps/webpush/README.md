@@ -11,7 +11,11 @@ To add a dependency using Maven:
 <dependency>
   <groupId>com.google.crypto.tink</groupId>
   <artifactId>apps-webpush</artifactId>
+<<<<<<< HEAD   (6c81de [Wextra-semi] Reland of suppress -Wextra-semi in tink)
   <version>1.3.0</version>
+=======
+  <version>1.4.0</version>
+>>>>>>> BRANCH (a8ec74 Merge branch '1.4' of github.com:google/tink into 1.4)
 </dependency>
 ```
 
@@ -19,7 +23,11 @@ To add a dependency using Gradle:
 
 ```
 dependencies {
+<<<<<<< HEAD   (6c81de [Wextra-semi] Reland of suppress -Wextra-semi in tink)
   compile 'com.google.crypto.tink:apps-webpush:1.3.0'
+=======
+  implementation 'com.google.crypto.tink:apps-webpush:1.4.0'
+>>>>>>> BRANCH (a8ec74 Merge branch '1.4' of github.com:google/tink into 1.4)
 }
 ```
 

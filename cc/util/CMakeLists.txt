@@ -23,10 +23,10 @@ tink_cc_library(
 tink_cc_library(
   NAME errors
   SRCS
-    errors.cc
     errors.h
   DEPS
     tink::util::status
+    absl::str_format
 )
 
 tink_cc_library(
@@ -39,6 +39,7 @@ tink_cc_library(
     tink::proto::common_cc_proto
     tink::proto::ecdsa_cc_proto
     tink::proto::tink_cc_proto
+    tink::util::statusor
     absl::strings
 )
 
@@ -49,6 +50,7 @@ tink_cc_library(
     status.h
   DEPS
     absl::base
+    absl::status
     absl::strings
   PUBLIC
 )
@@ -168,7 +170,7 @@ tink_cc_library(
     tink::aead::aes_gcm_key_manager
     tink::aead::xchacha20_poly1305_key_manager
     tink::subtle::random
-    tink::subtle_mac::stateful_mac
+    tink::subtle::mac::stateful_mac
     tink::subtle::subtle_util_boringssl
     tink::proto::aes_ctr_hmac_aead_cc_proto
     tink::proto::aes_gcm_cc_proto
@@ -179,9 +181,11 @@ tink_cc_library(
     tink::proto::tink_cc_proto
     tink::proto::xchacha20_poly1305_cc_proto
     tink::util::buffer
+    tink::util::secret_data
     absl::core_headers
     absl::memory
     absl::strings
+    absl::cord
     absl::synchronization
 )
 
@@ -191,6 +195,7 @@ tink_cc_library(
     test_matchers.h
   DEPS
     tink::util::status
+    tink::util::statusor
     gmock
 )
 
@@ -218,8 +223,20 @@ tink_cc_library(
     input_stream_util.h
   DEPS
     tink::core::input_stream
+    tink::util::secret_data
     tink::util::statusor
+    absl::algorithm_container
+    absl::span
     absl::strings
+)
+
+tink_cc_library(
+  NAME keyset_util
+  SRCS
+    keyset_util.cc
+    keyset_util.h
+  DEPS
+    tink::proto::tink_cc_proto
 )
 
 # tests
@@ -322,9 +339,11 @@ tink_cc_test(
   DEPS
     tink::proto::aes_gcm_cc_proto
     tink::proto::tink_cc_proto
+    tink::util::test_matchers
     tink::util::test_util
     tink::subtle::random
     absl::strings
+    absl::cord
     gmock
 )
 
@@ -344,7 +363,35 @@ tink_cc_test(
   DEPS
     tink::util::input_stream_util
     tink::util::istream_input_stream
+    tink::util::secret_data
+    tink::util::status
     tink::util::test_matchers
     absl::memory
+    gmock
+)
+
+tink_cc_library(
+  NAME secret_data_internal
+  SRCS
+    secret_data_internal.cc
+    secret_data_internal.h
+  DEPS
+    absl::base
+)
+
+tink_cc_library(
+  NAME secret_data
+  SRCS
+    secret_data.h
+  DEPS
+    tink::util::secret_data_internal
+    absl::strings
+)
+
+tink_cc_test(
+  NAME secret_data_test
+  SRCS secret_data_test.cc
+  DEPS
+    tink::util::secret_data
     gmock
 )
