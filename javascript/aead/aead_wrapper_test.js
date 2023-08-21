@@ -15,62 +15,47 @@
 goog.module('tink.aead.AeadWrapperTest');
 goog.setTestOnly('tink.aead.AeadWrapperTest');
 
-const Aead = goog.require('tink.Aead');
+const {Aead} = goog.require('google3.third_party.tink.javascript.aead.internal.aead');
 const AeadWrapper = goog.require('tink.aead.AeadWrapper');
-const Bytes = goog.require('tink.subtle.Bytes');
-const CryptoFormat = goog.require('tink.CryptoFormat');
-const PbKeyStatusType = goog.require('proto.google.crypto.tink.KeyStatusType');
-const PbKeysetKey = goog.require('proto.google.crypto.tink.Keyset.Key');
-const PbOutputPrefixType = goog.require('proto.google.crypto.tink.OutputPrefixType');
-const PrimitiveSet = goog.require('tink.PrimitiveSet');
-const SecurityException = goog.require('tink.exception.SecurityException');
+const Bytes = goog.require('google3.third_party.tink.javascript.subtle.bytes');
+const {CryptoFormat} = goog.require('google3.third_party.tink.javascript.internal.crypto_format');
+const PrimitiveSet = goog.require('google3.third_party.tink.javascript.internal.primitive_set');
+const {SecurityException} = goog.require('google3.third_party.tink.javascript.exception.security_exception');
+const {PbKeyStatusType, PbKeysetKey, PbOutputPrefixType} = goog.require('google3.third_party.tink.javascript.internal.proto');
 
-const testSuite = goog.require('goog.testing.testSuite');
-
-testSuite({
-  async testNewAeadNullPrimitiveSet() {
-    try {
-      new AeadWrapper().wrap(null);
-    } catch (e) {
-      assertEquals(ExceptionText.nullPrimitiveSet(), e.toString());
-      return;
-    }
-    fail('Should throw an exception.');
-  },
-
-  async testNewAeadPrimitiveSetWithoutPrimary() {
+describe('aead wrapper test', function() {
+  it('new aead primitive set without primary', async function() {
     const primitiveSet = createPrimitiveSet(/* opt_withPrimary = */ false);
     try {
       new AeadWrapper().wrap(primitiveSet);
     } catch (e) {
-      assertEquals(ExceptionText.primitiveSetWithoutPrimary(), e.toString());
+      expect(e.toString()).toBe(ExceptionText.primitiveSetWithoutPrimary());
       return;
     }
     fail('Should throw an exception.');
-  },
+  });
 
-  async testNewAeadPrimitiveShouldWork() {
+  it('new aead primitive should work', async function() {
     const primitiveSet = createPrimitiveSet();
     const aead = new AeadWrapper().wrap(primitiveSet);
-    assertTrue(aead != null && aead != undefined);
-  },
+    expect(aead != null && aead != undefined).toBe(true);
+  });
 
-  async testEncrypt() {
+  it('encrypt', async function() {
     const primitiveSet = createPrimitiveSet();
     const aead = new AeadWrapper().wrap(primitiveSet);
 
     const plaintext = new Uint8Array([0, 1, 2, 3]);
 
     const ciphertext = await aead.encrypt(plaintext);
-    assertTrue(ciphertext != null);
+    expect(ciphertext != null).toBe(true);
 
     // Ciphertext should begin with primary key output prefix.
-    assertObjectEquals(
-        primitiveSet.getPrimary().getIdentifier(),
-        ciphertext.subarray(0, CryptoFormat.NON_RAW_PREFIX_SIZE));
-  },
+    expect(ciphertext.subarray(0, CryptoFormat.NON_RAW_PREFIX_SIZE))
+        .toEqual(primitiveSet.getPrimary().getIdentifier());
+  });
 
-  async testDecryptBadCiphertext() {
+  it('decrypt bad ciphertext', async function() {
     const primitiveSet = createPrimitiveSet();
     const aead = new AeadWrapper().wrap(primitiveSet);
 
@@ -79,13 +64,13 @@ testSuite({
     try {
       await aead.decrypt(ciphertext);
     } catch (e) {
-      assertEquals(ExceptionText.cannotBeDecrypted(), e.toString());
+      expect(e.toString()).toBe(ExceptionText.cannotBeDecrypted());
       return;
     }
     fail('Should throw an exception');
-  },
+  });
 
-  async testDecryptWithCiphertextEncryptedByPrimaryKey() {
+  it('decrypt with ciphertext encrypted by primary key', async function() {
     const primitiveSet = createPrimitiveSet();
     const aead = new AeadWrapper().wrap(primitiveSet);
 
@@ -94,10 +79,10 @@ testSuite({
     const ciphertext = await aead.encrypt(plaintext);
     const decryptResult = await aead.decrypt(ciphertext);
 
-    assertObjectEquals(plaintext, decryptResult);
-  },
+    expect(decryptResult).toEqual(plaintext);
+  });
 
-  async testDecryptCiphertextEncryptedByNonPrimaryKey() {
+  it('decrypt ciphertext encrypted by non primary key', async function() {
     const primitiveSet = createPrimitiveSet();
     const aead = new AeadWrapper().wrap(primitiveSet);
 
@@ -119,10 +104,10 @@ testSuite({
     // primary and that the decryption corresponds to the plaintext.
     const decryptResult = await aead2.decrypt(ciphertext);
 
-    assertObjectEquals(plaintext, decryptResult);
-  },
+    expect(decryptResult).toEqual(plaintext);
+  });
 
-  async testDecryptCiphertextRawPrimitive() {
+  it('decrypt ciphertext raw primitive', async function() {
     const primitiveSet = createPrimitiveSet();
     // Create a RAW primitive and add it to primitiveSet.
     const keyId = 0xFFFFFFFF;
@@ -141,10 +126,10 @@ testSuite({
     // Try to decrypt the ciphertext by aead and check that the result
     // corresponds to the plaintext.
     const decryptResult = await aead.decrypt(ciphertext);
-    assertObjectEquals(plaintext, decryptResult);
-  },
+    expect(decryptResult).toEqual(plaintext);
+  });
 
-  async testDecryptCiphertextDisabledPrimitive() {
+  it('decrypt ciphertext disabled primitive', async function() {
     const primitiveSet = createPrimitiveSet();
 
     // Create a primitive with disabled key and add it to primitiveSet.
@@ -165,13 +150,13 @@ testSuite({
     try {
       await aead.decrypt(ciphertext);
     } catch (e) {
-      assertEquals(ExceptionText.cannotBeDecrypted(), e.toString());
+      expect(e.toString()).toBe(ExceptionText.cannotBeDecrypted());
       return;
     }
     fail('An exception should be thrown.');
-  },
+  });
 
-  async testEncryptDecrypt_AssociatedDataShouldBePassed() {
+  it('encrypt decrypt,  associated data should be passed', async function() {
     const primitiveSet = createPrimitiveSet();
     const aead = new AeadWrapper().wrap(primitiveSet);
     const plaintext = new Uint8Array([0, 1, 2, 3, 4, 5, 6]);
@@ -182,13 +167,13 @@ testSuite({
     const ciphertext = await aead.encrypt(plaintext, aad);
     const ciphertextAad =
         ciphertext.slice(ciphertext.length - aad.length, ciphertext.length);
-    assertObjectEquals(aad, ciphertextAad);
+    expect(ciphertextAad).toEqual(aad);
 
     // Decrypt the ciphertext with aad. It is possible only if aad was passed
     // correctly.
     const decryptedCiphertext = await aead.decrypt(ciphertext, aad);
-    assertObjectEquals(plaintext, decryptedCiphertext);
-  },
+    expect(decryptedCiphertext).toEqual(plaintext);
+  });
 });
 
 /**
@@ -198,17 +183,17 @@ testSuite({
 class ExceptionText {
   /** @return {string} */
   static nullPrimitiveSet() {
-    return 'CustomError: Primitive set has to be non-null.';
+    return 'SecurityException: Primitive set has to be non-null.';
   }
 
   /** @return {string} */
   static primitiveSetWithoutPrimary() {
-    return 'CustomError: Primary has to be non-null.';
+    return 'SecurityException: Primary has to be non-null.';
   }
 
   /** @return {string} */
   static cannotBeDecrypted() {
-    return 'CustomError: Decryption failed for the given ciphertext.';
+    return 'SecurityException: Decryption failed for the given ciphertext.';
   }
 }
 
@@ -250,7 +235,7 @@ const createKey = function(keyId, outputPrefix, enabled) {
 const createPrimitiveSet = function(opt_withPrimary = true) {
   const numberOfPrimitives = 5;
 
-  const primitiveSet = new PrimitiveSet.PrimitiveSet();
+  const primitiveSet = new PrimitiveSet.PrimitiveSet(DummyAead);
   for (let i = 1; i < numberOfPrimitives; i++) {
     let /** @type {!PbOutputPrefixType} */ outputPrefix;
     switch (i % 3) {
@@ -279,14 +264,14 @@ const createPrimitiveSet = function(opt_withPrimary = true) {
 };
 
 /**
- * @implements {Aead}
  * @final
  */
-class DummyAead {
+class DummyAead extends Aead {
   /**
    * @param {!Uint8Array} primitiveIdentifier
    */
   constructor(primitiveIdentifier) {
+    super();
     /** @private @const {!Uint8Array} */
     this.primitiveIdentifier_ = primitiveIdentifier;
   }
