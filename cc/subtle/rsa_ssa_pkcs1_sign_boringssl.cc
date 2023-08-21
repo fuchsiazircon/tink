@@ -18,6 +18,7 @@
 
 #include <vector>
 
+#include "absl/memory/memory.h"
 #include "absl/strings/str_cat.h"
 #include "openssl/base.h"
 #include "openssl/digest.h"
@@ -33,6 +34,9 @@ namespace subtle {
 util::StatusOr<std::unique_ptr<PublicKeySign>> RsaSsaPkcs1SignBoringSsl::New(
     const SubtleUtilBoringSSL::RsaPrivateKey& private_key,
     const SubtleUtilBoringSSL::RsaSsaPkcs1Params& params) {
+  auto status = CheckFipsCompatibility<RsaSsaPkcs1SignBoringSsl>();
+  if (!status.ok()) return status;
+
   // Check hash.
   util::Status sig_hash_valid =
       SubtleUtilBoringSSL::ValidateSignatureHash(params.hash_type);
@@ -73,13 +77,9 @@ util::StatusOr<std::unique_ptr<PublicKeySign>> RsaSsaPkcs1SignBoringSsl::New(
                                      SubtleUtilBoringSSL::GetErrors()));
   }
 
-  return std::unique_ptr<PublicKeySign>(
-      new RsaSsaPkcs1SignBoringSsl(std::move(rsa), sig_hash.ValueOrDie()));
+  return {absl::WrapUnique(
+      new RsaSsaPkcs1SignBoringSsl(std::move(rsa), sig_hash.ValueOrDie()))};
 }
-
-RsaSsaPkcs1SignBoringSsl::RsaSsaPkcs1SignBoringSsl(
-    bssl::UniquePtr<RSA> private_key, const EVP_MD* sig_hash)
-    : private_key_(std::move(private_key)), sig_hash_(sig_hash) {}
 
 util::StatusOr<std::string> RsaSsaPkcs1SignBoringSsl::Sign(
     absl::string_view data) const {
