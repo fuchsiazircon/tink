@@ -129,6 +129,19 @@ tink_cc_proto(
 tink_cc_proto(
   NAME hkdf_prf_cc_proto
   SRCS hkdf_prf.proto
+  DEPS
+    tink::proto::common_cc_proto
+)
+
+tink_cc_proto(
+  NAME aes_cmac_prf_cc_proto
+  SRCS aes_cmac_prf.proto
+)
+
+tink_cc_proto(
+  NAME hmac_prf_cc_proto
+  SRCS hmac_prf.proto
+  DEPS tink::proto::common_cc_proto
 )
 
 tink_cc_proto(

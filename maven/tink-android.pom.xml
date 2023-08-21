@@ -62,17 +62,13 @@
   </scm>
 
   <properties>
+<<<<<<< HEAD   (6c81de [Wextra-semi] Reland of suppress -Wextra-semi in tink)
     <java.version>1.7</java.version>
 
     <!-- library versions -->
     <protobuf-javalite.version>3.11.1</protobuf-javalite.version>
+=======
+    <java.version>1.8</java.version>
+>>>>>>> BRANCH (a8ec74 Merge branch '1.4' of github.com:google/tink into 1.4)
   </properties>
-
-  <dependencies>
-    <dependency>
-      <groupId>com.google.protobuf</groupId>
-      <artifactId>protobuf-javalite</artifactId>
-      <version>${protobuf-javalite.version}</version>
-    </dependency>
-  </dependencies>
 </project>
