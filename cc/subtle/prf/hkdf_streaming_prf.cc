@@ -14,13 +14,19 @@
 
 #include "tink/subtle/prf/hkdf_streaming_prf.h"
 
+#include <algorithm>
+#include <utility>
+
 #include "absl/memory/memory.h"
-#include "absl/strings/escaping.h"
+#include "absl/strings/str_cat.h"
 #include "openssl/base.h"
 #include "openssl/hkdf.h"
 #include "openssl/hmac.h"
 #include "tink/subtle/subtle_util.h"
 #include "tink/subtle/subtle_util_boringssl.h"
+#include "tink/util/secret_data.h"
+#include "tink/util/status.h"
+#include "tink/util/statusor.h"
 
 namespace crypto {
 namespace tink {
@@ -30,23 +36,10 @@ namespace {
 
 class HkdfInputStream : public InputStream {
  public:
-  HkdfInputStream(const EVP_MD *digest, absl::string_view secret,
+  HkdfInputStream(const EVP_MD *digest, const util::SecretData &secret,
                   absl::string_view salt, absl::string_view input)
-      : digest_(digest), ti_(""), i_(0), input_(input), position_in_ti_(0) {
-    stream_status_ = util::OkStatus();
-
-    ResizeStringUninitialized(&prk_, EVP_MAX_MD_SIZE);
-    size_t prk_len;
-
-    if (1 != HKDF_extract(
-                 reinterpret_cast<uint8_t *>(&prk_[0]), &prk_len, digest_,
-                 reinterpret_cast<const uint8_t *>(secret.data()),
-                 secret.size(), reinterpret_cast<const uint8_t *>(salt.data()),
-                 salt.size())) {
-      stream_status_ =
-          util::Status(util::error::INTERNAL, "BoringSSL's HKDF failed");
-    }
-    ResizeStringUninitialized(&prk_, prk_len);
+      : input_(input) {
+    stream_status_ = Init(digest, secret, salt);
   }
 
   crypto::tink::util::StatusOr<int> Next(const void **data) override {
@@ -69,18 +62,51 @@ class HkdfInputStream : public InputStream {
   }
 
   void BackUp(int count) override {
-    position_in_ti_ -= std::min(count, position_in_ti_);
+    position_in_ti_ -= std::min(std::max(0, count), position_in_ti_);
   }
 
   int64_t Position() const override {
     if (i_ == 0) return 0;
-    return (i_ - 1) * EVP_MD_size(digest_) + position_in_ti_;
+    return (i_ - 1) * ti_.size() + position_in_ti_;
   }
 
  private:
+  util::Status Init(const EVP_MD *digest, const util::SecretData &secret,
+                    absl::string_view salt) {
+    // PRK as by RFC 5869, Section 2.2
+    util::SecretData prk(EVP_MAX_MD_SIZE);
+    size_t prk_len;
+
+    if (!digest) {
+      return util::Status(util::error::INVALID_ARGUMENT, "Invalid digest");
+    }
+    const size_t digest_size = EVP_MD_size(digest);
+    if (digest_size == 0) {
+      return util::Status(util::error::INVALID_ARGUMENT,
+                          "Invalid digest size (0)");
+    }
+    ti_.resize(digest_size);
+    if (1 != HKDF_extract(
+                 prk.data(), &prk_len, digest, secret.data(), secret.size(),
+                 reinterpret_cast<const uint8_t *>(salt.data()), salt.size())) {
+      return util::Status(util::error::INTERNAL, "BoringSSL's HKDF failed");
+    }
+    prk.resize(prk_len);
+    if (!hmac_ctx_) {
+      return util::Status(util::error::INTERNAL,
+                          "BoringSSL's HMAC_CTX_new failed");
+    }
+    if (!HMAC_Init_ex(hmac_ctx_.get(), prk.data(), prk.size(), digest,
+                      nullptr)) {
+      return util::Status(util::error::INTERNAL,
+                          "BoringSSL's HMAC_Init_ex failed");
+    }
+    return UpdateTi();
+  }
+
   int returnDataFromPosition(const void **data) {
     // There's still data in ti to return.
-    *data = &ti_[position_in_ti_];
+    *data = ti_.data() + position_in_ti_;
     int result = ti_.size() - position_in_ti_;
     position_in_ti_ = ti_.size();
     return result;
@@ -91,40 +117,29 @@ class HkdfInputStream : public InputStream {
   // Unfortunately, boringSSL does not provide a function which updates T(i)
   // for a single round; hence we implement this ourselves.
   util::Status UpdateTi() {
-    HMAC_CTX hmac_ctx;
-    HMAC_CTX_init(&hmac_ctx);
-
-    if (!HMAC_Init_ex(&hmac_ctx, reinterpret_cast<const uint8_t *>(prk_.data()),
-                      prk_.size(), digest_, nullptr)) {
-      HMAC_CTX_cleanup(&hmac_ctx);
+    if (!HMAC_Init_ex(hmac_ctx_.get(), nullptr, 0, nullptr, nullptr)) {
       return util::Status(util::error::INTERNAL,
                           "BoringSSL's HMAC_Init_ex failed");
     }
-    if (!HMAC_Update(&hmac_ctx, reinterpret_cast<const uint8_t *>(&ti_[0]),
-                     ti_.size())) {
-      HMAC_CTX_cleanup(&hmac_ctx);
+    if (i_ != 0 && !HMAC_Update(hmac_ctx_.get(), ti_.data(), ti_.size())) {
       return util::Status(util::error::INTERNAL,
                           "BoringSSL's HMAC_Update failed on ti_");
     }
-    if (!HMAC_Update(&hmac_ctx, reinterpret_cast<const uint8_t *>(&input_[0]),
+    if (!HMAC_Update(hmac_ctx_.get(),
+                     reinterpret_cast<const uint8_t *>(&input_[0]),
                      input_.size())) {
-      HMAC_CTX_cleanup(&hmac_ctx);
       return util::Status(util::error::INTERNAL,
                           "BoringSSL's HMAC_Update failed on input_");
     }
     uint8_t i_as_uint8 = i_ + 1;
-    if (!HMAC_Update(&hmac_ctx, &i_as_uint8, 1)) {
-      HMAC_CTX_cleanup(&hmac_ctx);
+    if (!HMAC_Update(hmac_ctx_.get(), &i_as_uint8, 1)) {
       return util::Status(util::error::INTERNAL,
                           "BoringSSL's HMAC_Update failed on i_");
     }
-    ResizeStringUninitialized(&ti_, EVP_MD_size(digest_));
-    if (!HMAC_Final(&hmac_ctx, reinterpret_cast<uint8_t *>(&ti_[0]), nullptr)) {
-      HMAC_CTX_cleanup(&hmac_ctx);
+    if (!HMAC_Final(hmac_ctx_.get(), ti_.data(), nullptr)) {
       return util::Status(util::error::INTERNAL,
                           "BoringSSL's HMAC_Final failed");
     }
-    HMAC_CTX_cleanup(&hmac_ctx);
     i_++;
     position_in_ti_ = 0;
     return util::OkStatus();
@@ -132,22 +147,19 @@ class HkdfInputStream : public InputStream {
 
   // OUT_OF_RANGE_ERROR in case we returned all the data. Other errors indicate
   // problems and are permanent.
-  util::Status stream_status_;
+  util::Status stream_status_ = util::OkStatus();
 
-  const EVP_MD *digest_;
-
-  // PRK as by RFC 5869, Section 2.2
-  std::string prk_;
+  bssl::UniquePtr<HMAC_CTX> hmac_ctx_{HMAC_CTX_new()};
 
   // Current value T(i).
-  std::string ti_;
+  util::SecretData ti_;
   // By RFC 5869: 0 <= i_ <= 255*HashLen
-  int i_;
+  int i_ = 0;
 
   std::string input_;
 
   // The current position of ti which we returned.
-  int position_in_ti_;
+  int position_in_ti_ = 0;
 };
 
 }  // namespace
@@ -159,7 +171,7 @@ std::unique_ptr<InputStream> HkdfStreamingPrf::ComputePrf(
 
 // static
 crypto::tink::util::StatusOr<std::unique_ptr<StreamingPrf>>
-HkdfStreamingPrf::New(HashType hash, absl::string_view secret,
+HkdfStreamingPrf::New(HashType hash, util::SecretData secret,
                       absl::string_view salt) {
   if (hash != SHA256 && hash != SHA512 && hash != SHA1) {
     return util::Status(
@@ -169,15 +181,15 @@ HkdfStreamingPrf::New(HashType hash, absl::string_view secret,
 
   if (secret.size() < 10) {
     return util::Status(util::error::INVALID_ARGUMENT,
-                        absl::StrCat("Too short secret for HkdfStreamingPrf"));
+                        "Too short secret for HkdfStreamingPrf");
   }
-  auto status_or_evp_md = SubtleUtilBoringSSL::EvpHash(hash);
-  if (!status_or_evp_md.ok()) {
+  auto evp_md_or = SubtleUtilBoringSSL::EvpHash(hash);
+  if (!evp_md_or.ok()) {
     return util::Status(util::error::UNIMPLEMENTED, "Unsupported hash");
   }
 
   return {absl::WrapUnique(
-      new HkdfStreamingPrf(status_or_evp_md.ValueOrDie(), secret, salt))};
+      new HkdfStreamingPrf(evp_md_or.ValueOrDie(), std::move(secret), salt))};
 }
 
 }  // namespace subtle
