@@ -1,0 +1,118 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "17fa67bd_bae5afc9",
+        "filename": "tools/convert_for_cobalt",
+        "patchSetId": 15
+      },
+      "lineNbr": 220,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2023-08-22T00:15:11Z",
+      "side": 1,
+      "message": "What are the circumstances dirpath is `.`?",
+      "revId": "8f6b9897c8bb34493f255d4ed76aafa67559722c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "a8f2220b_d11882bc",
+        "filename": "tools/convert_for_cobalt",
+        "patchSetId": 15
+      },
+      "lineNbr": 365,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2023-08-22T00:15:11Z",
+      "side": 1,
+      "message": "Delete the `raise` because it\u0027s unreachable",
+      "revId": "8f6b9897c8bb34493f255d4ed76aafa67559722c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "807822fe_102f8fc9",
+        "filename": "tools/convert_for_cobalt",
+        "patchSetId": 15
+      },
+      "lineNbr": 377,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2023-08-22T00:15:11Z",
+      "side": 1,
+      "message": "What\u0027s the purpose of `UnknownTargetRef`?",
+      "revId": "8f6b9897c8bb34493f255d4ed76aafa67559722c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "136bba58_5224a05a",
+        "filename": "tools/convert_for_cobalt",
+        "patchSetId": 15
+      },
+      "lineNbr": 509,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2023-08-22T00:15:11Z",
+      "side": 1,
+      "message": "Please add a comment explaining why `key_type_manager` is needs its own branch",
+      "revId": "8f6b9897c8bb34493f255d4ed76aafa67559722c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "5d85eb4a_ce44ea4f",
+        "filename": "tools/convert_for_cobalt",
+        "patchSetId": 15
+      },
+      "lineNbr": 803,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2023-08-22T00:15:11Z",
+      "side": 1,
+      "message": "Can this be factored into a method that can also be used for `@tink_base`?",
+      "range": {
+        "startLine": 778,
+        "startChar": 0,
+        "endLine": 803,
+        "endChar": 31
+      },
+      "revId": "8f6b9897c8bb34493f255d4ed76aafa67559722c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6bfb4527_cb03e24c",
+        "filename": "tools/convert_for_cobalt",
+        "patchSetId": 15
+      },
+      "lineNbr": 805,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2023-08-22T00:15:11Z",
+      "side": 1,
+      "message": "Fetch",
+      "range": {
+        "startLine": 805,
+        "startChar": 4,
+        "endLine": 805,
+        "endChar": 9
+      },
+      "revId": "8f6b9897c8bb34493f255d4ed76aafa67559722c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
