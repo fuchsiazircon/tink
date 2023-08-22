@@ -14,21 +14,21 @@
 
 goog.module('tink.hybrid.HybridEncryptWrapper');
 
-const Bytes = goog.require('tink.subtle.Bytes');
-const HybridEncrypt = goog.require('tink.HybridEncrypt');
-const PrimitiveSet = goog.require('tink.PrimitiveSet');
-const PrimitiveWrapper = goog.require('tink.PrimitiveWrapper');
-const SecurityException = goog.require('tink.exception.SecurityException');
+const Bytes = goog.require('google3.third_party.tink.javascript.subtle.bytes');
+const {HybridEncrypt} = goog.require('google3.third_party.tink.javascript.hybrid.internal.hybrid_encrypt');
+const PrimitiveSet = goog.require('google3.third_party.tink.javascript.internal.primitive_set');
+const {PrimitiveWrapper} = goog.require('google3.third_party.tink.javascript.internal.primitive_wrapper');
+const {SecurityException} = goog.require('google3.third_party.tink.javascript.exception.security_exception');
 
 /**
- * @implements {HybridEncrypt}
  * @final
  */
-class WrappedHybridEncrypt {
+class WrappedHybridEncrypt extends HybridEncrypt {
   // The constructor should be @private, but it is not supported by Closure
   // (see https://github.com/google/closure-compiler/issues/2761).
   /** @param {!PrimitiveSet.PrimitiveSet} hybridEncryptPrimitiveSet */
   constructor(hybridEncryptPrimitiveSet) {
+    super();
     /** @private @const {!PrimitiveSet.PrimitiveSet} */
     this.hybridEncryptPrimitiveSet_ = hybridEncryptPrimitiveSet;
   }
