@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "fef35f90_2ad68f7b",
+        "filename": "cc/aead/BUILD.gn",
+        "patchSetId": 18
+      },
+      "lineNbr": 22,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2023-08-22T23:13:01Z",
+      "side": 1,
+      "message": "Deps are out of order, `fx format-code --files` should help",
+      "revId": "455093bd91e06dd7303410a053e9adb2e31d06d3",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "49c44bd7_b5aeab17",
+        "filename": "tools/convert_for_cobalt",
+        "patchSetId": 18
+      },
+      "lineNbr": 493,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2023-08-22T23:13:01Z",
+      "side": 1,
+      "message": "Does Fetch need to be its own method?",
+      "revId": "455093bd91e06dd7303410a053e9adb2e31d06d3",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
