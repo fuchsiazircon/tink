@@ -54,6 +54,24 @@
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "1a1cb61c_662307c8",
+        "filename": "tools/convert_for_cobalt",
+        "patchSetId": 15
+      },
+      "lineNbr": 220,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2023-08-23T01:15:10Z",
+      "side": 1,
+      "message": "Done. Added comment for `spec()` in `Target` and `PathTargetRef`.",
+      "parentUuid": "7ae44fe4_b8c70dce",
+      "revId": "8f6b9897c8bb34493f255d4ed76aafa67559722c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "a8f2220b_d11882bc",
@@ -138,6 +156,24 @@
       "side": 1,
       "message": "Cool, thanks for clarifying :-D\n\nNo issues with doing this, but curious why you chose to change it up",
       "parentUuid": "935ce8d9_7fc93d1d",
+      "revId": "8f6b9897c8bb34493f255d4ed76aafa67559722c",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "4b0b4c8f_706be1bd",
+        "filename": "tools/convert_for_cobalt",
+        "patchSetId": 15
+      },
+      "lineNbr": 377,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2023-08-23T01:15:10Z",
+      "side": 1,
+      "message": "Haha it\u0027s from Alex Z.\u0027s change and it looks nice to specify that the target is unknown due to cannot resolve it in `MakeTargetRef`",
+      "parentUuid": "4d3c999e_2a716430",
       "revId": "8f6b9897c8bb34493f255d4ed76aafa67559722c",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     },
