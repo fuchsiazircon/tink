@@ -1,21 +1,12 @@
-workspace(name = "tink")
+workspace(name = "tink_base")
 
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
+load("@tink_base//:tink_base_deps.bzl", "tink_base_deps")
 
-#-----------------------------------------------------------------------------
-# Basic rules we need to add to bazel.
-#-----------------------------------------------------------------------------
-# Release from 2019-10-09
-http_archive(
-    name = "bazel_skylib",
-    url = "https://github.com/bazelbuild/bazel-skylib/releases/download/1.0.2/bazel-skylib-1.0.2.tar.gz",
-    sha256 = "97e70364e9249702246c0e9444bccdc4b847bed1eb03c5a3ece4f83dfe6abc44",
-)
+tink_base_deps()
 
-#-----------------------------------------------------------------------------
-# Google PKI certs for connecting to GCP KMS
-#-----------------------------------------------------------------------------
+load("@tink_base//:tink_base_deps_init.bzl", "tink_base_deps_init")
 
+<<<<<<< HEAD   (6c81de [Wextra-semi] Reland of suppress -Wextra-semi in tink)
 http_file(
     name = "google_root_pem",
     executable = 0,
@@ -670,3 +661,6 @@ load("@bazel_toolchains//rules:rbe_repo.bzl", "rbe_autoconfig")
 # otherwise refer to RBE docs.
 rbe_autoconfig(name = "rbe_default")
 
+=======
+tink_base_deps_init()
+>>>>>>> BRANCH (a8ec74 Merge branch '1.4' of github.com:google/tink into 1.4)

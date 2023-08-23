@@ -17,6 +17,7 @@
 #ifndef TINK_SUBTLE_SUBTLE_UTIL_BORINGSSL_H_
 #define TINK_SUBTLE_SUBTLE_UTIL_BORINGSSL_H_
 
+#include <cstdint>
 #include <vector>
 
 #include "absl/strings/string_view.h"
@@ -26,6 +27,7 @@
 #include "openssl/err.h"
 #include "openssl/evp.h"
 #include "tink/subtle/common_enums.h"
+#include "tink/util/secret_data.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 
@@ -39,7 +41,7 @@ class SubtleUtilBoringSSL {
     EllipticCurveType curve;
     std::string pub_x;  // affine coordinates in bigendian representation
     std::string pub_y;
-    std::string priv;  // big integer in bigendian represnetation
+    util::SecretData priv;  // big integer in bigendian representation
   };
 
   struct X25519Key {
@@ -92,22 +94,22 @@ class SubtleUtilBoringSSL {
     std::string e;
     // Private exponent.
     // Unsigned big integer in bigendian representation.
-    std::string d;
+    util::SecretData d;
 
     // The prime factor p of n.
     // Unsigned big integer in bigendian representation.
-    std::string p;
+    util::SecretData p;
     // The prime factor q of n.
     // Unsigned big integer in bigendian representation.
-    std::string q;
+    util::SecretData q;
     // d mod (p - 1).
-    std::string dp;
+    util::SecretData dp;
     // d mod (q - 1).
     // Unsigned big integer in bigendian representation.
-    std::string dq;
+    util::SecretData dq;
     // Chinese Remainder Theorem coefficient q^(-1) mod p.
     // Unsigned big integer in bigendian representation.
-    std::string crt;
+    util::SecretData crt;
   };
 
   // Returns BoringSSL's BIGNUM constructed from bigendian string
@@ -116,6 +118,10 @@ class SubtleUtilBoringSSL {
 
   // Returns a string of size 'len' that holds BIGNUM 'bn'.
   static util::StatusOr<std::string> bn2str(const BIGNUM *bn, size_t len);
+
+  // Returns a SecretData of size 'len' that holds BIGNUM 'bn'.
+  static util::StatusOr<util::SecretData> BignumToSecretData(const BIGNUM *bn,
+                                                             size_t len);
 
   // Returns BoringSSL error strings accumulated in the error queue,
   // thus emptying the queue.
@@ -167,7 +173,7 @@ class SubtleUtilBoringSSL {
 
   // Returns the ECDH's shared secret based on our private key and peer's public
   // key. Returns error if the public key is not on private key's curve.
-  static crypto::tink::util::StatusOr<std::string> ComputeEcdhSharedSecret(
+  static crypto::tink::util::StatusOr<util::SecretData> ComputeEcdhSharedSecret(
       EllipticCurveType curve, const BIGNUM *priv_key, const EC_POINT *pub_key);
 
   // Transforms ECDSA IEEE_P1363 signature encoding to DER encoding.
@@ -220,6 +226,9 @@ class SubtleUtilBoringSSL {
 
   // Returns BoringSSL's AES CTR EVP_CIPHER for the key size.
   static const EVP_CIPHER *GetAesCtrCipherForKeySize(uint32_t size_in_bytes);
+
+  // Returns BoringSSL's AES GCM EVP_CIPHER for the key size.
+  static const EVP_CIPHER *GetAesGcmCipherForKeySize(uint32_t size_in_bytes);
 
   // Returns BoringSSL's AES GCM EVP_AEAD for the key size.
   static const EVP_AEAD *GetAesGcmAeadForKeySize(uint32_t size_in_bytes);
