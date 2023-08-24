@@ -19,6 +19,7 @@ package com.google.crypto.tink;
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.crypto.tink.testing.TestUtil.assertExceptionContains;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 
 import com.google.crypto.tink.aead.AeadConfig;
@@ -92,8 +93,11 @@ public class RegistryTest {
     }
 
     @Override
-    public KeyData newKeyData(ByteString serialized) throws GeneralSecurityException {
-      throw new GeneralSecurityException("Not Implemented");
+    public KeyData newKeyData(ByteString serializedKeyFormat) throws GeneralSecurityException {
+      return KeyData.newBuilder()
+            .setTypeUrl(typeUrl)
+            .setValue(serializedKeyFormat)
+            .build();
     }
 
     @Override
@@ -117,10 +121,38 @@ public class RegistryTest {
     }
   }
 
+  private static interface EncryptOnly {
+    byte[] encrypt(final byte[] plaintext) throws GeneralSecurityException;
+  }
+
+  private static class AeadToEncryptOnlyWrapper implements PrimitiveWrapper<Aead, EncryptOnly> {
+    @Override
+    public EncryptOnly wrap(PrimitiveSet<Aead> set) throws GeneralSecurityException {
+      return new EncryptOnly() {
+        @Override
+        public byte[] encrypt(final byte[] plaintext)
+            throws GeneralSecurityException {
+          return set.getPrimary().getPrimitive().encrypt(plaintext, new byte[0]);
+        }
+      };
+    }
+
+    @Override
+    public Class<EncryptOnly> getPrimitiveClass() {
+      return EncryptOnly.class;
+    }
+
+    @Override
+    public Class<Aead> getInputPrimitiveClass() {
+      return Aead.class;
+    }
+  }
+
   @Before
   public void setUp() throws GeneralSecurityException {
     Registry.reset();
     TinkConfig.register();
+    Registry.registerPrimitiveWrapper(new AeadToEncryptOnlyWrapper());
   }
 
   private void testGetKeyManager_shouldWork(String typeUrl, String className) throws Exception {
@@ -349,6 +381,13 @@ public class RegistryTest {
   }
 
   @Test
+  public void testGetInputPrimitive_encryptOnly() throws Exception {
+    assertThat(Registry.getInputPrimitive(EncryptOnly.class)).isEqualTo(Aead.class);
+    assertThat(Registry.getInputPrimitive(Aead.class)).isEqualTo(Aead.class);
+  }
+
+
+  @Test
   public void testGetPrimitive_legacy_AesGcm_shouldWork() throws Exception {
     KeyTemplate template = AeadKeyTemplates.AES128_EAX;
     AesEaxKey aesEaxKey = (AesEaxKey) Registry.newKey(template);
@@ -520,47 +559,6 @@ public class RegistryTest {
 
     assertThat(aeadSet.getPrimary().getPrimitive().getClass())
         .isEqualTo(EncryptThenAuthenticate.class);
-  }
-
-  @Test
-  public void testGetPrimitives_legacy_CustomManager_shouldWork() throws Exception {
-    // Create a keyset.
-    KeyTemplate template1 = AeadKeyTemplates.AES128_EAX;
-    KeyTemplate template2 = AeadKeyTemplates.AES128_CTR_HMAC_SHA256;
-    KeyData key1 = Registry.newKeyData(template1);
-    KeyData key2 = Registry.newKeyData(template2);
-    KeysetHandle keysetHandle =
-        KeysetHandle.fromKeyset(
-            Keyset.newBuilder()
-                .addKey(
-                    Keyset.Key.newBuilder()
-                        .setKeyData(key1)
-                        .setKeyId(1)
-                        .setStatus(KeyStatusType.ENABLED)
-                        .setOutputPrefixType(OutputPrefixType.TINK)
-                        .build())
-                .addKey(
-                    Keyset.Key.newBuilder()
-                        .setKeyData(key2)
-                        .setKeyId(2)
-                        .setStatus(KeyStatusType.ENABLED)
-                        .setOutputPrefixType(OutputPrefixType.TINK)
-                        .build())
-                .setPrimaryKeyId(2)
-                .build());
-
-    // Get a PrimitiveSet using a custom key manager for key1.
-    KeyManager<Aead> customManager = new CustomAeadKeyManager(AeadConfig.AES_EAX_TYPE_URL);
-    PrimitiveSet<Aead> aeadSet = Registry.getPrimitives(keysetHandle, customManager);
-    List<PrimitiveSet.Entry<Aead>> aead1List =
-        aeadSet.getPrimitive(keysetHandle.getKeyset().getKey(0));
-    List<PrimitiveSet.Entry<Aead>> aead2List =
-        aeadSet.getPrimitive(keysetHandle.getKeyset().getKey(1));
-
-    assertThat(aead1List).hasSize(1);
-    assertThat(aead1List.get(0).getPrimitive().getClass()).isEqualTo(DummyAead.class);
-    assertThat(aead2List).hasSize(1);
-    assertThat(aead2List.get(0).getPrimitive().getClass()).isEqualTo(EncryptThenAuthenticate.class);
   }
 
   @Test
@@ -746,6 +744,100 @@ public class RegistryTest {
       assertExceptionContains(e, "com.google.crypto.tink.Mac");
       assertExceptionContains(e, "com.google.crypto.tink.Aead not supported");
     }
+  }
+
+  @Test
+  public void
+      testNewKeyData_keyTemplateProto_registeredTypeUrl_returnsCustomAeadKeyManagerNewKeyData()
+          throws Exception {
+    String typeUrl = "testNewKeyDataTypeUrl";
+    CustomAeadKeyManager km = new CustomAeadKeyManager(typeUrl);
+    ByteString keyformat = ByteString.copyFromUtf8("testNewKeyDataKeyFormat");
+    Registry.registerKeyManager(km);
+    com.google.crypto.tink.proto.KeyTemplate template =
+        com.google.crypto.tink.proto.KeyTemplate.newBuilder()
+        .setValue(keyformat)
+        .setTypeUrl(typeUrl)
+        .setOutputPrefixType(OutputPrefixType.TINK)
+        .build();
+
+    assertThat(Registry.newKeyData(template)).isEqualTo(km.newKeyData(keyformat));
+  }
+
+  @Test
+  public void testNewKeyData_keyTemplateProto_registeredTypeUrlNewKeyAllowedFalse_throwsException()
+      throws Exception {
+    String typeUrl = "testNewKeyDataTypeUrl";
+    CustomAeadKeyManager km = new CustomAeadKeyManager(typeUrl);
+    ByteString keyformat = ByteString.copyFromUtf8("testNewKeyDataKeyFormat");
+    Registry.registerKeyManager(km, false);
+    com.google.crypto.tink.proto.KeyTemplate template =
+        com.google.crypto.tink.proto.KeyTemplate.newBuilder()
+        .setValue(keyformat)
+        .setTypeUrl(typeUrl)
+        .setOutputPrefixType(OutputPrefixType.TINK)
+        .build();
+
+    assertThrows(GeneralSecurityException.class, () -> Registry.newKeyData(template));
+  }
+
+  @Test
+  public void testNewKeyData_keyTemplateProto_unregisteredTypeUrl_throwsException()
+      throws Exception {
+    String typeUrl = "testNewKeyDataTypeUrl";
+    ByteString keyformat = ByteString.copyFromUtf8("testNewKeyDataKeyFormat");
+    com.google.crypto.tink.proto.KeyTemplate template =
+        com.google.crypto.tink.proto.KeyTemplate.newBuilder()
+        .setValue(keyformat)
+        .setTypeUrl(typeUrl)
+        .setOutputPrefixType(OutputPrefixType.TINK)
+        .build();
+
+    assertThrows(GeneralSecurityException.class, () -> Registry.newKeyData(template));
+  }
+
+  @Test
+  public void
+      testNewKeyData_keyTemplateClass_registeredTypeUrl_returnsCustomAeadKeyManagerNewKeyData()
+          throws Exception {
+    String typeUrl = "testNewKeyDataTypeUrl";
+    CustomAeadKeyManager km = new CustomAeadKeyManager(typeUrl);
+    ByteString keyformat = ByteString.copyFromUtf8("testNewKeyDataKeyFormat");
+    Registry.registerKeyManager(km);
+    com.google.crypto.tink.KeyTemplate template =
+        com.google.crypto.tink.KeyTemplate.create(
+            typeUrl, keyformat.toByteArray(),
+            com.google.crypto.tink.KeyTemplate.OutputPrefixType.TINK);
+
+    assertThat(Registry.newKeyData(template)).isEqualTo(km.newKeyData(keyformat));
+  }
+
+  @Test
+  public void testNewKeyData_keyTemplateClass_registeredTypeUrlNewKeyAllowedFalse_throwsException()
+      throws Exception {
+    String typeUrl = "testNewKeyDataTypeUrl";
+    CustomAeadKeyManager km = new CustomAeadKeyManager(typeUrl);
+    ByteString keyformat = ByteString.copyFromUtf8("testNewKeyDataKeyFormat");
+    Registry.registerKeyManager(km, false);
+    com.google.crypto.tink.KeyTemplate template =
+        com.google.crypto.tink.KeyTemplate.create(
+            typeUrl, keyformat.toByteArray(),
+            com.google.crypto.tink.KeyTemplate.OutputPrefixType.TINK);
+
+    assertThrows(GeneralSecurityException.class, () -> Registry.newKeyData(template));
+  }
+
+  @Test
+  public void testNewKeyData_keyTemplateClass_unregisteredTypeUrl_throwsException()
+      throws Exception {
+    String typeUrl = "testNewKeyDataTypeUrl";
+    ByteString keyformat = ByteString.copyFromUtf8("testNewKeyDataKeyFormat");
+    com.google.crypto.tink.KeyTemplate template =
+        com.google.crypto.tink.KeyTemplate.create(
+            typeUrl, keyformat.toByteArray(),
+            com.google.crypto.tink.KeyTemplate.OutputPrefixType.TINK);
+
+    assertThrows(GeneralSecurityException.class, () -> Registry.newKeyData(template));
   }
 
   /** Implementation of a KeyTypeManager for testing. */
@@ -955,7 +1047,7 @@ public class RegistryTest {
   }
 
   @Test
-  public void parseKeyData_succeeds() throws Exception {
+  public void testParseKeyData_succeeds() throws Exception {
     Registry.reset();
     Registry.registerKeyManager(new TestKeyTypeManager(), true);
     AesGcmKey key =
@@ -1487,7 +1579,7 @@ public class RegistryTest {
     }
 
     @Override
-    public PrimitiveWrapper<Aead> getPrimitiveWrapper() {
+    public PrimitiveWrapper<Aead, Aead> getPrimitiveWrapper() {
       return null;
     }
   }
@@ -1499,7 +1591,7 @@ public class RegistryTest {
     }
 
     @Override
-    public PrimitiveWrapper<Aead> getPrimitiveWrapper() {
+    public PrimitiveWrapper<Aead, Aead> getPrimitiveWrapper() {
       return null;
     }
   }
@@ -1511,7 +1603,7 @@ public class RegistryTest {
     }
 
     @Override
-    public PrimitiveWrapper<Aead> getPrimitiveWrapper() {
+    public PrimitiveWrapper<Aead, Aead> getPrimitiveWrapper() {
       return null;
     }
   }
@@ -1630,6 +1722,55 @@ public class RegistryTest {
       assertExceptionContains(e, "No wrapper found");
       assertExceptionContains(e, "Aead");
     }
+  }
+
+  @Test
+  public void testWrap_wrapAsEncryptOnly() throws Exception {
+    KeyData key = Registry.newKeyData(AeadKeyTemplates.AES128_EAX);
+    KeysetHandle keysetHandle =
+        KeysetHandle.fromKeyset(
+            Keyset.newBuilder()
+                .addKey(
+                    Keyset.Key.newBuilder()
+                        .setKeyData(key)
+                        .setKeyId(1)
+                        .setStatus(KeyStatusType.ENABLED)
+                        .setOutputPrefixType(OutputPrefixType.TINK)
+                        .build())
+                .setPrimaryKeyId(1)
+                .build());
+
+    // Get a PrimitiveSet using a custom key manager for key1.
+    KeyManager<Aead> customManager = new CustomAeadKeyManager(AeadConfig.AES_EAX_TYPE_URL);
+    PrimitiveSet<Aead> aeadSet = Registry.getPrimitives(keysetHandle, customManager, Aead.class);
+    // Check that Registry.wrap can be assigned to an EncryptOnly (as there's a suppress warning).
+    EncryptOnly encrypt = Registry.wrap(aeadSet, EncryptOnly.class);
+    assertThat(encrypt).isNotNull();
+  }
+
+  @Test
+  public void testWrap_registerSecondWrapperForEncryptOnly_throws() throws Exception {
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> {
+          Registry.registerPrimitiveWrapper(
+              new PrimitiveWrapper<Mac, EncryptOnly>() {
+                @Override
+                public EncryptOnly wrap(PrimitiveSet<Mac> primitiveSet) {
+                  return null;
+                }
+
+                @Override
+                public Class<EncryptOnly> getPrimitiveClass() {
+                  return EncryptOnly.class;
+                }
+
+                @Override
+                public Class<Mac> getInputPrimitiveClass() {
+                  return Mac.class;
+                }
+              });
+        });
   }
 
   private static class FakeAead {}

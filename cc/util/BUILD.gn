@@ -21,10 +21,7 @@ source_set("constants") {
 source_set("secret_data_internal") {
   configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
-  sources = [
-    "secret_data_internal.cc",
-    "secret_data_internal.h",
-  ]
+  sources = [ "secret_data_internal.h" ]
   public_deps = [ "//third_party/abseil-cpp/absl/base:core_headers" ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }

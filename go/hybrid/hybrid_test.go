@@ -15,6 +15,8 @@
 package hybrid_test
 
 import (
+	"encoding/base64"
+	"fmt"
 	"log"
 
 	"github.com/google/tink/go/hybrid"
@@ -27,17 +29,25 @@ func Example() {
 		log.Fatal(err)
 	}
 
+	// TODO: save the private keyset to a safe location. DO NOT hardcode it in source code.
+	// Consider encrypting it with a remote key in Cloud KMS, AWS KMS or HashiCorp Vault.
+	// See https://github.com/google/tink/blob/master/docs/GOLANG-HOWTO.md#storing-and-loading-existing-keysets.
+
 	khPub, err := khPriv.Public()
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	// TODO: share the public keyset with the sender.
 
 	enc, err := hybrid.NewHybridEncrypt(khPub)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	ct, err := enc.Encrypt([]byte("this data needs to be encrypted"), []byte("context info"))
+	msg := []byte("this data needs to be encrypted")
+	encryptionContext := []byte("encryption context")
+	ct, err := enc.Encrypt(msg, encryptionContext)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -47,10 +57,12 @@ func Example() {
 		log.Fatal(err)
 	}
 
-	_, err = dec.Decrypt(ct, []byte("context info"))
+	pt, err := dec.Decrypt(ct, encryptionContext)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	// Output:
+	fmt.Printf("Ciphertext: %s\n", base64.StdEncoding.EncodeToString(ct))
+	fmt.Printf("Original  plaintext: %s\n", msg)
+	fmt.Printf("Decrypted Plaintext: %s\n", pt)
 }
