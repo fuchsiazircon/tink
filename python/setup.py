@@ -121,33 +121,41 @@ def _patch_workspace(workspace_content):
   Args:
     workspace_content: The original tink/python WORKSPACE.
   Returns:
-    The workspace_content using http_archive for tink_base and tink_cc.
+    The workspace_content using http_archive for tink_cc.
   """
 
   if 'TINK_PYTHON_SETUPTOOLS_OVERRIDE_BASE_PATH' in os.environ:
     base_path = os.environ['TINK_PYTHON_SETUPTOOLS_OVERRIDE_BASE_PATH']
     return _patch_with_local_path(workspace_content, base_path)
 
-  if 'TINK_PYTHON_SETUPTOOLS_TAGGED_VERSION' in os.eviron:
+  if 'TINK_PYTHON_SETUPTOOLS_TAGGED_VERSION' in os.environ:
     archive_filename = 'v{}.zip'.format(_TINK_VERSION)
-    return _patch_with_http_archive(workspace_content, archive_filename)
+    archive_prefix = 'tink-{}'.format(_TINK_VERSION)
+    return _patch_with_http_archive(workspace_content,
+                                    archive_filename, archive_prefix)
 
-  return _patch_with_http_archive(workspace_content, 'master.zip')
+  return _patch_with_http_archive(workspace_content,
+                                  'master.zip', 'tink-master')
 
 
 def _patch_with_local_path(workspace_content, base_path):
   """Replaces the base paths in the local_repository() rules."""
 
-  workspace_content = re.sub(r'(?<="tink_base",\n    path = ").*(?=\n)',
-                             base_path + '",  # Modified by setup.py',
-                             workspace_content)
   workspace_content = re.sub(r'(?<="tink_cc",\n    path = ").*(?=\n)',
                              base_path + '/cc",  # Modified by setup.py',
                              workspace_content)
+  workspace_content = re.sub(
+      r'(?<="tink_cc_awskms",\n    path = ").*(?=\n)',
+      base_path + '/cc/integration/awskms",  # Modified by setup.py',
+      workspace_content)
+  workspace_content = re.sub(
+      r'(?<="tink_cc_gcpkms",\n    path = ").*(?=\n)',
+      base_path + '/cc/integration/gcpkms",  # Modified by setup.py',
+      workspace_content)
   return workspace_content
 
 
-def _patch_with_http_archive(workspace_content, filename):
+def _patch_with_http_archive(workspace_content, filename, prefix):
   """Replaces local_repository() rules with http_archive() rules."""
 
   workspace_lines = workspace_content.split('\n')
@@ -156,44 +164,63 @@ def _patch_with_http_archive(workspace_content, filename):
   workspace_content = '\n'.join([workspace_lines[0], http_archive_load] +
                                 workspace_lines[1:])
 
-  base = textwrap.dedent(
-      '''\
-      local_repository(
-          name = "tink_base",
-          path = "..",
-      )
-      ''')
-
   cc = textwrap.dedent(
       '''\
       local_repository(
           name = "tink_cc",
           path = "../cc",
-      ))
+      )
       ''')
 
-  base_patched = textwrap.dedent(
+  cc_awskms = textwrap.dedent(
       '''\
-      # Modified by setup.py
-      http_archive(
-          name = "tink_base",
-          urls = ["https://github.com/google/tink/archive/{}.zip"],
-          strip_prefix = "tink-master/",
-      ))
-      '''.format(filename))
+      local_repository(
+          name = "tink_cc_awskms",
+          path = "../cc/integration/awskms",
+      )
+      ''')
+
+  cc_gcpkms = textwrap.dedent(
+      '''\
+      local_repository(
+          name = "tink_cc_gcpkms",
+          path = "../cc/integration/gcpkms",
+      )
+      ''')
 
   cc_patched = textwrap.dedent(
       '''\
       # Modified by setup.py
       http_archive(
           name = "tink_cc",
-          urls = ["https://github.com/google/tink/archive/{}.zip"],
-          strip_prefix = "tink-master/cc",
-      ))
-      '''.format(filename))
+          urls = ["https://github.com/google/tink/archive/{}"],
+          strip_prefix = "{}/cc",
+      )
+      '''.format(filename, prefix))
 
-  workspace_content = workspace_content.replace(base, base_patched)
+  cc_awskms_patched = textwrap.dedent(
+      '''\
+      # Modified by setup.py
+      http_archive(
+          name = "tink_cc_awskms",
+          urls = ["https://github.com/google/tink/archive/{}"],
+          strip_prefix = "{}/cc/integration/awskms",
+      )
+      '''.format(filename, prefix))
+
+  cc_gcpkms_patched = textwrap.dedent(
+      '''\
+      # Modified by setup.py
+      http_archive(
+          name = "tink_cc_gcpkms",
+          urls = ["https://github.com/google/tink/archive/{}"],
+          strip_prefix = "{}/cc/integration/gcpkms",
+      )
+      '''.format(filename, prefix))
+
   workspace_content = workspace_content.replace(cc, cc_patched)
+  workspace_content = workspace_content.replace(cc_awskms, cc_awskms_patched)
+  workspace_content = workspace_content.replace(cc_gcpkms, cc_gcpkms_patched)
   return workspace_content
 
 
@@ -224,7 +251,7 @@ class BuildBazelExtension(build_ext.build_ext):
     build_ext.build_ext.run(self)
 
   def bazel_build(self, ext):
-    # Change WORKSPACE to include tink_base and tink_cc from an archive
+    # Change WORKSPACE to include tink_cc from an archive
     with open('WORKSPACE', 'r') as f:
       workspace_contents = f.read()
     with open('WORKSPACE', 'w') as f:
