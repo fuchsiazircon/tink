@@ -1,13 +1,9 @@
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//      http://www.apache.org/licenses/LICENSE-2.0
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-////////////////////////////////////////////////////////////////////////////////
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import {SecurityException} from '../exception/security_exception';
 import {PublicKeyVerify} from '../signature/internal/public_key_verify';
 
@@ -19,8 +15,8 @@ import * as Validators from './validators';
  *
  * @final
  */
-export class EcdsaVerify implements PublicKeyVerify {
-  private readonly ieeeSignatureLength_: number;
+export class EcdsaVerify extends PublicKeyVerify {
+  private readonly ieeeSignatureLength: number;
 
   /**
    * @param encoding The
@@ -29,11 +25,12 @@ export class EcdsaVerify implements PublicKeyVerify {
   constructor(
       private readonly key: CryptoKey, private readonly hash: string,
       private readonly encoding: EllipticCurves.EcdsaSignatureEncodingType) {
+    super();
     const {namedCurve}: Partial<EcKeyAlgorithm> = key.algorithm;
     if (!namedCurve) {
       throw new SecurityException('Curve has to be defined.');
     }
-    this.ieeeSignatureLength_ = 2 *
+    this.ieeeSignatureLength = 2 *
         EllipticCurves.fieldSizeInBytes(
             EllipticCurves.curveFromString(namedCurve));
   }
@@ -46,7 +43,7 @@ export class EcdsaVerify implements PublicKeyVerify {
     Validators.requireUint8Array(message);
     if (this.encoding === EllipticCurves.EcdsaSignatureEncodingType.DER) {
       signature =
-          EllipticCurves.ecdsaDer2Ieee(signature, this.ieeeSignatureLength_);
+          EllipticCurves.ecdsaDer2Ieee(signature, this.ieeeSignatureLength);
     }
     return window.crypto.subtle.verify(
         {name: 'ECDSA', hash: {name: this.hash}}, this.key, signature, message);

@@ -2,6 +2,7 @@ add_subdirectory(aead)
 add_subdirectory(config)
 add_subdirectory(daead)
 add_subdirectory(hybrid)
+add_subdirectory(internal)
 add_subdirectory(mac)
 add_subdirectory(prf)
 add_subdirectory(signature)
@@ -111,6 +112,7 @@ set(TINK_PUBLIC_API_DEPS
   tink::hybrid::hybrid_decrypt_factory
   tink::hybrid::hybrid_encrypt_factory
   tink::hybrid::hybrid_key_templates
+  tink::internal::key_info
   tink::mac::mac_config
   tink::mac::mac_factory
   tink::mac::mac_key_templates
@@ -453,6 +455,7 @@ tink_cc_library(
     tink::core::keyset_writer
     tink::core::primitive_set
     tink::core::registry
+    tink::internal::key_info
     tink::util::errors
     tink::util::keyset_util
     tink::proto::tink_cc_proto

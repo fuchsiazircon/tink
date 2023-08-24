@@ -67,37 +67,6 @@ generate_symmetric_key() {
   echo "Done generating a symmetric keyset."
 }
 
-# Generates symmetric keys according to $key_template,
-# which should be supported by Tinkey.
-# Stores the key in file $symmetric_key_file.
-generate_symmetric_keys() {
-  local key_name="$1"
-  local key_template="$2"
-  local output_format="$3"
-  local number="$4"
-  if [ "$output_format" == "" ]; then
-    output_format="BINARY"
-  fi
-
-  symmetric_key_file="$TEST_TMPDIR/${key_name}_symmetric_key.bin"
-  echo "--- Using template $key_template to generate keyset"\
-      "to file $symmetric_key_file ..."
-
-  $TINKEY_CLI create-keyset --key-template $key_template\
-      --out-format $output_format --out "${symmetric_key_file}_1"  || exit 1
-
-  j=1
-  for i in `seq 2 $number`
-  do
-    $TINKEY_CLI add-key --key-template $key_template\
-        --in-format $output_format --in "${symmetric_key_file}_${j}"\
-        --out-format $output_format --out "${symmetric_key_file}_${i}"  || exit 1
-    j=$i
-  done
-  cp "${symmetric_key_file}_${number}" $symmetric_key_file
-  echo "Done generating a symmetric keyset."
-}
-
 # Generates an AWS Envelope Encryption using $key_template,
 # which should be supported by Tinkey.
 # Stores the key in file $aws_keyset_file.
@@ -144,28 +113,6 @@ generate_plaintext() {
   plaintext_file="$TEST_TMPDIR/${plaintext_name}_plaintext.bin"
   echo "This is some plaintext message to be encrypted and/or signed" \
        " named $plaintext_name just like that." > $plaintext_file
-}
-
-# Generates some example plaintext data, and stores it in $plaintext_file.
-generate_long_plaintext() {
-  local plaintext_name="$1"
-  local size_mb="$2"
-  local bytes_in_mb="$3"
-
-  plaintext_file="$TEST_TMPDIR/${plaintext_name}_plaintext.bin"
-  dd if=/dev/urandom of="$plaintext_file" bs="$bytes_in_mb" count="$size_mb"
-}
-
-
-# Checks that two values are equal.
-assert_equals() {
-  local expected="$1"
-  local actual="$2"
-  if [ "$expected" != "$actual" ]; then
-    echo "--- Failure: expected value: [$expected], actual value: [$actual]"
-    exit 1
-  fi
-  echo "    Success: got [$actual], as expected."
 }
 
 # Checks that two files are equal.
