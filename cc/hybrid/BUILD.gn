@@ -129,6 +129,7 @@ source_set("hybrid_key_templates") {
   public_deps = [
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/aead:aead_key_templates",
+    "//third_party/tink/cc/daead:deterministic_aead_key_templates",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:ecies_aead_hkdf_proto",
     "//third_party/tink/proto:tink_proto",
@@ -147,8 +148,10 @@ source_set("ecies_aead_hkdf_dem_helper") {
   public_deps = [
     "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:deterministic_aead",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/daead/subtle:aead_or_daead",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:secret_data",
@@ -156,6 +159,7 @@ source_set("ecies_aead_hkdf_dem_helper") {
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
     "//third_party/tink/proto:aes_gcm_proto",
+    "//third_party/tink/proto:aes_siv_proto",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:tink_proto",
     "//third_party/tink/proto:xchacha20_poly1305_proto",

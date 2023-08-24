@@ -1,13 +1,9 @@
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//      http://www.apache.org/licenses/LICENSE-2.0
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-////////////////////////////////////////////////////////////////////////////////
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import {SecurityException} from '../exception/security_exception';
 import {HybridEncrypt} from '../hybrid/internal/hybrid_encrypt';
 
@@ -21,12 +17,12 @@ import * as EllipticCurves from './elliptic_curves';
  *
  * @final
  */
-export class EciesAeadHkdfHybridEncrypt implements HybridEncrypt {
+export class EciesAeadHkdfHybridEncrypt extends HybridEncrypt {
   private readonly kemSender_: sender.EciesHkdfKemSender;
   private readonly hkdfHash_: string;
   private readonly pointFormat_: EllipticCurves.PointFormatType;
   private readonly demHelper_: EciesAeadHkdfDemHelper;
-  private readonly hkdfSalt_: Uint8Array|undefined;
+  private readonly hkdfSalt: Uint8Array|undefined;
 
   /**
    * @param hkdfHash the name of the HMAC algorithm, accepted names
@@ -36,6 +32,7 @@ export class EciesAeadHkdfHybridEncrypt implements HybridEncrypt {
       kemSender: sender.EciesHkdfKemSender, hkdfHash: string,
       pointFormat: EllipticCurves.PointFormatType,
       demHelper: EciesAeadHkdfDemHelper, opt_hkdfSalt?: Uint8Array) {
+    super();
     // TODO(thaidn): do we actually need these null checks?
     if (!kemSender) {
       throw new SecurityException('KEM sender has to be non-null.');
@@ -53,7 +50,7 @@ export class EciesAeadHkdfHybridEncrypt implements HybridEncrypt {
     this.hkdfHash_ = hkdfHash;
     this.pointFormat_ = pointFormat;
     this.demHelper_ = demHelper;
-    this.hkdfSalt_ = opt_hkdfSalt;
+    this.hkdfSalt = opt_hkdfSalt;
   }
 
   /**
@@ -68,7 +65,7 @@ export class EciesAeadHkdfHybridEncrypt implements HybridEncrypt {
     const keySizeInBytes = this.demHelper_.getDemKeySizeInBytes();
     const kemKey = await this.kemSender_.encapsulate(
         keySizeInBytes, this.pointFormat_, this.hkdfHash_, associatedData,
-        this.hkdfSalt_);
+        this.hkdfSalt);
     const aead = await this.demHelper_.getAead(kemKey['key']);
     const ciphertextBody = await aead.encrypt(plaintext);
     const header = kemKey['token'];
