@@ -1,3 +1,5 @@
+// Copyright 2018 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -32,6 +34,7 @@ func NewVerifier(h *keyset.Handle) (tink.Verifier, error) {
 }
 
 // NewVerifierWithKeyManager returns a Verifier primitive from the given keyset handle and custom key manager.
+// Deprecated: register the KeyManager and use New above.
 func NewVerifierWithKeyManager(h *keyset.Handle, km registry.KeyManager) (tink.Verifier, error) {
 	ps, err := h.PrimitivesWithKeyManager(km)
 	if err != nil {
@@ -85,7 +88,7 @@ func (v *wrappedVerifier) Verify(signature, data []byte) error {
 		for i := 0; i < len(entries); i++ {
 			var signedData []byte
 			if entries[i].PrefixType == tinkpb.OutputPrefixType_LEGACY {
-				signedData = append(data, cryptofmt.LegacyStartByte)
+				signedData = append(data, byte(0))
 			} else {
 				signedData = data
 			}

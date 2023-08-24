@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -13,40 +15,20 @@
 ///////////////////////////////////////////////////////////////////////////////
 #include "tink/config/tink_fips.h"
 
+#include "tink/internal/fips_utils.h"
+#include "tink/internal/registry_impl.h"
+#include "tink/util/status.h"
+
+
 namespace crypto {
 namespace tink {
 
-#ifdef TINK_USE_ONLY_FIPS
-const bool kUseOnlyFips = true;
-#else
-const bool kUseOnlyFips = false;
-#endif
+bool IsFipsModeEnabled() {
+  return internal::IsFipsModeEnabled();
+}
 
-crypto::tink::util::Status ChecksFipsCompatibility(
-    FipsCompatibility fips_status) {
-  switch (fips_status) {
-    case FipsCompatibility::kNotFips:
-      if (kUseOnlyFips) {
-        return util::Status(util::error::INTERNAL,
-                            "Primitive not available in FIPS only mode.");
-      } else {
-        return util::OkStatus();
-      }
-    case FipsCompatibility::kRequiresBoringCrypto:
-      if (kUseOnlyFips && !FIPS_mode()) {
-        return util::Status(
-            util::error::INTERNAL,
-            "BoringSSL not built with the BoringCrypto module. If you want to "
-            "use "
-            "FIPS only mode you have to build BoringSSL in FIPS Mode.");
-
-      } else {
-        return util::OkStatus();
-      }
-    default:
-      util::Status(util::error::INTERNAL,
-                   "Could not determine FIPS status.");
-  }
+crypto::tink::util::Status RestrictToFips() {
+  return internal::RegistryImpl::GlobalInstance().RestrictToFipsIfEmpty();
 }
 
 }  // namespace tink

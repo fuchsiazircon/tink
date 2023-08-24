@@ -93,7 +93,10 @@ source_set("statusor") {
     "statusor.h",
     "statusor.h",
   ]
-  public_deps = [ ":status" ]
+  public_deps = [
+    ":status",
+    "//third_party/abseil-cpp/absl/status:statusor",
+  ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 

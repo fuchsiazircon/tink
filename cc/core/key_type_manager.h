@@ -22,6 +22,7 @@
 #include "absl/strings/str_cat.h"
 #include "tink/core/template_util.h"
 #include "tink/input_stream.h"
+#include "tink/internal/fips_utils.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 #include "proto/tink.pb.h"
@@ -138,6 +139,11 @@ class KeyTypeManager<KeyProtoParam, KeyFormatProtoParam, List<Primitives...>>
   util::StatusOr<std::unique_ptr<Primitive>> GetPrimitive(
       const KeyProto& key) const {
     return GetPrimitiveImpl<Primitive>(key);
+  }
+
+  // Returns the FIPS compatibility of this KeyTypeManager.
+  virtual internal::FipsCompatibility FipsStatus() const {
+    return internal::FipsCompatibility::kNotFips;
   }
 
  private:

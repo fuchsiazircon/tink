@@ -126,6 +126,10 @@ class AesGcmKeyManager
     return key;
   }
 
+  internal::FipsCompatibility FipsStatus() const override {
+    return internal::FipsCompatibility::kRequiresBoringCrypto;
+  }
+
  private:
   const std::string key_type_ = absl::StrCat(
       kTypeGoogleapisCom, google::crypto::tink::AesGcmKey().GetTypeName());

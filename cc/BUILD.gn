@@ -208,42 +208,10 @@ source_set("registry") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "registry.h" ]
   public_deps = [
-    ":registry_impl",
     "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/tink/cc/internal:registry_impl",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-  ]
-  public_configs = [ "//third_party/tink:tink_config" ]
-}
-
-# CC Library : registry_impl
-source_set("registry_impl") {
-  configs += [ "//build/config:no_rtti" ]
-  configs -= [ "//build/config:no_rtti" ]
-  sources = [
-    "core/registry_impl.cc",
-    "core/registry_impl.h",
-  ]
-  public_deps = [
-    ":catalogue",
-    ":core/key_manager_impl",
-    ":core/key_type_manager",
-    ":core/private_key_manager_impl",
-    ":core/private_key_type_manager",
-    ":key_manager",
-    ":primitive_set",
-    ":primitive_wrapper",
-    "//third_party/abseil-cpp/absl/base:core_headers",
-    "//third_party/abseil-cpp/absl/memory:memory",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/abseil-cpp/absl/synchronization:synchronization",
-    "//third_party/abseil-cpp/absl/types:optional",
-    "//third_party/tink/cc/util:errors",
-    "//third_party/tink/cc/util:protobuf_helper",
-    "//third_party/tink/cc/util:status",
-    "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:validation",
-    "//third_party/tink/proto:tink_proto",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -263,6 +231,7 @@ source_set("keyset_handle") {
     ":keyset_writer",
     ":primitive_set",
     ":registry",
+    "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/tink/cc/internal:key_info",
     "//third_party/tink/cc/util:errors",
@@ -361,6 +330,7 @@ source_set("core/key_type_manager") {
     ":core/template_util",
     ":input_stream",
     "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/tink/cc/internal:fips_utils",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/proto:tink_proto",
