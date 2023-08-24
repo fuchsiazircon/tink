@@ -87,6 +87,39 @@ proto_library(
 )
 
 # -----------------------------------------------
+# jwt_rsa_ssa_pkcs1
+# -----------------------------------------------
+proto_library(
+    name = "jwt_rsa_ssa_pkcs1_proto",
+    srcs = [
+        "jwt_rsa_ssa_pkcs1.proto",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# -----------------------------------------------
+# jwt_rsa_ssa_pss
+# -----------------------------------------------
+proto_library(
+    name = "jwt_rsa_ssa_pss_proto",
+    srcs = [
+        "jwt_rsa_ssa_pss.proto",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# -----------------------------------------------
+# jwt_ecdsa
+# -----------------------------------------------
+proto_library(
+    name = "jwt_ecdsa_proto",
+    srcs = [
+        "jwt_ecdsa.proto",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# -----------------------------------------------
 # ed25519
 # -----------------------------------------------
 proto_library(
@@ -327,6 +360,18 @@ proto_library(
     name = "empty_proto",
     srcs = [
         "empty.proto",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# ----------------------------------------------------------------------------
+# test_proto
+# ----------------------------------------------------------------------------
+proto_library(
+    name = "test_proto_proto",
+    testonly = True,
+    srcs = [
+        "test_proto.proto",
     ],
     visibility = ["//visibility:public"],
 )

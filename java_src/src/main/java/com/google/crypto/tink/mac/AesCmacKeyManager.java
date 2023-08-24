@@ -32,6 +32,9 @@ import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
 import com.google.protobuf.InvalidProtocolBufferException;
 import java.security.GeneralSecurityException;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * This key manager generates new {@code AesCmacKey} keys and produces new instances of {@code
@@ -120,6 +123,37 @@ public final class AesCmacKeyManager extends KeyTypeManager<AesCmacKey> {
             .setParams(format.getParams())
             .build();
       }
+
+      @Override
+      public Map<String, KeyFactory.KeyFormat<AesCmacKeyFormat>> keyFormats()
+          throws GeneralSecurityException {
+        Map<String, KeyFactory.KeyFormat<AesCmacKeyFormat>> result = new HashMap<>();
+        result.put(
+            "AES_CMAC", // backward compatibility with MacKeyTemplates
+            new KeyFactory.KeyFormat<>(
+                AesCmacKeyFormat.newBuilder()
+                    .setKeySize(32)
+                    .setParams(AesCmacParams.newBuilder().setTagSize(16).build())
+                    .build(),
+                KeyTemplate.OutputPrefixType.TINK));
+        result.put(
+            "AES256_CMAC",
+            new KeyFactory.KeyFormat<>(
+                AesCmacKeyFormat.newBuilder()
+                    .setKeySize(32)
+                    .setParams(AesCmacParams.newBuilder().setTagSize(16).build())
+                    .build(),
+                KeyTemplate.OutputPrefixType.TINK));
+        result.put(
+            "AES256_CMAC_RAW",
+            new KeyFactory.KeyFormat<>(
+                AesCmacKeyFormat.newBuilder()
+                    .setKeySize(32)
+                    .setParams(AesCmacParams.newBuilder().setTagSize(16).build())
+                    .build(),
+                KeyTemplate.OutputPrefixType.RAW));
+        return Collections.unmodifiableMap(result);
+      }
     };
   }
 
@@ -135,7 +169,10 @@ public final class AesCmacKeyManager extends KeyTypeManager<AesCmacKey> {
    *       <li>Tag size: 16 bytes
    *       <li>Prefix type: {@link KeyTemplate.OutputPrefixType#TINK}
    *     </ul>
+   *
+   * @deprecated use {@code KeyTemplates.get("AES256_CMAC")}
    */
+  @Deprecated
   public static final KeyTemplate aes256CmacTemplate() {
     AesCmacKeyFormat format =
         AesCmacKeyFormat.newBuilder()
@@ -156,7 +193,10 @@ public final class AesCmacKeyManager extends KeyTypeManager<AesCmacKey> {
    *       <li>Tag size: 16 bytes
    *       <li>Prefix type: {@link KeyTemplate.OutputPrefixType#RAW} (no prefix)
    *     </ul>
+   *
+   * @deprecated use {@code KeyTemplates.get("AES256_CMAC_RAW")}
    */
+  @Deprecated
   public static final KeyTemplate rawAes256CmacTemplate() {
     AesCmacKeyFormat format =
         AesCmacKeyFormat.newBuilder()

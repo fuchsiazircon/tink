@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -87,8 +89,9 @@ StatusOr<HmacPrfKey> HmacPrfKeyManager::DeriveKey(
 
 Status HmacPrfKeyManager::ValidateParams(const HmacPrfParams& params) const {
   static const std::set<HashType>* supported_hash_types =
-      new std::set<HashType>(
-          {HashType::SHA1, HashType::SHA256, HashType::SHA512});
+      new std::set<HashType>({HashType::SHA1, HashType::SHA224,
+                              HashType::SHA256, HashType::SHA384,
+                              HashType::SHA512});
   if (supported_hash_types->find(Enums::ProtoToSubtle(params.hash())) ==
       supported_hash_types->end()) {
     return ToStatusF(util::error::INVALID_ARGUMENT,

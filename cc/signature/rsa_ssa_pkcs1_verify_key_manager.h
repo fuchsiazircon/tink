@@ -62,6 +62,10 @@ class RsaSsaPkcs1VerifyKeyManager
   crypto::tink::util::Status ValidateParams(
       const google::crypto::tink::RsaSsaPkcs1Params& params) const;
 
+  internal::FipsCompatibility FipsStatus() const override {
+    return internal::FipsCompatibility::kRequiresBoringCrypto;
+  }
+
  private:
   const std::string key_type_ =
       absl::StrCat(kTypeGoogleapisCom,

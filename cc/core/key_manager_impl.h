@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -270,7 +272,7 @@ CreateDeriverFunctionFor(
     result.set_type_url(key_type_manager->get_key_type());
     result.set_value(key_proto_or.ValueOrDie().SerializeAsString());
     result.set_key_material_type(key_type_manager->key_material_type());
-    return result;
+    return std::move(result);
   };
 }
 

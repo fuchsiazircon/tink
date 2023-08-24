@@ -27,6 +27,8 @@ from tink.proto import ecdsa_pb2
 from tink.proto import ecies_aead_hkdf_pb2
 from tink.proto import hmac_pb2
 from tink.proto import hmac_prf_pb2
+from tink.proto import jwt_ecdsa_pb2
+from tink.proto import jwt_hmac_pb2
 from tink.proto import tink_pb2
 from tink import aead
 from tink import hybrid
@@ -35,6 +37,7 @@ from tink.cc.pybind import tink_bindings
 
 def setUpModule():
   tink_bindings.register()
+  tink_bindings.register_jwt()
 
 
 class AeadKeyManagerTest(absltest.TestCase):
@@ -60,17 +63,15 @@ class AeadKeyManagerTest(absltest.TestCase):
   def test_new_key_data(self):
     key_template = self.new_aes_eax_key_template(12, 16)
     serialized_key_data = self.key_manager.new_key_data(key_template)
-    key_data = tink_pb2.KeyData()
-    key_data.ParseFromString(serialized_key_data)
+    key_data = tink_pb2.KeyData.FromString(serialized_key_data)
     self.assertEqual(key_data.type_url, self.key_manager.key_type())
     self.assertEqual(key_data.key_material_type, tink_pb2.KeyData.SYMMETRIC)
-    key = aes_eax_pb2.AesEaxKey()
-    key.ParseFromString(key_data.value)
+    key = aes_eax_pb2.AesEaxKey.FromString(key_data.value)
     self.assertEqual(key.version, 0)
     self.assertEqual(key.params.iv_size, 12)
     self.assertLen(key.key_value, 16)
 
-  def test_invalid_params_throw_exception(self):
+  def test_invalid_params_raise_exception(self):
     key_template = self.new_aes_eax_key_template(9, 16)
     with self.assertRaises(tink_bindings.StatusNotOk):
       self.key_manager.new_key_data(key_template)
@@ -108,16 +109,15 @@ class DeterministicAeadKeyManagerTest(absltest.TestCase):
 
   def test_new_key_data(self):
     key_template = self.new_aes_siv_key_template(64)
-    key_data = tink_pb2.KeyData()
-    key_data.ParseFromString(self.key_manager.new_key_data(key_template))
+    key_data = tink_pb2.KeyData.FromString(
+        self.key_manager.new_key_data(key_template))
     self.assertEqual(key_data.type_url, self.key_manager.key_type())
     self.assertEqual(key_data.key_material_type, tink_pb2.KeyData.SYMMETRIC)
-    key = aes_siv_pb2.AesSivKey()
-    key.ParseFromString(key_data.value)
+    key = aes_siv_pb2.AesSivKey.FromString(key_data.value)
     self.assertEqual(key.version, 0)
     self.assertLen(key.key_value, 64)
 
-  def test_invalid_params_throw_exception(self):
+  def test_invalid_params_raise_exception(self):
     key_template = self.new_aes_siv_key_template(65)
     with self.assertRaises(tink_bindings.StatusNotOk):
       self.key_manager.new_key_data(key_template)
@@ -147,21 +147,19 @@ class HybridKeyManagerTest(absltest.TestCase):
 
   def test_new_key_data(self):
     key_manager = self.hybrid_decrypt_key_manager()
-    key_data = tink_pb2.KeyData()
-    key_data.ParseFromString(
+    key_data = tink_pb2.KeyData.FromString(
         key_manager.new_key_data(
             hybrid.hybrid_key_templates.ECIES_P256_HKDF_HMAC_SHA256_AES128_GCM
             .SerializeToString()))
     self.assertEqual(key_data.type_url, key_manager.key_type())
     self.assertEqual(key_data.key_material_type,
                      tink_pb2.KeyData.ASYMMETRIC_PRIVATE)
-    key = ecies_aead_hkdf_pb2.EciesAeadHkdfPrivateKey()
-    key.ParseFromString(key_data.value)
+    key = ecies_aead_hkdf_pb2.EciesAeadHkdfPrivateKey.FromString(key_data.value)
     self.assertLen(key.key_value, 32)
     self.assertEqual(key.public_key.params.kem_params.curve_type,
                      common_pb2.NIST_P256)
 
-  def test_new_key_data_invalid_params_throw_exception(self):
+  def test_new_key_data_invalid_params_raise_exception(self):
     with self.assertRaisesRegex(tink_bindings.StatusNotOk,
                                 'Unsupported elliptic curve'):
       self.hybrid_decrypt_key_manager().new_key_data(
@@ -219,17 +217,16 @@ class MacKeyManagerTest(absltest.TestCase):
 
   def test_new_key_data(self):
     key_template = self.new_hmac_key_template(common_pb2.SHA256, 24, 16)
-    key_data = tink_pb2.KeyData()
-    key_data.ParseFromString(self.key_manager.new_key_data(key_template))
+    key_data = tink_pb2.KeyData.FromString(
+        self.key_manager.new_key_data(key_template))
     self.assertEqual(key_data.type_url, self.key_manager.key_type())
-    key = hmac_pb2.HmacKey()
-    key.ParseFromString(key_data.value)
+    key = hmac_pb2.HmacKey.FromString(key_data.value)
     self.assertEqual(key.version, 0)
     self.assertEqual(key.params.hash, common_pb2.SHA256)
     self.assertEqual(key.params.tag_size, 24)
     self.assertLen(key.key_value, 16)
 
-  def test_invalid_params_throw_exception(self):
+  def test_invalid_params_raise_exception(self):
     key_template = self.new_hmac_key_template(common_pb2.SHA256, 9, 16)
     with self.assertRaises(tink_bindings.StatusNotOk):
       self.key_manager.new_key_data(key_template)
@@ -253,11 +250,65 @@ class MacKeyManagerTest(absltest.TestCase):
       mac.verify_mac(b'0123456789ABCDEF', b'data')
 
 
-class PrfSetKeyManagerTest(absltest.TestCase):
+class JwtMacKeyManagerTest(absltest.TestCase):
 
   def setUp(self):
-    super(PrfSetKeyManagerTest, self).setUp()
-    self.key_manager = tink_bindings.PrfSetKeyManager.from_cc_registry(
+    super(JwtMacKeyManagerTest, self).setUp()
+    self.key_manager = tink_bindings.MacKeyManager.from_cc_registry(
+        'type.googleapis.com/google.crypto.tink.JwtHmacKey')
+
+  def new_jwt_hmac_key_template(self, algorithm, key_size):
+    key_format = jwt_hmac_pb2.JwtHmacKeyFormat()
+    key_format.algorithm = algorithm
+    key_format.key_size = key_size
+    key_template = tink_pb2.KeyTemplate()
+    key_template.type_url = 'type.googleapis.com/google.crypto.tink.JwtHmacKey'
+    key_template.value = key_format.SerializeToString()
+    return key_template.SerializeToString()
+
+  def test_key_type(self):
+    self.assertEqual(self.key_manager.key_type(),
+                     'type.googleapis.com/google.crypto.tink.JwtHmacKey')
+
+  def test_new_key_data(self):
+    key_template = self.new_jwt_hmac_key_template(jwt_hmac_pb2.HS256, 32)
+    key_data = tink_pb2.KeyData.FromString(
+        self.key_manager.new_key_data(key_template))
+    self.assertEqual(key_data.type_url, self.key_manager.key_type())
+    key = jwt_hmac_pb2.JwtHmacKey.FromString(key_data.value)
+    self.assertEqual(key.version, 0)
+    self.assertEqual(key.algorithm, jwt_hmac_pb2.HS256)
+    self.assertLen(key.key_value, 32)
+
+  def test_too_short_key_size_raises_exception(self):
+    key_template = self.new_jwt_hmac_key_template(jwt_hmac_pb2.HS256, 31)
+    with self.assertRaises(tink_bindings.StatusNotOk):
+      self.key_manager.new_key_data(key_template)
+
+  def test_mac_success(self):
+    mac = self.key_manager.primitive(
+        self.key_manager.new_key_data(
+            self.new_jwt_hmac_key_template(jwt_hmac_pb2.HS256, 32)))
+    data = b'data'
+    tag = mac.compute_mac(data)
+    self.assertLen(tag, 32)
+    # No exception raised.
+    mac.verify_mac(tag, data)
+
+  def test_mac_wrong(self):
+    mac = self.key_manager.primitive(
+        self.key_manager.new_key_data(
+            self.new_jwt_hmac_key_template(jwt_hmac_pb2.HS256, 32)))
+    with self.assertRaisesRegex(tink_bindings.StatusNotOk,
+                                'verification failed'):
+      mac.verify_mac(b'0123456789ABCDEF0123456789ABCDEF', b'data')
+
+
+class PrfKeyManagerTest(absltest.TestCase):
+
+  def setUp(self):
+    super(PrfKeyManagerTest, self).setUp()
+    self.key_manager = tink_bindings.PrfKeyManager.from_cc_registry(
         'type.googleapis.com/google.crypto.tink.HmacPrfKey')
 
   def new_hmac_prf_key_template(self, hash_type, key_size):
@@ -277,38 +328,36 @@ class PrfSetKeyManagerTest(absltest.TestCase):
   def test_new_key_data(self):
     key_template = self.new_hmac_prf_key_template(
         hash_type=common_pb2.SHA256, key_size=16)
-    key_data = tink_pb2.KeyData()
-    key_data.ParseFromString(self.key_manager.new_key_data(key_template))
+    key_data = tink_pb2.KeyData.FromString(
+        self.key_manager.new_key_data(key_template))
     self.assertEqual(key_data.type_url, self.key_manager.key_type())
-    key = hmac_pb2.HmacKey()
-    key.ParseFromString(key_data.value)
+    key = hmac_pb2.HmacKey.FromString(key_data.value)
     self.assertEqual(key.version, 0)
     self.assertEqual(key.params.hash, common_pb2.SHA256)
     self.assertLen(key.key_value, 16)
 
-  def test_invalid_params_throw_exception(self):
+  def test_invalid_params_raise_exception(self):
     key_template = self.new_hmac_prf_key_template(
         hash_type=common_pb2.SHA256, key_size=7)
     with self.assertRaises(tink_bindings.StatusNotOk):
       self.key_manager.new_key_data(key_template)
 
   def test_prf_success(self):
-    prfset = self.key_manager.primitive(
+    prf = self.key_manager.primitive(
         self.key_manager.new_key_data(
             self.new_hmac_prf_key_template(
                 hash_type=common_pb2.SHA256, key_size=16)))
-    output = prfset.compute_primary(b'input_data', output_length=31)
+    output = prf.compute(b'input_data', output_length=31)
     self.assertLen(output, 31)
-    self.assertEqual(
-        prfset.compute_primary(b'input_data', output_length=31), output)
+    self.assertEqual(prf.compute(b'input_data', output_length=31), output)
 
   def test_prf_bad_output_length(self):
-    prfset = self.key_manager.primitive(
+    prf = self.key_manager.primitive(
         self.key_manager.new_key_data(
             self.new_hmac_prf_key_template(
                 hash_type=common_pb2.SHA256, key_size=16)))
     with self.assertRaises(tink_bindings.StatusNotOk):
-      _ = prfset.compute_primary(b'input_data', output_length=12345)
+      _ = prf.compute(b'input_data', output_length=12345)
 
 
 class PublicKeySignVerifyKeyManagerTest(absltest.TestCase):
@@ -348,11 +397,10 @@ class PublicKeySignVerifyKeyManagerTest(absltest.TestCase):
   def test_new_key_data_sign(self):
     key_template = self.new_ecdsa_key_template(
         common_pb2.SHA256, common_pb2.NIST_P256, ecdsa_pb2.DER)
-    key_data = tink_pb2.KeyData()
-    key_data.ParseFromString(self.key_manager_sign.new_key_data(key_template))
+    key_data = tink_pb2.KeyData.FromString(
+        self.key_manager_sign.new_key_data(key_template))
     self.assertEqual(key_data.type_url, self.key_manager_sign.key_type())
-    key = ecdsa_pb2.EcdsaPrivateKey()
-    key.ParseFromString(key_data.value)
+    key = ecdsa_pb2.EcdsaPrivateKey.FromString(key_data.value)
     public_key = key.public_key
     self.assertEqual(key.version, 0)
     self.assertEqual(public_key.version, 0)
@@ -402,6 +450,51 @@ class PublicKeySignVerifyKeyManagerTest(absltest.TestCase):
 
     with self.assertRaisesRegex(tink_bindings.StatusNotOk,
                                 'Signature is not valid'):
+      verifier.verify(b'wrongsignature', data)
+
+
+class JwtPublicKeySignVerifyKeyManagerTest(absltest.TestCase):
+
+  def setUp(self):
+    super(JwtPublicKeySignVerifyKeyManagerTest, self).setUp()
+    public_key_verify_manager = tink_bindings.PublicKeyVerifyKeyManager
+    self.key_manager_verify = public_key_verify_manager.from_cc_registry(
+        'type.googleapis.com/google.crypto.tink.JwtEcdsaPublicKey')
+    public_key_sign_manager = tink_bindings.PublicKeySignKeyManager
+    self.key_manager_sign = public_key_sign_manager.from_cc_registry(
+        'type.googleapis.com/google.crypto.tink.JwtEcdsaPrivateKey')
+
+  def test_new_key_data_verify_fails(self):
+    key_format = jwt_ecdsa_pb2.JwtEcdsaKeyFormat(algorithm=jwt_ecdsa_pb2.ES256)
+    key_template = tink_pb2.KeyTemplate()
+    key_template.type_url = (
+        'type.googleapis.com/google.crypto.tink.JwtEcdsaPublicKey')
+    key_template.value = key_format.SerializeToString()
+    with self.assertRaisesRegex(tink_bindings.StatusNotOk, 'not supported'):
+      self.key_manager_verify.new_key_data(key_template.SerializeToString())
+
+  def test_signature_success(self):
+    key_format = jwt_ecdsa_pb2.JwtEcdsaKeyFormat(algorithm=jwt_ecdsa_pb2.ES256)
+    key_template = tink_pb2.KeyTemplate()
+    key_template.type_url = (
+        'type.googleapis.com/google.crypto.tink.JwtEcdsaPrivateKey')
+    key_template.value = key_format.SerializeToString()
+
+    priv_key = self.key_manager_sign.new_key_data(
+        key_template.SerializeToString())
+    pub_key = self.key_manager_sign.public_key_data(priv_key)
+
+    verifier = self.key_manager_verify.primitive(pub_key)
+    signer = self.key_manager_sign.primitive(priv_key)
+
+    data = b'data'
+    signature = signer.sign(data)
+    verifier.verify(signature, data)
+
+    with self.assertRaises(tink_bindings.StatusNotOk):
+      verifier.verify(signature, b'wrongdata')
+
+    with self.assertRaises(tink_bindings.StatusNotOk):
       verifier.verify(b'wrongsignature', data)
 
 

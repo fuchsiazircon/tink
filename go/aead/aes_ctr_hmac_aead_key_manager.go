@@ -1,3 +1,5 @@
+// Copyright 2018 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -181,7 +183,9 @@ func (km *aesCTRHMACAEADKeyManager) validateKeyFormat(format *aeadpb.AesCtrHmacA
 
 	maxTagSize := map[commonpb.HashType]uint32{
 		commonpb.HashType_SHA1:   20,
+		commonpb.HashType_SHA224: 28,
 		commonpb.HashType_SHA256: 32,
+		commonpb.HashType_SHA384: 48,
 		commonpb.HashType_SHA512: 64}
 
 	tagSize, ok := maxTagSize[hmacKeyFormat.Params.Hash]

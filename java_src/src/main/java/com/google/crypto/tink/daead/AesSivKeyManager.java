@@ -29,9 +29,14 @@ import com.google.crypto.tink.subtle.Validators;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
 import com.google.protobuf.InvalidProtocolBufferException;
+import java.io.IOException;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
 import java.security.InvalidAlgorithmParameterException;
 import java.security.InvalidKeyException;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * This key manager generates new {@code AesSivKey} keys and produces new instances of {@code
@@ -48,6 +53,8 @@ public final class AesSivKeyManager extends KeyTypeManager<AesSivKey> {
           }
         });
   }
+
+  private static final int KEY_SIZE_IN_BYTES = 64;
 
   @Override
   public String getKeyType() {
@@ -67,9 +74,13 @@ public final class AesSivKeyManager extends KeyTypeManager<AesSivKey> {
   @Override
   public void validateKey(AesSivKey key) throws GeneralSecurityException {
     Validators.validateVersion(key.getVersion(), getVersion());
-    if (key.getKeyValue().size() != 64) {
+    if (key.getKeyValue().size() != KEY_SIZE_IN_BYTES) {
       throw new InvalidKeyException(
-          "invalid key size: " + key.getKeyValue().size() + ". Valid keys must have 64 bytes.");
+          "invalid key size: "
+              + key.getKeyValue().size()
+              + ". Valid keys must have "
+              + KEY_SIZE_IN_BYTES
+              + " bytes.");
     }
   }
 
@@ -83,9 +94,13 @@ public final class AesSivKeyManager extends KeyTypeManager<AesSivKey> {
     return new KeyFactory<AesSivKeyFormat, AesSivKey>(AesSivKeyFormat.class) {
       @Override
       public void validateKeyFormat(AesSivKeyFormat format) throws GeneralSecurityException {
-        if (format.getKeySize() != 64) {
+        if (format.getKeySize() != KEY_SIZE_IN_BYTES) {
           throw new InvalidAlgorithmParameterException(
-              "invalid key size: " + format.getKeySize() + ". Valid keys must have 64 bytes.");
+              "invalid key size: "
+                  + format.getKeySize()
+                  + ". Valid keys must have "
+                  + KEY_SIZE_IN_BYTES
+                  + " bytes.");
         }
       }
 
@@ -102,6 +117,43 @@ public final class AesSivKeyManager extends KeyTypeManager<AesSivKey> {
             .setVersion(getVersion())
             .build();
       }
+
+      @Override
+      public AesSivKey deriveKey(AesSivKeyFormat format, InputStream inputStream)
+          throws GeneralSecurityException {
+        Validators.validateVersion(format.getVersion(), getVersion());
+
+        byte[] pseudorandomness = new byte[KEY_SIZE_IN_BYTES];
+        try {
+          int read = inputStream.read(pseudorandomness);
+          if (read != KEY_SIZE_IN_BYTES) {
+            throw new GeneralSecurityException("Not enough pseudorandomness given");
+          }
+          return AesSivKey.newBuilder()
+              .setKeyValue(ByteString.copyFrom(pseudorandomness))
+              .setVersion(getVersion())
+              .build();
+        } catch (IOException e) {
+          throw new GeneralSecurityException("Reading pseudorandomness failed", e);
+        }
+      }
+
+      @Override
+      public Map<String, KeyFactory.KeyFormat<AesSivKeyFormat>> keyFormats()
+          throws GeneralSecurityException {
+        Map<String, KeyFactory.KeyFormat<AesSivKeyFormat>> result = new HashMap<>();
+        result.put(
+            "AES256_SIV",
+            new KeyFactory.KeyFormat<>(
+                AesSivKeyFormat.newBuilder().setKeySize(KEY_SIZE_IN_BYTES).build(),
+                KeyTemplate.OutputPrefixType.TINK));
+        result.put(
+            "AES256_SIV_RAW",
+            new KeyFactory.KeyFormat<>(
+                AesSivKeyFormat.newBuilder().setKeySize(KEY_SIZE_IN_BYTES).build(),
+                KeyTemplate.OutputPrefixType.RAW));
+        return Collections.unmodifiableMap(result);
+      }
     };
   }
 
@@ -109,17 +161,23 @@ public final class AesSivKeyManager extends KeyTypeManager<AesSivKey> {
     Registry.registerKeyManager(new AesSivKeyManager(), newKeyAllowed);
   }
 
-  /** @return a {@code KeyTemplate} that generates new instances of AES-SIV-CMAC keys. */
+  /**
+   * @return a {@code KeyTemplate} that generates new instances of AES-SIV-CMAC keys.
+   * @deprecated use {@code KeyTemplates.get("AES256_SIV")}
+   */
+  @Deprecated
   public static final KeyTemplate aes256SivTemplate() {
-    return createKeyTemplate(64, KeyTemplate.OutputPrefixType.TINK);
+    return createKeyTemplate(KEY_SIZE_IN_BYTES, KeyTemplate.OutputPrefixType.TINK);
   }
 
   /**
    * @return A {@code KeyTemplate} that generates new instances of AES-SIV-CMAC keys. Keys generated
    *     from this template create ciphertexts compatible with other libraries.
+   * @deprecated use {@code KeyTemplates.get("AES256_SIV_RAW")}
    */
+  @Deprecated
   public static final KeyTemplate rawAes256SivTemplate() {
-    return createKeyTemplate(64, KeyTemplate.OutputPrefixType.RAW);
+    return createKeyTemplate(KEY_SIZE_IN_BYTES, KeyTemplate.OutputPrefixType.RAW);
   }
 
   /**

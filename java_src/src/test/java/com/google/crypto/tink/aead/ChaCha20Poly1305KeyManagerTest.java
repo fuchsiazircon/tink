@@ -19,7 +19,7 @@ package com.google.crypto.tink.aead;
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.crypto.tink.testing.KeyTypeManagerTestUtil.testKeyTemplateCompatible;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.Assert.assertThrows;
 
 import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KeyTemplate;
@@ -40,6 +40,10 @@ import org.junit.runners.JUnit4;
 /** Test for ChaCha20Poly1305KeyManager. */
 @RunWith(JUnit4.class)
 public class ChaCha20Poly1305KeyManagerTest {
+  private final ChaCha20Poly1305KeyManager manager = new ChaCha20Poly1305KeyManager();
+  private final KeyTypeManager.KeyFactory<ChaCha20Poly1305KeyFormat, ChaCha20Poly1305Key> factory =
+      manager.keyFactory();
+
   @Test
   public void basics() throws Exception {
     assertThat(new ChaCha20Poly1305KeyManager().getKeyType())
@@ -59,54 +63,45 @@ public class ChaCha20Poly1305KeyManagerTest {
 
   @Test
   public void validateKey_empty() throws Exception {
-    try {
-      new ChaCha20Poly1305KeyManager().validateKey(ChaCha20Poly1305Key.getDefaultInstance());
-      fail();
-    } catch (GeneralSecurityException e) {
-      // expected
-    }
+    assertThrows(
+        GeneralSecurityException.class,
+        () ->
+            new ChaCha20Poly1305KeyManager().validateKey(ChaCha20Poly1305Key.getDefaultInstance()));
   }
 
   @Test
   public void validateKey_checkAllLengths() throws Exception {
-    ChaCha20Poly1305KeyManager manager = new ChaCha20Poly1305KeyManager();
-    for (int i = 0; i < 100; i++) {
+    for (int j = 0; j < 100; j++) {
+      final int i = j;
       if (i == 32) {
         manager.validateKey(createChaCha20Poly1305Key(i));
       } else {
-        try {
-          manager.validateKey(createChaCha20Poly1305Key(i));
-          fail();
-        } catch (GeneralSecurityException e) {
-          // expected
-        }
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> manager.validateKey(createChaCha20Poly1305Key(i)));
       }
     }
   }
 
   @Test
   public void validateKey_version() throws Exception {
-    ChaCha20Poly1305KeyManager manager = new ChaCha20Poly1305KeyManager();
-
-    try {
-      manager.validateKey(
-          ChaCha20Poly1305Key.newBuilder(createChaCha20Poly1305Key(32)).setVersion(1).build());
-      fail();
-    } catch (GeneralSecurityException e) {
-      // expected
-    }
+    assertThrows(
+        GeneralSecurityException.class,
+        () ->
+            manager.validateKey(
+                ChaCha20Poly1305Key.newBuilder(createChaCha20Poly1305Key(32))
+                    .setVersion(1)
+                    .build()));
   }
 
   @Test
   public void createKey_valid() throws Exception {
-    ChaCha20Poly1305KeyManager manager = new ChaCha20Poly1305KeyManager();
     manager.validateKey(
         manager.keyFactory().createKey(ChaCha20Poly1305KeyFormat.getDefaultInstance()));
   }
 
   @Test
   public void createKey_values() throws Exception {
-    ChaCha20Poly1305KeyManager manager = new ChaCha20Poly1305KeyManager();
     ChaCha20Poly1305Key key =
         manager.keyFactory().createKey(ChaCha20Poly1305KeyFormat.getDefaultInstance());
     assertThat(key.getVersion()).isEqualTo(0);
@@ -166,9 +161,13 @@ public class ChaCha20Poly1305KeyManagerTest {
 
   @Test
   public void testKeyTemplateAndManagerCompatibility() throws Exception {
-    ChaCha20Poly1305KeyManager manager = new ChaCha20Poly1305KeyManager();
-
     testKeyTemplateCompatible(manager, ChaCha20Poly1305KeyManager.chaCha20Poly1305Template());
     testKeyTemplateCompatible(manager, ChaCha20Poly1305KeyManager.rawChaCha20Poly1305Template());
+  }
+
+  @Test
+  public void testKeyFormats() throws Exception {
+    factory.validateKeyFormat(factory.keyFormats().get("CHACHA20_POLY1305").keyFormat);
+    factory.validateKeyFormat(factory.keyFormats().get("CHACHA20_POLY1305_RAW").keyFormat);
   }
 }

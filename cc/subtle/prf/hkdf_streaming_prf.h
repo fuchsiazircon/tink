@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -23,7 +25,7 @@
 #include "openssl/base.h"
 #include "tink/subtle/common_enums.h"
 #include "tink/subtle/prf/streaming_prf.h"
-#include "tink/config/tink_fips.h"
+#include "tink/internal/fips_utils.h"
 #include "tink/util/secret_data.h"
 #include "tink/util/statusor.h"
 
@@ -39,8 +41,8 @@ class HkdfStreamingPrf : public StreamingPrf {
   std::unique_ptr<InputStream> ComputePrf(
       absl::string_view input) const override;
 
-  static constexpr crypto::tink::FipsCompatibility kFipsStatus =
-      crypto::tink::FipsCompatibility::kNotFips;
+  static constexpr crypto::tink::internal::FipsCompatibility kFipsStatus =
+      crypto::tink::internal::FipsCompatibility::kNotFips;
 
  private:
   HkdfStreamingPrf(const EVP_MD* hash, util::SecretData secret,

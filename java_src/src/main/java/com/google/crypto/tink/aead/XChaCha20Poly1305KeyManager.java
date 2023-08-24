@@ -29,7 +29,12 @@ import com.google.crypto.tink.subtle.XChaCha20Poly1305;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
 import com.google.protobuf.InvalidProtocolBufferException;
+import java.io.IOException;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * This instance of {@code KeyManager} generates new {@code XChaCha20Poly1305} keys and produces new
@@ -101,6 +106,43 @@ public class XChaCha20Poly1305KeyManager extends KeyTypeManager<XChaCha20Poly130
             .setKeyValue(ByteString.copyFrom(Random.randBytes(KEY_SIZE_IN_BYTES)))
             .build();
       }
+
+      @Override
+      public XChaCha20Poly1305Key deriveKey(
+          XChaCha20Poly1305KeyFormat format, InputStream inputStream)
+          throws GeneralSecurityException {
+        Validators.validateVersion(format.getVersion(), getVersion());
+
+        byte[] pseudorandomness = new byte[KEY_SIZE_IN_BYTES];
+        try {
+          int read = inputStream.read(pseudorandomness);
+          if (read != KEY_SIZE_IN_BYTES) {
+            throw new GeneralSecurityException("Not enough pseudorandomness given");
+          }
+          return XChaCha20Poly1305Key.newBuilder()
+              .setKeyValue(ByteString.copyFrom(pseudorandomness))
+              .setVersion(getVersion())
+              .build();
+        } catch (IOException e) {
+          throw new GeneralSecurityException("Reading pseudorandomness failed", e);
+        }
+      }
+
+      @Override
+      public Map<String, KeyFactory.KeyFormat<XChaCha20Poly1305KeyFormat>> keyFormats()
+          throws GeneralSecurityException {
+        Map<String, KeyFactory.KeyFormat<XChaCha20Poly1305KeyFormat>> result = new HashMap<>();
+        result.put(
+            "XCHACHA20_POLY1305",
+            new KeyFactory.KeyFormat<>(
+                XChaCha20Poly1305KeyFormat.getDefaultInstance(),
+                KeyTemplate.OutputPrefixType.TINK));
+        result.put(
+            "XCHACHA20_POLY1305_RAW",
+            new KeyFactory.KeyFormat<>(
+                XChaCha20Poly1305KeyFormat.getDefaultInstance(), KeyTemplate.OutputPrefixType.RAW));
+        return Collections.unmodifiableMap(result);
+      }
     };
   }
 
@@ -108,7 +150,11 @@ public class XChaCha20Poly1305KeyManager extends KeyTypeManager<XChaCha20Poly130
     Registry.registerKeyManager(new XChaCha20Poly1305KeyManager(), newKeyAllowed);
   }
 
-  /** @return a {@link KeyTemplate} that generates new instances of XChaCha20Poly1305 keys. */
+  /**
+   * @return a {@link KeyTemplate} that generates new instances of XChaCha20Poly1305 keys.
+   * @deprecated use {@code KeyTemplates.get("XCHACHA20_POLY1305")}
+   */
+  @Deprecated
   public static final KeyTemplate xChaCha20Poly1305Template() {
     return KeyTemplate.create(
         new XChaCha20Poly1305KeyManager().getKeyType(),
@@ -120,7 +166,9 @@ public class XChaCha20Poly1305KeyManager extends KeyTypeManager<XChaCha20Poly130
    * @return a {@link KeyTemplate} that generates new instances of XChaCha20Poly1305 keys. Keys
    *     generated from this template create ciphertexts compatible with libsodium and other
    *     libraries.
+   * @deprecated use {@code KeyTemplates.get("XCHACHA20_POLY1305_RAW")}
    */
+  @Deprecated
   public static final KeyTemplate rawXChaCha20Poly1305Template() {
     return KeyTemplate.create(
         new XChaCha20Poly1305KeyManager().getKeyType(),
