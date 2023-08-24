@@ -1,0 +1,44 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "01eef050_00103b2f",
+        "filename": "cc/hybrid/BUILD.gn",
+        "patchSetId": 4
+      },
+      "lineNbr": 28,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2023-08-24T18:41:14Z",
+      "side": 1,
+      "message": "Was `fx format-code` run on this file? I was under the impression dependencies should be alphabetically ordered.",
+      "range": {
+        "startLine": 27,
+        "startChar": 0,
+        "endLine": 28,
+        "endChar": 50
+      },
+      "revId": "f6446a9a891b5284a2d0f58b02c8004bb3b232b9",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "99c71f99_99a22005",
+        "filename": "proto/BUILD.gn",
+        "patchSetId": 4
+      },
+      "lineNbr": 148,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2023-08-24T18:41:14Z",
+      "side": 1,
+      "message": "Extra newline",
+      "revId": "f6446a9a891b5284a2d0f58b02c8004bb3b232b9",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
