@@ -14,9 +14,10 @@ source_set("deterministic_aead_key_templates") {
     "deterministic_aead_key_templates.h",
   ]
   public_deps = [
-    "//third_party/tink/proto:aes_siv_proto",
-    "//third_party/tink/proto:common_proto",
-    "//third_party/tink/proto:tink_proto",
+    "//third_party/tink/cc/proto:aes_siv_proto",
+    "//third_party/tink/cc/proto:common_proto",
+    "//third_party/tink/cc/proto:tink_proto",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+

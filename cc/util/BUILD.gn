@@ -22,7 +22,10 @@ source_set("secret_data_internal") {
   configs += [ "//build/config:no_rtti" ]
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "secret_data_internal.h" ]
-  public_deps = [ "//third_party/abseil-cpp/absl/base:core_headers" ]
+  public_deps = [
+    "//third_party/boringssl:crypto",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+  ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
@@ -60,11 +63,12 @@ source_set("enums") {
   ]
   public_deps = [
     ":statusor",
-    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/tink/cc/proto:common_proto",
+    "//third_party/tink/cc/proto:ecdsa_proto",
+    "//third_party/tink/cc/proto:tink_proto",
     "//third_party/tink/cc/subtle:common_enums",
-    "//third_party/tink/proto:common_proto",
-    "//third_party/tink/proto:ecdsa_proto",
-    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -111,7 +115,8 @@ source_set("validation") {
   public_deps = [
     ":errors",
     ":status",
-    "//third_party/tink/proto:tink_proto",
+    "//third_party/tink/cc/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/status:status",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -136,10 +141,10 @@ source_set("input_stream_util") {
   public_deps = [
     ":secret_data",
     ":statusor",
+    "//third_party/tink/cc:input_stream",
     "//third_party/abseil-cpp/absl/algorithm:container",
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/abseil-cpp/absl/types:span",
-    "//third_party/tink/cc:input_stream",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -152,6 +157,7 @@ source_set("keyset_util") {
     "keyset_util.cc",
     "keyset_util.h",
   ]
-  public_deps = [ "//third_party/tink/proto:tink_proto" ]
+  public_deps = [ "//third_party/tink/cc/proto:tink_proto" ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+
