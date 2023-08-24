@@ -1,19 +1,13 @@
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//      http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-//
-////////////////////////////////////////////////////////////////////////////////
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import {InvalidArgumentsException} from '../exception/invalid_arguments_exception';
 import {SecurityException} from '../exception/security_exception';
-import {PbKeyset, PbOutputPrefixType} from './proto';
+
+import {PbKeysetKey, PbOutputPrefixType} from './proto';
 
 /**
  * Constants and methods that deal with the format of the outputs handled by
@@ -29,16 +23,16 @@ export class CryptoFormat {
    *
    *
    */
-  static getOutputPrefix(key: PbKeyset.Key): Uint8Array {
+  static getOutputPrefix(key: PbKeysetKey): Uint8Array {
     switch (key.getOutputPrefixType()) {
       case PbOutputPrefixType.LEGACY:
 
       // fall through
       case PbOutputPrefixType.CRUNCHY:
-        return CryptoFormat.makeOutputPrefix_(
+        return CryptoFormat.makeOutputPrefix(
             key.getKeyId(), CryptoFormat.LEGACY_START_BYTE);
       case PbOutputPrefixType.TINK:
-        return CryptoFormat.makeOutputPrefix_(
+        return CryptoFormat.makeOutputPrefix(
             key.getKeyId(), CryptoFormat.TINK_START_BYTE);
       case PbOutputPrefixType.RAW:
         return CryptoFormat.RAW_PREFIX;
@@ -54,10 +48,10 @@ export class CryptoFormat {
    * @static
    *
    */
-  private static makeOutputPrefix_(keyId: number, keyTypeIdentifier: number):
+  private static makeOutputPrefix(keyId: number, keyTypeIdentifier: number):
       Uint8Array {
-    let res: AnyDuringMigration[] = [keyTypeIdentifier];
-    res = res.concat(CryptoFormat.numberAsBigEndian_(keyId));
+    let res = [keyTypeIdentifier];
+    res = res.concat(CryptoFormat.numberAsBigEndian(keyId));
     return new Uint8Array(res);
   }
 
@@ -69,7 +63,7 @@ export class CryptoFormat {
    * @static
    *
    */
-  private static numberAsBigEndian_(n: number): AnyDuringMigration[] {
+  private static numberAsBigEndian(n: number): number[] {
     if (!Number.isInteger(n) || n < 0 || n >= 2 ** 32) {
       throw new InvalidArgumentsException(
           'Number has to be unsigned 32-bit integer.');

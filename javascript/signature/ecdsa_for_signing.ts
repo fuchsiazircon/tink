@@ -1,7 +1,12 @@
-import EcdsaPrivateKeyManager from 'goog:tink.signature.EcdsaPrivateKeyManager'; // from //third_party/tink/javascript/signature:ecdsa_key_managers
-import SignatureKeyTemplates from 'goog:tink.signature.SignatureKeyTemplates'; // from //third_party/tink/javascript/signature:key_templates
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
 
 import * as Registry from '../internal/registry';
+import {EcdsaPrivateKeyManager} from './ecdsa_private_key_manager';
+import {SignatureKeyTemplates} from './signature_key_templates';
 
 export function register() {
   Registry.registerKeyManager(new EcdsaPrivateKeyManager());

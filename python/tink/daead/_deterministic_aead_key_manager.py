@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Python wrapper of the CLIF-wrapped C++ Deterministic AEAD key manager."""
+"""Python wrapper of the wrapped C++ Deterministic AEAD key manager."""
 
 from __future__ import absolute_import
 from __future__ import division
@@ -26,7 +26,7 @@ from tink.daead import _deterministic_aead_wrapper
 
 
 class _DeterministicAeadCcToPyWrapper(_deterministic_aead.DeterministicAead):
-  """Transforms cliffed C++ DeterministicAead into a Python primitive."""
+  """Transforms C++ DeterministicAead into a Python primitive."""
 
   def __init__(self, cc_deterministic_aead):
     self._deterministic_aead = cc_deterministic_aead
