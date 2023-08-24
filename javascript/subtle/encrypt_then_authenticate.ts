@@ -1,13 +1,9 @@
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//      http://www.apache.org/licenses/LICENSE-2.0
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-////////////////////////////////////////////////////////////////////////////////
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import {Aead} from '../aead/internal/aead';
 import {SecurityException} from '../exception/security_exception';
 import {Mac} from '../mac/internal/mac';
@@ -30,7 +26,7 @@ import * as Validators from './validators';
  *
  * @final
  */
-export class EncryptThenAuthenticate implements Aead {
+export class EncryptThenAuthenticate extends Aead {
   /**
    * @param ivSize the IV size in bytes
    * @param tagSize the MAC tag size in bytes
@@ -38,7 +34,9 @@ export class EncryptThenAuthenticate implements Aead {
    */
   constructor(
       private readonly cipher: IndCpaCipher, private readonly ivSize: number,
-      private readonly mac: Mac, private readonly tagSize: number) {}
+      private readonly mac: Mac, private readonly tagSize: number) {
+    super();
+  }
 
   /**
    * The plaintext is encrypted with an {@link IndCpaCipher}, then MAC

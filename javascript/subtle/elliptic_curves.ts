@@ -1,13 +1,9 @@
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//      http://www.apache.org/licenses/LICENSE-2.0
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-////////////////////////////////////////////////////////////////////////////////
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 
 /**
  * @fileoverview Common enums.
@@ -347,7 +343,6 @@ export function curveToString(curve: CurveType): string {
     case CurveType.P521:
       return 'P-521';
   }
-  throw new InvalidArgumentsException('unknown curve: ' + curve);
 }
 
 export function curveFromString(curve: string): CurveType {
@@ -447,7 +442,6 @@ export function fieldSizeInBytes(curve: CurveType): number {
     case CurveType.P521:
       return 66;
   }
-  throw new InvalidArgumentsException('unknown curve: ' + curve);
 }
 
 export function encodingSizeInBytes(
@@ -460,7 +454,6 @@ export function encodingSizeInBytes(
     case PointFormatType.DO_NOT_USE_CRUNCHY_UNCOMPRESSED:
       return 2 * fieldSizeInBytes(curve);
   }
-  throw new InvalidArgumentsException('invalid format');
 }
 
 export async function computeEcdhSharedSecret(
@@ -492,7 +485,7 @@ export async function generateKeyPair(
 export async function exportCryptoKey(cryptoKey: CryptoKey):
     Promise<JsonWebKey> {
   const jwk = await window.crypto.subtle.exportKey('jwk', cryptoKey);
-  return (jwk as JsonWebKey);
+  return (jwk);
 }
 
 export async function importPublicKey(

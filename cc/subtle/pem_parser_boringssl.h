@@ -13,8 +13,8 @@
 // limitations under the License.
 //
 ///////////////////////////////////////////////////////////////////////////////
-#ifndef TINK_SUBTLE_PEM_BORINGSSL_H_
-#define TINK_SUBTLE_PEM_BORINGSSL_H_
+#ifndef TINK_SUBTLE_PEM_PARSER_BORINGSSL_H_
+#define TINK_SUBTLE_PEM_PARSER_BORINGSSL_H_
 
 #include "absl/strings/string_view.h"
 #include "tink/subtle/subtle_util_boringssl.h"
@@ -37,6 +37,16 @@ class PemParser {
   // SubtleUtilBoringSSL::RsaPublicKey.
   static util::StatusOr<std::unique_ptr<SubtleUtilBoringSSL::RsaPrivateKey>>
   ParseRsaPrivateKey(absl::string_view pem_serialized_key);
+
+  // Writes a given SubtleUtilBoringSSL::RsaPublicKey `rsa_key` into a PEM
+  // serialized RSA public key.
+  static util::StatusOr<std::string> WriteRsaPublicKey(
+      const SubtleUtilBoringSSL::RsaPublicKey& rsa_key);
+
+  // Writes a given SubtleUtilBoringSSL::RsaPrivateKey `rsa_key` into a PEM
+  // serialized RSA private key.
+  static util::StatusOr<std::string> WriteRsaPrivateKey(
+      const SubtleUtilBoringSSL::RsaPrivateKey& rsa_key);
 
   // Parses a given PEM serialized EC public key `pem_serialized_key` into a
   // SubtleUtilBoringSSL::EcKey.
@@ -62,4 +72,4 @@ class PemParser {
 }  // namespace subtle
 }  // namespace tink
 }  // namespace crypto
-#endif  // TINK_SUBTLE_PEM_BORINGSSL_H_
+#endif  // TINK_SUBTLE_PEM_PARSER_BORINGSSL_H_

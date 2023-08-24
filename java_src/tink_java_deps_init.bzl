@@ -14,8 +14,8 @@ def tink_java_deps_init():
     maven_install(
         artifacts = [
             "args4j:args4j:2.33",
-            "com.amazonaws:aws-java-sdk-core:1.11.625",
-            "com.amazonaws:aws-java-sdk-kms:1.11.625",
+            "com.amazonaws:aws-java-sdk-core:1.11.877",
+            "com.amazonaws:aws-java-sdk-kms:1.11.877",
             "com.google.auto:auto-common:0.10",
             "com.google.auto.service:auto-service:1.0-rc6",
             "com.google.auto.service:auto-service-annotations:1.0-rc6",
@@ -30,6 +30,7 @@ def tink_java_deps_init():
             "org.json:json:20170516",
             "joda-time:joda-time:2.10.3",
             "junit:junit:4.13",
+            "org.conscrypt:conscrypt-openjdk-uber:2.4.0",
             "org.mockito:mockito-core:2.23.0",
             "org.ow2.asm:asm:7.0",
             "org.ow2.asm:asm-commons:7.0",
