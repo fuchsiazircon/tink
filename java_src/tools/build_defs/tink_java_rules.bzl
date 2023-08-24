@@ -30,6 +30,7 @@ def collect_android_libraries_and_make_test_suite(name, shard_count = 1):
 
     for version_num, device in TARGET_DEVICES.items():
         dependencies = {}
+        data = {}
         for target_name, library_target in native.existing_rules().items():
             android_min_version = 0
             if "tags" in library_target:
@@ -40,19 +41,34 @@ def collect_android_libraries_and_make_test_suite(name, shard_count = 1):
                         break
             if library_target["kind"] == "android_library" and android_min_version <= version_num:
                 dependencies[target_name] = True
+                if "data" in library_target:
+                    for entry in library_target["data"]:
+                        data[entry] = True
+        if len(dependencies) == 0:
+            # Do not create a test target if there is nothing to test.
+            continue
         dependencies["//java/com/google/android/apps/common/testing/testrunner"] = True
 
         binary_name = name + "_" + str(version_num) + "_collected_binary"
+
+        # Some tests require --config=android_java8_libs which in turn requires enabling multidex.
+        # See go/java8-libs-for-android-faq for details.
+        multidex = "native"
+        if version_num < 21:
+            multidex = "legacy"
+            dependencies["//third_party/java/android/android_sdk_linux/extras/android/compatibility/multidex"] = True
         android_binary(
             name = binary_name,
             deps = list(dependencies),
             manifest = "//third_party/tink/java_src/src/androidtest:AndroidManifest.xml",
             testonly = 1,
+            multidex = multidex,
         )
         android_instrumentation_test(
             name = name + "_" + str(version_num) + "_test",
             shard_count = shard_count,
             target_device = device,
             test_app = binary_name,
+            data = list(data),
             tags = ["manual"],
         )

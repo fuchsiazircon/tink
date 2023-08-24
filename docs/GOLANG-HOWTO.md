@@ -40,7 +40,7 @@ have multiple implementations, and you choose a desired implementation by
 using a key of corresponding type (see the [this
 section](KEY-MANAGEMENT.md#key-keyset-and-keysethandle) for details).
 
-A list of primitives and their implemenations currently supported by Tink in
+A list of primitives and their implementations currently supported by Tink in
 Golang can be found [here](PRIMITIVES.md#golang).
 
 ### AEAD
@@ -286,7 +286,7 @@ func main() {
           return nil, err
         }
 
-        ksPriv, err := proto.Marshal(exported.Keyset)
+        ksPriv, err := proto.Marshal(exportedPriv.Keyset)
         if err != nil {
           return nil, err
         }
@@ -306,7 +306,7 @@ func main() {
           return nil, err
         }
 
-        ksPub, err := proto.Marshal(exported.Keyset)
+        ksPub, err := proto.Marshal(exportedPub.Keyset)
         if err != nil {
           return nil, err
         }
@@ -552,19 +552,17 @@ func main() {
         }
 
         // Fetch the master key from a KMS.
-        gcpClient := gcpkms.NewClientWithCredentials(keyURI, credentialsPath)
-
+        gcpClient, err := gcpkms.NewClientWithCredentials(keyURI, credentialsPath)
+        if err != nil {
+                log.Fatal(err)
+        }
         registry.RegisterKMSClient(gcpClient)
 
         backend, err := gcpClient.GetAEAD(keyURI)
         if err != nil {
                 log.Fatal(err)
         }
-
-        masterKey, err = aead.NewKMSEnvelopeAEAD(*aead.AES256GCMKeyTemplate(), backend)
-        if err != nil {
-                log.Fatal(err)
-        }
+        masterKey := aead.NewKMSEnvelopeAEAD2(aead.AES256GCMKeyTemplate(), backend)
 
         // An io.Reader and io.Writer implementation which simply writes to memory.
         memKeyset := &keyset.MemReaderWriter{}

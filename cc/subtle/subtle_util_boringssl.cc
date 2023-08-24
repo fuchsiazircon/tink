@@ -531,6 +531,27 @@ util::Status SubtleUtilBoringSSL::ValidateRsaModulusSize(size_t modulus_size) {
 }
 
 // static
+util::Status SubtleUtilBoringSSL::ValidateRsaPublicExponent(
+    absl::string_view exponent) {
+  auto status_or_e = subtle::SubtleUtilBoringSSL::str2bn(exponent);
+  if (!status_or_e.ok()) return status_or_e.status();
+  auto e = status_or_e.ValueOrDie().get();
+  if (!BN_is_odd(e)) {
+    return util::Status(
+        util::error::INVALID_ARGUMENT,
+        "Public exponent must be odd.");
+  }
+
+  if (BN_cmp_word(e, 65536) <= 0) {
+    return util::Status(
+        util::error::INVALID_ARGUMENT,
+        "Public exponent must be greater than 65536.");
+  }
+
+  return util::Status::OK;
+}
+
+// static
 std::string SubtleUtilBoringSSL::GetErrors() {
   std::string ret;
   ERR_print_errors_cb(
@@ -671,6 +692,92 @@ util::Status SubtleUtilBoringSSL::CopyCrtParams(
   dq.ValueOrDie().release();
   crt.ValueOrDie().release();
   return util::OkStatus();
+}
+
+// static
+util::StatusOr<bssl::UniquePtr<RSA>>
+SubtleUtilBoringSSL::BoringSslRsaFromRsaPrivateKey(
+    const SubtleUtilBoringSSL::RsaPrivateKey &rsa_key) {
+  auto status_or_n = SubtleUtilBoringSSL::str2bn(rsa_key.n);
+  if (!status_or_n.ok()) {
+    return status_or_n.status();
+  }
+
+  auto modulus_status = SubtleUtilBoringSSL::ValidateRsaModulusSize(
+      BN_num_bits(status_or_n.ValueOrDie().get()));
+  if (!modulus_status.ok()) {
+    return modulus_status;
+  }
+
+  // Check RSA's public exponent
+  auto exponent_status =
+      SubtleUtilBoringSSL::ValidateRsaPublicExponent(rsa_key.e);
+  if (!exponent_status.ok()) return exponent_status;
+
+  bssl::UniquePtr<RSA> rsa(RSA_new());
+  if (rsa.get() == nullptr) {
+    return util::Status(util::error::INTERNAL,
+                        "BoringSsl RSA allocation error");
+  }
+  util::Status status = SubtleUtilBoringSSL::CopyKey(rsa_key, rsa.get());
+  if (!status.ok()) {
+    return status;
+  }
+
+  status = SubtleUtilBoringSSL::CopyPrimeFactors(rsa_key, rsa.get());
+  if (!status.ok()) {
+    return status;
+  }
+
+  status = SubtleUtilBoringSSL::CopyCrtParams(rsa_key, rsa.get());
+  if (!status.ok()) {
+    return status;
+  }
+
+  if (RSA_check_key(rsa.get()) == 0 || RSA_check_fips(rsa.get()) == 0) {
+    return util::Status(util::error::INVALID_ARGUMENT,
+                        absl::StrCat("Could not load RSA key: ",
+                                     SubtleUtilBoringSSL::GetErrors()));
+  }
+
+  return rsa;
+}
+
+// static
+util::StatusOr<bssl::UniquePtr<RSA>>
+SubtleUtilBoringSSL::BoringSslRsaFromRsaPublicKey(
+    const SubtleUtilBoringSSL::RsaPublicKey &key) {
+  auto status_or_n = SubtleUtilBoringSSL::str2bn(key.n);
+  if (!status_or_n.ok()) {
+    return status_or_n.status();
+  }
+
+  auto status_or_e = SubtleUtilBoringSSL::str2bn(key.e);
+  if (!status_or_e.ok()) {
+    return status_or_e.status();
+  }
+
+  auto modulus_status = SubtleUtilBoringSSL::ValidateRsaModulusSize(
+      BN_num_bits(status_or_n.ValueOrDie().get()));
+  if (!modulus_status.ok()) {
+    return modulus_status;
+  }
+
+  bssl::UniquePtr<RSA> rsa(RSA_new());
+  if (rsa.get() == nullptr) {
+    return util::Status(util::error::INTERNAL,
+                        "BoringSsl RSA allocation error");
+  }
+
+  // The value d is null for a public RSA key.
+  if (1 != RSA_set0_key(rsa.get(), status_or_n.ValueOrDie().get(),
+                        status_or_e.ValueOrDie().get(), /*d=*/nullptr)) {
+    return util::Status(util::error::INTERNAL, "Could not set RSA key.");
+  }
+  status_or_n.ValueOrDie().release();
+  status_or_e.ValueOrDie().release();
+
+  return rsa;
 }
 
 // static

@@ -19,10 +19,12 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.SECONDS;
 
 import com.google.crypto.tink.BinaryKeysetReader;
-import com.google.crypto.tink.aead.AeadKeyTemplates;
+import com.google.crypto.tink.aead.AesGcmKeyManager;
 import com.google.crypto.tink.config.TinkConfig;
-import com.google.crypto.tink.daead.DeterministicAeadKeyTemplates;
-import com.google.crypto.tink.mac.MacKeyTemplates;
+import com.google.crypto.tink.daead.AesSivKeyManager;
+import com.google.crypto.tink.internal.KeyTemplateProtoConverter;
+import com.google.crypto.tink.mac.HmacKeyManager;
+import com.google.crypto.tink.prf.HmacPrfKeyManager;
 import com.google.crypto.tink.proto.Keyset;
 import com.google.crypto.tink.proto.testing.AeadDecryptRequest;
 import com.google.crypto.tink.proto.testing.AeadDecryptResponse;
@@ -45,6 +47,11 @@ import com.google.crypto.tink.proto.testing.KeysetToJsonRequest;
 import com.google.crypto.tink.proto.testing.KeysetToJsonResponse;
 import com.google.crypto.tink.proto.testing.MacGrpc;
 import com.google.crypto.tink.proto.testing.MetadataGrpc;
+import com.google.crypto.tink.proto.testing.PrfSetComputeRequest;
+import com.google.crypto.tink.proto.testing.PrfSetComputeResponse;
+import com.google.crypto.tink.proto.testing.PrfSetGrpc;
+import com.google.crypto.tink.proto.testing.PrfSetKeyIdsRequest;
+import com.google.crypto.tink.proto.testing.PrfSetKeyIdsResponse;
 import com.google.crypto.tink.proto.testing.ServerInfoRequest;
 import com.google.crypto.tink.proto.testing.ServerInfoResponse;
 import com.google.crypto.tink.proto.testing.StreamingAeadDecryptRequest;
@@ -54,7 +61,7 @@ import com.google.crypto.tink.proto.testing.StreamingAeadEncryptResponse;
 import com.google.crypto.tink.proto.testing.StreamingAeadGrpc;
 import com.google.crypto.tink.proto.testing.VerifyMacRequest;
 import com.google.crypto.tink.proto.testing.VerifyMacResponse;
-import com.google.crypto.tink.streamingaead.StreamingAeadKeyTemplates;
+import com.google.crypto.tink.streamingaead.AesGcmHkdfStreamingKeyManager;
 import com.google.protobuf.ByteString;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
@@ -76,6 +83,7 @@ public final class TestingServicesTest {
   DeterministicAeadGrpc.DeterministicAeadBlockingStub daeadStub;
   StreamingAeadGrpc.StreamingAeadBlockingStub streamingAeadStub;
   MacGrpc.MacBlockingStub macStub;
+  PrfSetGrpc.PrfSetBlockingStub prfSetStub;
 
   @Before
   public void setUp() throws Exception {
@@ -90,6 +98,7 @@ public final class TestingServicesTest {
         .addService(new DeterministicAeadServiceImpl())
         .addService(new StreamingAeadServiceImpl())
         .addService(new MacServiceImpl())
+        .addService(new PrfSetServiceImpl())
         .build()
         .start();
     channel = InProcessChannelBuilder
@@ -102,6 +111,7 @@ public final class TestingServicesTest {
     daeadStub = DeterministicAeadGrpc.newBlockingStub(channel);
     streamingAeadStub = StreamingAeadGrpc.newBlockingStub(channel);
     macStub = MacGrpc.newBlockingStub(channel);
+    prfSetStub = PrfSetGrpc.newBlockingStub(channel);
   }
 
   @After
@@ -160,7 +170,7 @@ public final class TestingServicesTest {
 
   @Test
   public void toFromJson_success() throws Exception {
-    byte[] template = AeadKeyTemplates.AES128_GCM.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(AesGcmKeyManager.aes128GcmTemplate());
 
     KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
     assertThat(keysetResponse.getErr()).isEmpty();
@@ -201,7 +211,7 @@ public final class TestingServicesTest {
 
   @Test
   public void aeadGenerateEncryptDecrypt_success() throws Exception {
-    byte[] template = AeadKeyTemplates.AES128_GCM.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(AesGcmKeyManager.aes128GcmTemplate());
     byte[] plaintext = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
     byte[] associatedData = "generate_encrypt_decrypt".getBytes(UTF_8);
 
@@ -238,7 +248,7 @@ public final class TestingServicesTest {
 
   @Test
   public void aeadDecrypt_failsOnBadCiphertext() throws Exception {
-    byte[] template = AeadKeyTemplates.AES128_GCM.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(AesGcmKeyManager.aes128GcmTemplate());
     byte[] badCiphertext = "bad ciphertext".getBytes(UTF_8);
     byte[] associatedData = "aead_decrypt_fails_on_bad_ciphertext".getBytes(UTF_8);
 
@@ -252,7 +262,7 @@ public final class TestingServicesTest {
 
   @Test
   public void aeadDecrypt_failsOnBadKeyset() throws Exception {
-    byte[] template = AeadKeyTemplates.AES128_GCM.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(AesGcmKeyManager.aes128GcmTemplate());
     byte[] plaintext = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
     byte[] associatedData = "generate_encrypt_decrypt".getBytes(UTF_8);
 
@@ -300,7 +310,7 @@ public final class TestingServicesTest {
 
   @Test
   public void daeadGenerateEncryptDecryptDeterministically_success() throws Exception {
-    byte[] template = DeterministicAeadKeyTemplates.AES256_SIV.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(AesSivKeyManager.aes256SivTemplate());
     byte[] plaintext = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
     byte[] associatedData = "generate_encrypt_decrypt".getBytes(UTF_8);
 
@@ -333,7 +343,7 @@ public final class TestingServicesTest {
 
   @Test
   public void daeadDecryptDeterministically_failsOnBadCiphertext() throws Exception {
-    byte[] template = DeterministicAeadKeyTemplates.AES256_SIV.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(AesSivKeyManager.aes256SivTemplate());
     byte[] badCiphertext = "bad ciphertext".getBytes(UTF_8);
     byte[] associatedData = "aead_decrypt_fails_on_bad_ciphertext".getBytes(UTF_8);
 
@@ -348,7 +358,7 @@ public final class TestingServicesTest {
 
   @Test
   public void daeadDecryptDeterministically_failsOnBadKeyset() throws Exception {
-    byte[] template = DeterministicAeadKeyTemplates.AES256_SIV.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(AesSivKeyManager.aes256SivTemplate());
     byte[] plaintext = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
     byte[] associatedData = "generate_encrypt_decrypt".getBytes(UTF_8);
 
@@ -398,7 +408,8 @@ public final class TestingServicesTest {
 
   @Test
   public void streamingAeadGenerateEncryptDecrypt_success() throws Exception {
-    byte[] template = StreamingAeadKeyTemplates.AES128_CTR_HMAC_SHA256_4KB.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(
+        AesGcmHkdfStreamingKeyManager.aes128GcmHkdf4KBTemplate());
     byte[] plaintext = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
     byte[] associatedData = "generate_encrypt_decrypt".getBytes(UTF_8);
 
@@ -431,7 +442,8 @@ public final class TestingServicesTest {
 
   @Test
   public void streamingAeadDecrypt_failsOnBadCiphertext() throws Exception {
-    byte[] template = StreamingAeadKeyTemplates.AES128_CTR_HMAC_SHA256_4KB.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(
+        AesGcmHkdfStreamingKeyManager.aes128GcmHkdf4KBTemplate());
     byte[] badCiphertext = "bad ciphertext".getBytes(UTF_8);
     byte[] associatedData = "streamingAead_decrypt_fails_on_bad_ciphertext".getBytes(UTF_8);
 
@@ -446,7 +458,8 @@ public final class TestingServicesTest {
 
   @Test
   public void streamingAeadDecrypt_failsOnBadKeyset() throws Exception {
-    byte[] template = StreamingAeadKeyTemplates.AES128_CTR_HMAC_SHA256_4KB.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(
+        AesGcmHkdfStreamingKeyManager.aes128GcmHkdf4KBTemplate());
     byte[] plaintext = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
     byte[] associatedData = "generate_encrypt_decrypt".getBytes(UTF_8);
 
@@ -489,7 +502,8 @@ public final class TestingServicesTest {
 
   @Test
   public void computeVerifyMac_success() throws Exception {
-    byte[] template = MacKeyTemplates.HMAC_SHA256_128BITTAG.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(
+        HmacKeyManager.hmacSha256HalfDigestTemplate());
     byte[] data = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
 
     KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
@@ -515,7 +529,8 @@ public final class TestingServicesTest {
 
   @Test
   public void verifyMac_failsOnBadMacValue() throws Exception {
-    byte[] template = MacKeyTemplates.HMAC_SHA256_128BITTAG.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(
+        HmacKeyManager.hmacSha256HalfDigestTemplate());
     byte[] data = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
 
     KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
@@ -529,7 +544,8 @@ public final class TestingServicesTest {
 
   @Test
   public void verifyMac_failsOnBadKeyset() throws Exception {
-    byte[] template = MacKeyTemplates.HMAC_SHA256_128BITTAG.toByteArray();
+    byte[] template = KeyTemplateProtoConverter.toByteArray(
+        HmacKeyManager.hmacSha256HalfDigestTemplate());
     byte[] data = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
 
     KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
@@ -543,6 +559,97 @@ public final class TestingServicesTest {
     byte[] badKeyset = "bad keyset".getBytes(UTF_8);
     VerifyMacResponse verifyResponse = verifyMac(macStub, badKeyset, macValue, data);
     assertThat(verifyResponse.getErr()).isNotEmpty();
+  }
+
+  private static PrfSetKeyIdsResponse keyIds(
+      PrfSetGrpc.PrfSetBlockingStub prfSetStub, byte[] keyset) {
+    PrfSetKeyIdsRequest request =
+        PrfSetKeyIdsRequest.newBuilder()
+            .setKeyset(ByteString.copyFrom(keyset))
+            .build();
+    return prfSetStub.keyIds(request);
+  }
+
+  private static PrfSetComputeResponse computePrf(
+      PrfSetGrpc.PrfSetBlockingStub prfSetStub,
+      byte[] keyset,
+      int keyId,
+      byte[] inputData,
+      int outputLength) {
+    PrfSetComputeRequest request =
+        PrfSetComputeRequest.newBuilder()
+            .setKeyset(ByteString.copyFrom(keyset))
+            .setKeyId(keyId)
+            .setInputData(ByteString.copyFrom(inputData))
+            .setOutputLength(outputLength)
+            .build();
+    return prfSetStub.compute(request);
+  }
+
+  @Test
+  public void computePrf_success() throws Exception {
+    byte[] template = KeyTemplateProtoConverter.toByteArray(
+        HmacPrfKeyManager.hmacSha256Template());
+    byte[] inputData = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
+    int outputLength = 15;
+
+    KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
+    assertThat(keysetResponse.getErr()).isEmpty();
+    byte[] keyset = keysetResponse.getKeyset().toByteArray();
+
+    PrfSetKeyIdsResponse keyIdsResponse = keyIds(prfSetStub, keyset);
+    assertThat(keyIdsResponse.getErr()).isEmpty();
+    int primaryKeyId = keyIdsResponse.getOutput().getPrimaryKeyId();
+
+    PrfSetComputeResponse computeResponse = computePrf(
+        prfSetStub, keyset, primaryKeyId, inputData, outputLength);
+    assertThat(computeResponse.getErr()).isEmpty();
+    assertThat(computeResponse.getOutput().size()).isEqualTo(outputLength);
+  }
+
+  @Test
+  public void prfKeyIds_failsOnBadKeyset() throws Exception {
+    byte[] badKeyset = "bad keyset".getBytes(UTF_8);
+
+    PrfSetKeyIdsResponse keyIdsResponse = keyIds(prfSetStub, badKeyset);
+    assertThat(keyIdsResponse.getErr()).isNotEmpty();
+  }
+
+  @Test
+  public void computePrf_failsOnUnknownKeyId() throws Exception {
+    byte[] template = KeyTemplateProtoConverter.toByteArray(
+        HmacPrfKeyManager.hmacSha256Template());
+    byte[] inputData = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
+    int outputLength = 15;
+    int badKeyId = 123456789;
+
+    KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
+    assertThat(keysetResponse.getErr()).isEmpty();
+    byte[] keyset = keysetResponse.getKeyset().toByteArray();
+
+    PrfSetComputeResponse computeResponse = computePrf(
+        prfSetStub, keyset, badKeyId, inputData, outputLength);
+    assertThat(computeResponse.getErr()).isNotEmpty();
+  }
+
+  @Test
+  public void computePrf_failsOnBadOutputLength() throws Exception {
+    byte[] template = KeyTemplateProtoConverter.toByteArray(
+        HmacPrfKeyManager.hmacSha256Template());
+    byte[] inputData = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
+    int outputLength = 12345;
+
+    KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
+    assertThat(keysetResponse.getErr()).isEmpty();
+    byte[] keyset = keysetResponse.getKeyset().toByteArray();
+
+    PrfSetKeyIdsResponse keyIdsResponse = keyIds(prfSetStub, keyset);
+    assertThat(keyIdsResponse.getErr()).isEmpty();
+    int primaryKeyId = keyIdsResponse.getOutput().getPrimaryKeyId();
+
+    PrfSetComputeResponse computeResponse = computePrf(
+        prfSetStub, keyset, primaryKeyId, inputData, outputLength);
+    assertThat(computeResponse.getErr()).isNotEmpty();
   }
 
   @Test

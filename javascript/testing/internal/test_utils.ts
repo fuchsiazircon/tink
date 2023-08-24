@@ -1,15 +1,10 @@
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//      http://www.apache.org/licenses/LICENSE-2.0
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-////////////////////////////////////////////////////////////////////////////////
-import 'jasmine';
-import {PbKeyData, PbKeyset, PbKeyStatusType, PbOutputPrefixType} from '../../internal/proto';
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import {PbKeyData, PbKeyset, PbKeysetKey, PbKeyStatusType, PbOutputPrefixType} from '../../internal/proto';
 
 /**
  * Returns its input type-narrowed not to be null or undefined. Throws a failed
@@ -26,11 +21,16 @@ export function assertExists<T>(value: T): NonNullable<T> {
  * assertion if it isn't that type at runtime.
  */
 export function assertInstanceof<T>(
-    value: unknown, type: new (...args: never[]) => T): T {
+    value: unknown, type: new (...args: never[]) => T): T;
+// For classes exported via ts_library_from_closure.
+// tslint:disable-next-line:no-any
+export function assertInstanceof<T>(value: unknown, type: any): any;
+export function assertInstanceof<T>(
+    value: unknown, type: new (...args: never[]) => unknown) {
   expect(value instanceof type)
       .withContext(`${value} should be an instance of ${type}`)
       .toBe(true);
-  return value as T;
+  return value;
 }
 
 /**
@@ -43,8 +43,8 @@ export function assertInstanceof<T>(
  */
 export function createKey(
     keyId: number = 305419896, legacy: boolean = false,
-    enabled: boolean = true): PbKeyset.Key {
-  const key = new PbKeyset.Key();
+    enabled: boolean = true): PbKeysetKey {
+  const key = new PbKeysetKey();
   if (enabled) {
     key.setStatus(PbKeyStatusType.ENABLED);
   } else {
