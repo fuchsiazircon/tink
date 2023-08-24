@@ -19,9 +19,39 @@ py_test(
         "@tink_py//tink/daead",
         "@tink_py//tink/hybrid",
         "@tink_py//tink/mac",
+        "@tink_py//tink/prf",
         "@tink_py//tink/proto:common_py_pb2",
         "@tink_py//tink/proto:ecdsa_py_pb2",
+        "@tink_py//tink/proto:tink_py_pb2",
         "@tink_py//tink/signature",
+    ],
+)
+
+py_test(
+    name = "key_version_test",
+    srcs = ["key_version_test.py"],
+    deps = [
+        "//util:supported_key_types",
+        "//util:testing_servers",
+        requirement("absl-py"),
+        "@tink_py//tink:tink_python",
+        "@tink_py//tink/aead",
+        "@tink_py//tink/daead",
+        "@tink_py//tink/mac",
+        "@tink_py//tink/prf",
+        "@tink_py//tink/proto:aes_cmac_prf_py_pb2",
+        "@tink_py//tink/proto:aes_cmac_py_pb2",
+        "@tink_py//tink/proto:aes_ctr_hmac_aead_py_pb2",
+        "@tink_py//tink/proto:aes_eax_py_pb2",
+        "@tink_py//tink/proto:aes_gcm_py_pb2",
+        "@tink_py//tink/proto:aes_gcm_siv_py_pb2",
+        "@tink_py//tink/proto:aes_siv_py_pb2",
+        "@tink_py//tink/proto:chacha20_poly1305_py_pb2",
+        "@tink_py//tink/proto:hkdf_prf_py_pb2",
+        "@tink_py//tink/proto:hmac_prf_py_pb2",
+        "@tink_py//tink/proto:hmac_py_pb2",
+        "@tink_py//tink/proto:tink_py_pb2",
+        "@tink_py//tink/proto:xchacha20_poly1305_py_pb2",
     ],
 )
 
@@ -40,13 +70,14 @@ py_test(
     name = "aead_test",
     srcs = ["aead_test.py"],
     deps = [
-        "//util:keyset_builder",
         "//util:supported_key_types",
         "//util:testing_servers",
         requirement("absl-py"),
+        requirement("protobuf"),
         "@tink_py//tink:tink_python",
         "@tink_py//tink/aead",
         "@tink_py//tink/proto:tink_py_pb2",
+        "@tink_py//tink/testing:keyset_builder",
     ],
 )
 
@@ -71,13 +102,13 @@ py_test(
     name = "deterministic_aead_test",
     srcs = ["deterministic_aead_test.py"],
     deps = [
-        "//util:keyset_builder",
         "//util:supported_key_types",
         "//util:testing_servers",
         requirement("absl-py"),
-        "@tink_py//tink/proto:tink_py_pb2",
         "@tink_py//tink:tink_python",
         "@tink_py//tink/daead",
+        "@tink_py//tink/proto:tink_py_pb2",
+        "@tink_py//tink/testing:keyset_builder",
     ],
 )
 
@@ -87,6 +118,7 @@ py_test(
     deps = [
         "//util:supported_key_types",
         "//util:testing_servers",
+        "@tink_py//tink/testing:keyset_builder",
         requirement("absl-py"),
         "@tink_py//tink:tink_python",
         "@tink_py//tink/streaming_aead",
@@ -97,14 +129,13 @@ py_test(
     name = "mac_test",
     srcs = ["mac_test.py"],
     deps = [
-        "//util:keyset_builder",
         "//util:supported_key_types",
         "//util:testing_servers",
         requirement("absl-py"),
-        "@tink_py//tink/proto:common_py_pb2",
-        "@tink_py//tink/proto:tink_py_pb2",
         "@tink_py//tink:tink_python",
         "@tink_py//tink/mac",
+        "@tink_py//tink/proto:tink_py_pb2",
+        "@tink_py//tink/testing:keyset_builder",
     ],
 )
 
@@ -116,7 +147,9 @@ py_test(
         "//util:testing_servers",
         requirement("absl-py"),
         "@tink_py//tink:tink_python",
+        "@tink_py//tink/proto:tink_py_pb2",
         "@tink_py//tink/signature",
+        "@tink_py//tink/testing:keyset_builder",
     ],
 )
 
@@ -129,5 +162,20 @@ py_test(
         requirement("absl-py"),
         "@tink_py//tink:tink_python",
         "@tink_py//tink/hybrid",
+        "@tink_py//tink/proto:tink_py_pb2",
+        "@tink_py//tink/testing:keyset_builder",
+    ],
+)
+
+py_test(
+    name = "prf_set_test",
+    srcs = ["prf_set_test.py"],
+    deps = [
+        "//util:supported_key_types",
+        "//util:testing_servers",
+        "@tink_py//tink/testing:keyset_builder",
+        requirement("absl-py"),
+        "@tink_py//tink:tink_python",
+        "@tink_py//tink/prf",
     ],
 )

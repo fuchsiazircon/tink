@@ -18,14 +18,14 @@ source_set("hybrid_config") {
     ":ecies_aead_hkdf_public_key_manager",
     ":hybrid_decrypt_wrapper",
     ":hybrid_encrypt_wrapper",
-    "//third_party/abseil-cpp/absl/base:core_headers",
-    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/aead:aead_config",
     "//third_party/tink/cc/config:config_util",
     "//third_party/tink/cc/config:tink_fips",
-    "//third_party/tink/cc/util:status",
     "//third_party/tink/proto:config_proto",
+    "//third_party/tink/cc/util:status",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/memory:memory",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -39,15 +39,15 @@ source_set("hybrid_decrypt_wrapper") {
     "hybrid_decrypt_wrapper.h",
   ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:crypto_format",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:primitive_set",
     "//third_party/tink/cc:primitive_wrapper",
+    "//third_party/tink/proto:tink_proto",
     "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -61,15 +61,15 @@ source_set("hybrid_encrypt_wrapper") {
     "hybrid_encrypt_wrapper.h",
   ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:crypto_format",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:primitive_set",
     "//third_party/tink/cc:primitive_wrapper",
+    "//third_party/tink/proto:tink_proto",
     "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -84,7 +84,6 @@ source_set("hybrid_decrypt_factory") {
   ]
   public_deps = [
     ":hybrid_decrypt_wrapper",
-    "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:keyset_handle",
@@ -92,6 +91,7 @@ source_set("hybrid_decrypt_factory") {
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/base:core_headers",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -106,7 +106,6 @@ source_set("hybrid_encrypt_factory") {
   ]
   public_deps = [
     ":hybrid_encrypt_wrapper",
-    "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:keyset_handle",
@@ -114,6 +113,7 @@ source_set("hybrid_encrypt_factory") {
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+    "//third_party/abseil-cpp/absl/base:core_headers",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -127,11 +127,12 @@ source_set("hybrid_key_templates") {
     "hybrid_key_templates.h",
   ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/aead:aead_key_templates",
+    "//third_party/tink/cc/daead:deterministic_aead_key_templates",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:ecies_aead_hkdf_proto",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -145,20 +146,23 @@ source_set("ecies_aead_hkdf_dem_helper") {
     "ecies_aead_hkdf_dem_helper.h",
   ]
   public_deps = [
-    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/tink/cc:aead",
+    "//third_party/tink/cc:deterministic_aead",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/daead/subtle:aead_or_daead",
+    "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
+    "//third_party/tink/proto:aes_gcm_proto",
+    "//third_party/tink/proto:aes_siv_proto",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:tink_proto",
+    "//third_party/tink/proto:xchacha20_poly1305_proto",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
-    "//third_party/tink/proto:aes_gcm_proto",
-    "//third_party/tink/proto:common_proto",
-    "//third_party/tink/proto:tink_proto",
-    "//third_party/tink/proto:xchacha20_poly1305_proto",
+    "//third_party/abseil-cpp/absl/memory:memory",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -173,15 +177,15 @@ source_set("ecies_aead_hkdf_hybrid_decrypt") {
   ]
   public_deps = [
     ":ecies_aead_hkdf_dem_helper",
-    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/tink/cc:hybrid_decrypt",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
     "//third_party/tink/cc/subtle:ec_util",
     "//third_party/tink/cc/subtle:ecies_hkdf_recipient_kem_boringssl",
     "//third_party/tink/cc/util:enums",
     "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/abseil-cpp/absl/memory:memory",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -196,15 +200,15 @@ source_set("ecies_aead_hkdf_hybrid_encrypt") {
   ]
   public_deps = [
     ":ecies_aead_hkdf_dem_helper",
-    "//third_party/abseil-cpp/absl/memory:memory",
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:hybrid_encrypt",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
     "//third_party/tink/cc/subtle:ecies_hkdf_sender_kem_boringssl",
     "//third_party/tink/cc/util:enums",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -220,12 +224,12 @@ source_set("ecies_aead_hkdf_private_key_manager") {
   public_deps = [
     ":ecies_aead_hkdf_hybrid_decrypt",
     ":ecies_aead_hkdf_public_key_manager",
-    "//third_party/abseil-cpp/absl/memory:memory",
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:core/key_type_manager",
     "//third_party/tink/cc:core/private_key_type_manager",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:key_manager",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:tink_proto",
     "//third_party/tink/cc/subtle:subtle_util_boringssl",
     "//third_party/tink/cc/util:constants",
     "//third_party/tink/cc/util:enums",
@@ -235,8 +239,8 @@ source_set("ecies_aead_hkdf_private_key_manager") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/cc/util:validation",
-    "//third_party/tink/proto:ecies_aead_hkdf_proto",
-    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -251,19 +255,20 @@ source_set("ecies_aead_hkdf_public_key_manager") {
   ]
   public_deps = [
     ":ecies_aead_hkdf_hybrid_encrypt",
-    "//third_party/abseil-cpp/absl/memory:memory",
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:core/key_type_manager",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:registry",
+    "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/proto:tink_proto",
     "//third_party/tink/cc/util:constants",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/proto:common_proto",
-    "//third_party/tink/proto:ecies_aead_hkdf_proto",
-    "//third_party/tink/proto:tink_proto",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+

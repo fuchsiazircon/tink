@@ -87,7 +87,7 @@ public final class Registry {
   private static final ConcurrentMap<String, Catalogue<?>> catalogueMap =
       new ConcurrentHashMap<>(); //  name -> catalogue mapping
 
-  private static final ConcurrentMap<Class<?>, PrimitiveWrapper<?>> primitiveWrapperMap =
+  private static final ConcurrentMap<Class<?>, PrimitiveWrapper<?, ?>> primitiveWrapperMap =
       new ConcurrentHashMap<>();
 
   /**
@@ -616,16 +616,16 @@ public final class Registry {
    *     of the class of {@code manager}, or the registration tries to re-enable the generation of
    *     new keys.
    */
-  public static synchronized <P> void registerPrimitiveWrapper(final PrimitiveWrapper<P> wrapper)
-      throws GeneralSecurityException {
+  public static synchronized <B, P> void registerPrimitiveWrapper(
+      final PrimitiveWrapper<B, P> wrapper) throws GeneralSecurityException {
     if (wrapper == null) {
       throw new IllegalArgumentException("wrapper must be non-null");
     }
     Class<P> classObject = wrapper.getPrimitiveClass();
     if (primitiveWrapperMap.containsKey(classObject)) {
       @SuppressWarnings("unchecked") // We know that we only inserted objects of the correct type.
-      PrimitiveWrapper<P> existingWrapper =
-          (PrimitiveWrapper<P>) primitiveWrapperMap.get(classObject);
+      PrimitiveWrapper<?, P> existingWrapper =
+          (PrimitiveWrapper<?, P>) primitiveWrapperMap.get(classObject);
       if (!wrapper.getClass().equals(existingWrapper.getClass())) {
         logger.warning("Attempted overwrite of a registered SetWrapper for type " + classObject);
         throw new GeneralSecurityException(
@@ -706,7 +706,8 @@ public final class Registry {
    *
    * @return a new {@link KeyData}
    */
-  public static synchronized KeyData newKeyData(KeyTemplate keyTemplate)
+  public static synchronized KeyData
+      newKeyData(com.google.crypto.tink.proto.KeyTemplate keyTemplate)
       throws GeneralSecurityException {
     KeyManager<?> manager = getUntypedKeyManager(keyTemplate.getTypeUrl());
     if (newKeyAllowedMap.get(keyTemplate.getTypeUrl()).booleanValue()) {
@@ -715,6 +716,21 @@ public final class Registry {
       throw new GeneralSecurityException(
           "newKey-operation not permitted for key type " + keyTemplate.getTypeUrl());
     }
+  }
+
+    /**
+   * Convenience method for generating a new {@link KeyData} for the specified {@code template}.
+   *
+   * <p>It looks up a {@link KeyManager} identified by {@code keyTemplate.type_url}, and calls
+   * {@link KeyManager#newKeyData}.
+   *
+   * <p>This method should be used solely for key management.
+   *
+   * @return a new {@link KeyData}
+   */
+  public static synchronized KeyData newKeyData(com.google.crypto.tink.KeyTemplate keyTemplate)
+      throws GeneralSecurityException {
+    return newKeyData(keyTemplate.getProto());
   }
 
   /**
@@ -931,50 +947,10 @@ public final class Registry {
    * Primitive-interface.
    *
    * @return a PrimitiveSet with all instantiated primitives
-   * @deprecated Use {@code getPrimitives(keysetHandle, Primitive.class)} instead.
-   */
-  @Deprecated
-  public static <P> PrimitiveSet<P> getPrimitives(KeysetHandle keysetHandle)
-      throws GeneralSecurityException {
-    return getPrimitives(keysetHandle, /* customManager= */ (KeyManager<P>) null);
-  }
-
-  /**
-   * Creates a set of primitives corresponding to the keys with status=ENABLED in the keyset given
-   * in {@code keysetHandle}, assuming all the corresponding key managers are present (keys with
-   * status!=ENABLED are skipped).
-   *
-   * <p>The returned set is usually later "wrapped" into a class that implements the corresponding
-   * Primitive-interface.
-   *
-   * @return a PrimitiveSet with all instantiated primitives
    */
   public static <P> PrimitiveSet<P> getPrimitives(
       KeysetHandle keysetHandle, Class<P> primitiveClass) throws GeneralSecurityException {
     return getPrimitives(keysetHandle, /* customManager= */ null, primitiveClass);
-  }
-
-  /**
-   * Creates a set of primitives corresponding to the keys with status=ENABLED in the keyset given
-   * in {@code keysetHandle}, using {@code customManager} (instead of registered key managers) for
-   * keys supported by it. Keys not supported by {@code customManager} are handled by matching
-   * registered key managers (if present), and keys with status!=ENABLED are skipped.
-   *
-   * <p>This enables custom treatment of keys, for example providing extra context (e.g.,
-   * credentials for accessing keys managed by a KMS), or gathering custom monitoring/profiling
-   * information.
-   *
-   * <p>The returned set is usually later "wrapped" into a class that implements the corresponding
-   * Primitive-interface.
-   *
-   * @return a PrimitiveSet with all instantiated primitives
-   * @deprecated Use {@code getPrimitives(keysetHandle, customManager, Primitive.class)} instead.
-   */
-  @Deprecated
-  public static <P> PrimitiveSet<P> getPrimitives(
-      KeysetHandle keysetHandle, final KeyManager<P> customManager)
-      throws GeneralSecurityException {
-    return getPrimitivesInternal(keysetHandle, customManager, null);
   }
 
   /**
@@ -1026,16 +1002,44 @@ public final class Registry {
    * Looks up the globally registered PrimitiveWrapper for this primitive and wraps the given
    * PrimitiveSet with it.
    */
-  public static <P> P wrap(PrimitiveSet<P> primitiveSet)
+  public static <B, P> P wrap(PrimitiveSet<B> primitiveSet, Class<P> clazz)
       throws GeneralSecurityException {
-    @SuppressWarnings("unchecked") // We know that we only inserted Class<P> -> PrimitiveWrapper<P>
-    PrimitiveWrapper<P> wrapper =
-        (PrimitiveWrapper<P>) primitiveWrapperMap.get(primitiveSet.getPrimitiveClass());
+    @SuppressWarnings("unchecked") // We know that we inserted Class<P> -> PrimitiveWrapper<?, P>
+    PrimitiveWrapper<?, P> wrapper = (PrimitiveWrapper<?, P>) primitiveWrapperMap.get(clazz);
     if (wrapper == null) {
       throw new GeneralSecurityException(
           "No wrapper found for " + primitiveSet.getPrimitiveClass().getName());
     }
-    return wrapper.wrap(primitiveSet);
+    if (!wrapper.getInputPrimitiveClass().equals(primitiveSet.getPrimitiveClass())) {
+      throw new GeneralSecurityException(
+          "Wrong input primitive class, expected "
+              + wrapper.getInputPrimitiveClass()
+              + ", got "
+              + primitiveSet.getPrimitiveClass());
+    }
+    @SuppressWarnings("unchecked") // We just checked correctness
+    P result = ((PrimitiveWrapper<B, P>) wrapper).wrap(primitiveSet);
+    return result;
+  }
+
+  public static <P> P wrap(PrimitiveSet<P> primitiveSet)
+      throws GeneralSecurityException {
+    return wrap(primitiveSet, primitiveSet.getPrimitiveClass());
+  }
+
+  /**
+   * Returns the input primitive required when creating a {@code wrappedPrimitive}.
+   *
+   * <p>This returns the primitive class of the objects required when we want to create a wrapped
+   * primitive of type {@code wrappedPrimitive}. Returns {@code null} if no wrapper for this
+   * primitive has been registered.
+   */
+  public static Class<?> getInputPrimitive(Class<?> wrappedPrimitive) {
+    PrimitiveWrapper<?, ?> wrapper = primitiveWrapperMap.get(wrappedPrimitive);
+    if (wrapper == null) {
+      return null;
+    }
+    return wrapper.getInputPrimitiveClass();
   }
 
   /**
