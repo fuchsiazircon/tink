@@ -24,6 +24,30 @@
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "e01e3db1_6a908e6c",
+        "filename": "cc/hybrid/BUILD.gn",
+        "patchSetId": 4
+      },
+      "lineNbr": 28,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2023-08-24T18:55:17Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "01eef050_00103b2f",
+      "range": {
+        "startLine": 27,
+        "startChar": 0,
+        "endLine": 28,
+        "endChar": 50
+      },
+      "revId": "f6446a9a891b5284a2d0f58b02c8004bb3b232b9",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "99c71f99_99a22005",
@@ -37,6 +61,24 @@
       "writtenOn": "2023-08-24T18:41:14Z",
       "side": 1,
       "message": "Extra newline",
+      "revId": "f6446a9a891b5284a2d0f58b02c8004bb3b232b9",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "b157aa25_056a8fcf",
+        "filename": "proto/BUILD.gn",
+        "patchSetId": 4
+      },
+      "lineNbr": 148,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2023-08-24T18:55:17Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "99c71f99_99a22005",
       "revId": "f6446a9a891b5284a2d0f58b02c8004bb3b232b9",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
