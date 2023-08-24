@@ -2,9 +2,14 @@
 
 *A multi-language, cross-platform library that provides cryptographic APIs that are secure, easy to use correctly, and hard(er) to misuse.*
 
-**`Ubuntu`**                                                                                   | **`macOS`**
----------------------------------------------------------------------------------------------- | -----------
-[![Kokoro Ubuntu](https://storage.googleapis.com/tink-kokoro-build-badges/tink-ubuntu.png)](#) | [![Kokoro macOS](https://storage.googleapis.com/tink-kokoro-build-badges/tink-macos.png)](#)
+https://developers.google.com/tink
+
+**`Ubuntu`**                        | **`macOS`**
+----------------------------------- | ---------------------------------
+[![Kokoro Ubuntu][ubuntu_badge]](#) | [![Kokoro macOS][macos_badge]](#)
+
+[ubuntu_badge]: https://storage.googleapis.com/tink-kokoro-build-badges/tink-ubuntu.png
+[macos_badge]: https://storage.googleapis.com/tink-kokoro-build-badges/tink-macos.png
 
 ## Index
 
@@ -17,14 +22,12 @@
 
 ## Introduction
 
-Using crypto in your application [shouldn't have
-to](https://www.usenix.org/sites/default/files/conference/protected-files/hotsec15_slides_green.pdf)
+Using crypto in your application [shouldn't have to][devs_are_users_too_slides]
 feel like juggling chainsaws in the dark. Tink is a crypto library written by a
-group of cryptographers and security engineers at Google. It was born out of
-our extensive experience working with Google's product teams, [fixing
-weaknesses in implementations](https://github.com/google/wycheproof), and
-providing simple APIs that can be used safely without needing a crypto
-background.
+group of cryptographers and security engineers at Google. It was born out of our
+extensive experience working with Google's product teams, [fixing weaknesses in
+implementations](https://github.com/google/wycheproof), and providing simple
+APIs that can be used safely without needing a crypto background.
 
 Tink provides secure APIs that are easy to use correctly and hard(er) to misuse.
 It reduces common crypto pitfalls with user-centered design, careful
@@ -33,26 +36,34 @@ of the standard crypto libraries, and has been deployed in hundreds of products
 and systems.
 
 To get a quick overview of Tink design please take a look at
-[slides](docs/Tink-a_cryptographic_library--RealWorldCrypto2019.pdf) from [a
-talk about Tink](https://www.youtube.com/watch?v=pqev9r3rUJs&t=9665) presented
-at [Real World Crypto 2019](https://rwc.iacr.org/2019/).
+[slides][tink_talk_slides] from [a talk about Tink][tink_talk_recording]
+presented at [Real World Crypto 2019](https://rwc.iacr.org/2019/).
+
+[devs_are_users_too_slides]: https://www.usenix.org/sites/default/files/conference/protected-files/hotsec15_slides_green.pdf
+[tink_talk_slides]: g3doc/Tink-a_cryptographic_library--RealWorldCrypto2019.pdf
+[tink_talk_recording]: https://www.youtube.com/watch?v=pqev9r3rUJs&t=9665
 
 ## Current status
 
 [Java/Android](docs/JAVA-HOWTO.md), [C++](docs/CPP-HOWTO.md),
 [Obj-C](docs/OBJC-HOWTO.md), [Go](docs/GOLANG-HOWTO.md), and
 [Python](docs/PYTHON-HOWTO.md) are field tested and ready for production. The
-latest version is [1.5.0](https://github.com/google/tink/releases/tag/v1.5.0),
-released on 2020-10-13.
+latest version is [1.6.1](https://github.com/google/tink/releases/tag/v1.6.1),
+released on 2021-07-12.
 
-[Javascript/Typescript](docs/JAVASCRIPT-HOWTO.md) is in an alpha state, should
-only be used for testing. Check it out and let us know what you think!
+Javascript/Typescript is in an alpha state and should only be used for testing.
 
 ## Getting started
 
-As a starting point, the
-[`examples`](https://github.com/google/tink/tree/master/examples) demonstrate
+Documentation for the project is located at https://developers.google.com/tink.
+Currently, it details a variety of common usage scenarios and covers the Java
+and Python implementations. The site will be populated with more content over
+time.
+
+Alternatively, you can look at all of the [`examples`] which demonstrate
 performing simple tasks using Tink in a variety of languages.
+
+[`examples`]: https://github.com/google/tink/tree/master/examples
 
 *   Python
 
@@ -72,7 +83,7 @@ go get github.com/google/tink/go/...
 <dependency>
   <groupId>com.google.crypto.tink</groupId>
   <artifactId>tink</artifactId>
-  <version>1.5.0</version>
+  <version>1.6.1</version>
 </dependency>
 ```
 
@@ -80,7 +91,7 @@ go get github.com/google/tink/go/...
 
 ```
 dependencies {
-  implementation 'com.google.crypto.tink:tink-android:1.5.0'
+  implementation 'com.google.crypto.tink:tink-android:1.6.1'
 }
 ```
 
@@ -89,14 +100,13 @@ dependencies {
 ```sh
 cd /path/to/your/Xcode project/
 pod init
-pod 'Tink', '1.5.0'
+pod 'Tink', '1.6.1'
 pod install
 ```
 
 ## Learn more
 
 *   [Java HOW-TO](docs/JAVA-HOWTO.md)
-*   [Javascript/Typescript HOW-TO](docs/JAVASCRIPT-HOWTO.md)
 *   [C++ HOW-TO](docs/CPP-HOWTO.md)
 *   [Obj-C HOW-TO](docs/OBJC-HOWTO.md)
 *   [Go HOW-TO](docs/GOLANG-HOWTO.md)
@@ -138,10 +148,13 @@ Tink is maintained by (A-Z):
 -   Thomas Holenstein
 -   Stefan Kölbl
 -   Charles Lee
+-   Atul Luykx
+-   Rafael Misoczki
 -   Sophie Schmieg
+-   Laurent Simon
 -   Jürg Wullschleger
 
-Alumni
+Alumni:
 
 -   Haris Andrianakis
 -   Tanuj Dhir

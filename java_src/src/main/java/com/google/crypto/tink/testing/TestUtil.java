@@ -24,6 +24,8 @@ import static org.junit.Assert.assertTrue;
 import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.CleartextKeysetHandle;
 import com.google.crypto.tink.KeysetHandle;
+import com.google.crypto.tink.PrimitiveSet;
+import com.google.crypto.tink.Registry;
 import com.google.crypto.tink.aead.AeadConfig;
 import com.google.crypto.tink.daead.DeterministicAeadConfig;
 import com.google.crypto.tink.hybrid.HybridKeyTemplates;
@@ -132,6 +134,22 @@ public class TestUtil {
     public byte[] decrypt(byte[] ciphertext, byte[] aad) throws GeneralSecurityException {
       throw new GeneralSecurityException("dummy");
     }
+  }
+
+  /** @return a {@code PrimitiveSet} from a {@code KeySet} */
+  public static <P> PrimitiveSet<P> createPrimitiveSet(Keyset keyset, Class<P> inputClass)
+      throws GeneralSecurityException {
+    PrimitiveSet<P> primitives = PrimitiveSet.newPrimitiveSet(inputClass);
+    for (Keyset.Key key : keyset.getKeyList()) {
+      if (key.getStatus() == KeyStatusType.ENABLED) {
+        P primitive = Registry.getPrimitive(key.getKeyData(), inputClass);
+        PrimitiveSet.Entry<P> entry = primitives.addPrimitive(primitive, key);
+        if (key.getKeyId() == keyset.getPrimaryKeyId()) {
+          primitives.setPrimary(entry);
+        }
+      }
+    }
+    return primitives;
   }
 
   /** @return a {@code Keyset} from a {@code handle}. */
@@ -551,13 +569,8 @@ public class TestUtil {
    * @return true if running on Android.
    */
   public static boolean isAndroid() {
-    try {
-      Class.forName("android.app.Application", /*initialize=*/ false, null);
-      return true;
-    } catch (Exception e) {
-      // If Application isn't loaded, it might as well not be Android.
-      return false;
-    }
+    // https://developer.android.com/reference/java/lang/System#getProperties%28%29
+    return "The Android Project".equals(System.getProperty("java.vendor"));
   }
 
   /**
@@ -614,7 +627,8 @@ public class TestUtil {
   }
 
   /** Asserts that {@code key} is generated from {@code keyTemplate}. */
-  public static void assertHmacKey(KeyTemplate keyTemplate, Keyset.Key key) throws Exception {
+  public static void assertHmacKey(com.google.crypto.tink.KeyTemplate keyTemplate, Keyset.Key key)
+      throws Exception {
     assertThat(key.getKeyId()).isGreaterThan(0);
     assertThat(key.getStatus()).isEqualTo(KeyStatusType.ENABLED);
     assertThat(key.getOutputPrefixType()).isEqualTo(OutputPrefixType.TINK);
@@ -630,8 +644,8 @@ public class TestUtil {
   }
 
   /** Asserts that {@code KeyInfo} is corresponding to a key from {@code keyTemplate}. */
-  public static void assertKeyInfo(KeyTemplate keyTemplate, KeysetInfo.KeyInfo keyInfo)
-      throws Exception {
+  public static void assertKeyInfo(
+      com.google.crypto.tink.KeyTemplate keyTemplate, KeysetInfo.KeyInfo keyInfo) throws Exception {
     assertThat(keyInfo.getKeyId()).isGreaterThan(0);
     assertThat(keyInfo.getStatus()).isEqualTo(KeyStatusType.ENABLED);
     assertThat(keyInfo.getOutputPrefixType()).isEqualTo(OutputPrefixType.TINK);

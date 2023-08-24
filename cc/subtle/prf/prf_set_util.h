@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -24,9 +26,6 @@ namespace crypto {
 namespace tink {
 namespace subtle {
 
-// Creates a PrfSet that contains only a single given Prf, taking ownership of
-// that Prf.
-std::unique_ptr<PrfSet> CreatePrfSetFromPrf(std::unique_ptr<Prf> prf);
 // Creates a Prf from a StreamingPrf, taking ownership of the StreamingPrf.
 std::unique_ptr<Prf> CreatePrfFromStreamingPrf(
     std::unique_ptr<StreamingPrf> streaming_prf);

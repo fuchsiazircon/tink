@@ -74,6 +74,10 @@ class HmacKeyManager
       const google::crypto::tink::HmacKeyFormat& key_format,
       InputStream* input_stream) const override;
 
+  internal::FipsCompatibility FipsStatus() const override {
+    return internal::FipsCompatibility::kRequiresBoringCrypto;
+  }
+
  private:
   crypto::tink::util::Status ValidateParams(
       const google::crypto::tink::HmacParams& params) const;

@@ -30,6 +30,9 @@ import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
 import com.google.protobuf.InvalidProtocolBufferException;
 import java.security.GeneralSecurityException;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * This instance of {@code KeyManager} generates new {@code ChaCha20Poly1305} keys and produces new
@@ -100,6 +103,21 @@ public class ChaCha20Poly1305KeyManager extends KeyTypeManager<ChaCha20Poly1305K
             .setKeyValue(ByteString.copyFrom(Random.randBytes(KEY_SIZE_IN_BYTES)))
             .build();
       }
+
+      @Override
+      public Map<String, KeyFactory.KeyFormat<ChaCha20Poly1305KeyFormat>> keyFormats()
+          throws GeneralSecurityException {
+        Map<String, KeyFactory.KeyFormat<ChaCha20Poly1305KeyFormat>> result = new HashMap<>();
+        result.put(
+            "CHACHA20_POLY1305",
+            new KeyFactory.KeyFormat<>(
+                ChaCha20Poly1305KeyFormat.getDefaultInstance(), KeyTemplate.OutputPrefixType.TINK));
+        result.put(
+            "CHACHA20_POLY1305_RAW",
+            new KeyFactory.KeyFormat<>(
+                ChaCha20Poly1305KeyFormat.getDefaultInstance(), KeyTemplate.OutputPrefixType.RAW));
+        return Collections.unmodifiableMap(result);
+      }
     };
   }
 
@@ -107,7 +125,11 @@ public class ChaCha20Poly1305KeyManager extends KeyTypeManager<ChaCha20Poly1305K
     Registry.registerKeyManager(new ChaCha20Poly1305KeyManager(), newKeyAllowed);
   }
 
-  /** @return a {@link KeyTemplate} that generates new instances of ChaCha20Poly1305 keys. */
+  /**
+   * @return a {@link KeyTemplate} that generates new instances of ChaCha20Poly1305 keys.
+   * @deprecated use {@code KeyTemplates.get("CHACHA20_POLY1305")}
+   */
+  @Deprecated
   public static final KeyTemplate chaCha20Poly1305Template() {
     return KeyTemplate.create(
         new ChaCha20Poly1305KeyManager().getKeyType(),
@@ -119,7 +141,9 @@ public class ChaCha20Poly1305KeyManager extends KeyTypeManager<ChaCha20Poly1305K
    * @return a {@link KeyTemplate} that generates new instances of ChaCha20Poly1305 keys. Keys
    *     generated from this template create ciphertexts compatible with libsodium and other
    *     libraries.
+   * @deprecated use {@code KeyTemplates.get("CHACHA20_POLY1305_RAW")}
    */
+  @Deprecated
   public static final KeyTemplate rawChaCha20Poly1305Template() {
     return KeyTemplate.create(
         new ChaCha20Poly1305KeyManager().getKeyType(),

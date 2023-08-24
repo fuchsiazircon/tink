@@ -27,15 +27,15 @@ import com.google.crypto.tink.proto.RsaSsaPkcs1KeyFormat;
 import com.google.crypto.tink.proto.RsaSsaPkcs1Params;
 import com.google.crypto.tink.proto.RsaSsaPkcs1PrivateKey;
 import com.google.crypto.tink.proto.RsaSsaPkcs1PublicKey;
+import com.google.crypto.tink.signature.internal.SigUtil;
 import com.google.crypto.tink.subtle.EngineFactory;
 import com.google.crypto.tink.subtle.RsaSsaPkcs1SignJce;
-import com.google.crypto.tink.subtle.RsaSsaPkcs1VerifyJce;
+import com.google.crypto.tink.subtle.SelfKeyTestValidators;
 import com.google.crypto.tink.subtle.Validators;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
 import com.google.protobuf.InvalidProtocolBufferException;
 import java.math.BigInteger;
-import java.nio.charset.Charset;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -44,6 +44,9 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.RSAKeyGenParameterSpec;
 import java.security.spec.RSAPrivateCrtKeySpec;
 import java.security.spec.RSAPublicKeySpec;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * This key manager generates new {@code RsaSsaPkcs1PrivateKey} keys and produces new instances of
@@ -51,9 +54,6 @@ import java.security.spec.RSAPublicKeySpec;
  */
 public final class RsaSsaPkcs1SignKeyManager
     extends PrivateKeyTypeManager<RsaSsaPkcs1PrivateKey, RsaSsaPkcs1PublicKey> {
-  private static final byte[] TEST_MESSAGE =
-      "Tink and Wycheproof.".getBytes(Charset.forName("UTF-8"));
-
   RsaSsaPkcs1SignKeyManager() {
     super(
         RsaSsaPkcs1PrivateKey.class,
@@ -76,30 +76,17 @@ public final class RsaSsaPkcs1SignKeyManager
                             new BigInteger(1, keyProto.getDp().toByteArray()),
                             new BigInteger(1, keyProto.getDq().toByteArray()),
                             new BigInteger(1, keyProto.getCrt().toByteArray())));
-            // Sign and verify a test message to make sure that the key is correct.
-            RsaSsaPkcs1SignJce signer =
-                new RsaSsaPkcs1SignJce(
-                    privateKey,
-                    SigUtil.toHashType(keyProto.getPublicKey().getParams().getHashType()));
+            RsaSsaPkcs1Params params = keyProto.getPublicKey().getParams();
             RSAPublicKey publicKey =
                 (RSAPublicKey)
                     kf.generatePublic(
                         new RSAPublicKeySpec(
                             new BigInteger(1, keyProto.getPublicKey().getN().toByteArray()),
                             new BigInteger(1, keyProto.getPublicKey().getE().toByteArray())));
-            RsaSsaPkcs1VerifyJce verifier =
-                new RsaSsaPkcs1VerifyJce(
-                    publicKey,
-                    SigUtil.toHashType(keyProto.getPublicKey().getParams().getHashType()));
-            try {
-              verifier.verify(signer.sign(TEST_MESSAGE), TEST_MESSAGE);
-            } catch (GeneralSecurityException e) {
-              throw new RuntimeException(
-                  "Security bug: signing with private key followed by verifying with public key"
-                      + " failed"
-                      + e);
-            }
-            return signer;
+
+            SelfKeyTestValidators.validateRsaSsaPkcs1(
+                privateKey, publicKey, SigUtil.toHashType(params.getHashType()));
+            return new RsaSsaPkcs1SignJce(privateKey, SigUtil.toHashType(params.getHashType()));
           }
         });
   }
@@ -194,6 +181,41 @@ public final class RsaSsaPkcs1SignKeyManager
             .setCrt(ByteString.copyFrom(privKey.getCrtCoefficient().toByteArray()))
             .build();
       }
+
+      @Override
+      public Map<String, KeyFactory.KeyFormat<RsaSsaPkcs1KeyFormat>> keyFormats()
+          throws GeneralSecurityException {
+        Map<String, KeyFactory.KeyFormat<RsaSsaPkcs1KeyFormat>> result = new HashMap<>();
+        result.put(
+            "RSA_SSA_PKCS1_3072_SHA256_F4",
+            new KeyFormat<>(
+                createKeyFormat(HashType.SHA256, 3072, RSAKeyGenParameterSpec.F4),
+                KeyTemplate.OutputPrefixType.TINK));
+        result.put(
+            "RSA_SSA_PKCS1_3072_SHA256_F4_RAW",
+            new KeyFormat<>(
+                createKeyFormat(HashType.SHA256, 3072, RSAKeyGenParameterSpec.F4),
+                KeyTemplate.OutputPrefixType.RAW));
+        // This is identical to RSA_SSA_PKCS1_3072_SHA256_F4_RAW. It is needed to maintain backward
+        // compatibility with SignatureKeyTemplates.
+        // TODO(b/185475349): remove this in Tink 2.0.0.
+        result.put(
+            "RSA_SSA_PKCS1_3072_SHA256_F4_WITHOUT_PREFIX",
+            new KeyFormat<>(
+                createKeyFormat(HashType.SHA256, 3072, RSAKeyGenParameterSpec.F4),
+                KeyTemplate.OutputPrefixType.RAW));
+        result.put(
+            "RSA_SSA_PKCS1_4096_SHA512_F4",
+            new KeyFormat<>(
+                createKeyFormat(HashType.SHA512, 4096, RSAKeyGenParameterSpec.F4),
+                KeyTemplate.OutputPrefixType.TINK));
+        result.put(
+            "RSA_SSA_PKCS1_4096_SHA512_F4_RAW",
+            new KeyFormat<>(
+                createKeyFormat(HashType.SHA512, 4096, RSAKeyGenParameterSpec.F4),
+                KeyTemplate.OutputPrefixType.RAW));
+        return Collections.unmodifiableMap(result);
+      }
     };
   }
 
@@ -215,7 +237,10 @@ public final class RsaSsaPkcs1SignKeyManager
    *       <li>Public exponent: 65537 (aka F4).
    *       <li>Prefix type: {@link KeyTemplate.OutputPrefixType#TINK}.
    *     </ul>
+   *
+   * @deprecated use {@code KeyTemplates.get("RSA_SSA_PKCS1_3072_SHA256_F4")}
    */
+  @Deprecated
   public static final KeyTemplate rsa3072SsaPkcs1Sha256F4Template() {
     return createKeyTemplate(
         HashType.SHA256,
@@ -233,7 +258,10 @@ public final class RsaSsaPkcs1SignKeyManager
    *       <li>Public exponent: 65537 (aka F4).
    *       <li>Prefix type: {@link KeyTemplate.OutputPrefixType#RAW} (no prefix).
    *     </ul>
+   *
+   * @deprecated use {@code KeyTemplates.get("RSA_SSA_PKCS1_3072_SHA256_F4_RAW")}
    */
+  @Deprecated
   public static final KeyTemplate rawRsa3072SsaPkcs1Sha256F4Template() {
     return createKeyTemplate(
         HashType.SHA256,
@@ -251,7 +279,10 @@ public final class RsaSsaPkcs1SignKeyManager
    *       <li>Public exponent: 65537 (aka F4).
    *       <li>Prefix type: {@link KeyTemplate.OutputPrefixType#TINK}.
    *     </ul>
+   *
+   * @deprecated use {@code KeyTemplates.get("RSA_SSA_PKCS1_4096_SHA512_F4")}
    */
+  @Deprecated
   public static final KeyTemplate rsa4096SsaPkcs1Sha512F4Template() {
     return createKeyTemplate(
         HashType.SHA512,
@@ -269,7 +300,10 @@ public final class RsaSsaPkcs1SignKeyManager
    *       <li>Public exponent: 65537 (aka F4).
    *       <li>Prefix type: {@link KeyTemplate.OutputPrefixType#RAW} (no prefix).
    *     </ul>
+   *
+   * @deprecated use {@code KeyTemplates.get("RSA_SSA_PKCS1_4096_SHA512_F4_RAW")}
    */
+  @Deprecated
   public static final KeyTemplate rawRsa4096SsaPkcs1Sha512F4Template() {
     return createKeyTemplate(
         HashType.SHA512,
@@ -287,14 +321,18 @@ public final class RsaSsaPkcs1SignKeyManager
       int modulusSize,
       BigInteger publicExponent,
       KeyTemplate.OutputPrefixType prefixType) {
-    RsaSsaPkcs1Params params = RsaSsaPkcs1Params.newBuilder().setHashType(hashType).build();
-    RsaSsaPkcs1KeyFormat format =
-        RsaSsaPkcs1KeyFormat.newBuilder()
-            .setParams(params)
-            .setModulusSizeInBits(modulusSize)
-            .setPublicExponent(ByteString.copyFrom(publicExponent.toByteArray()))
-            .build();
+    RsaSsaPkcs1KeyFormat format = createKeyFormat(hashType, modulusSize, publicExponent);
     return KeyTemplate.create(
         new RsaSsaPkcs1SignKeyManager().getKeyType(), format.toByteArray(), prefixType);
+  }
+
+  private static RsaSsaPkcs1KeyFormat createKeyFormat(
+      HashType hashType, int modulusSize, BigInteger publicExponent) {
+    RsaSsaPkcs1Params params = RsaSsaPkcs1Params.newBuilder().setHashType(hashType).build();
+    return RsaSsaPkcs1KeyFormat.newBuilder()
+        .setParams(params)
+        .setModulusSizeInBits(modulusSize)
+        .setPublicExponent(ByteString.copyFrom(publicExponent.toByteArray()))
+        .build();
   }
 }

@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -41,20 +43,22 @@ class PrfConfigTest : public ::testing::Test {
 };
 
 TEST_F(PrfConfigTest, RegisterWorks) {
-  EXPECT_THAT(
-      Registry::get_key_manager<PrfSet>(HmacPrfKeyManager().get_key_type())
-          .status(),
-      StatusIs(util::error::NOT_FOUND));
+  if (IsFipsModeEnabled()) {
+    GTEST_SKIP() << "Not supported in FIPS-only mode";
+  }
+
+  EXPECT_THAT(Registry::get_key_manager<Prf>(HmacPrfKeyManager().get_key_type())
+                  .status(),
+              StatusIs(util::error::NOT_FOUND));
   EXPECT_THAT(PrfConfig::Register(), IsOk());
-  EXPECT_THAT(
-      Registry::get_key_manager<PrfSet>(HmacPrfKeyManager().get_key_type())
-          .status(),
-      IsOk());
+  EXPECT_THAT(Registry::get_key_manager<Prf>(HmacPrfKeyManager().get_key_type())
+                  .status(),
+              IsOk());
 }
 
 // FIPS-only mode tests
 TEST_F(PrfConfigTest, RegisterNonFipsTemplates) {
-  if (!kUseOnlyFips) {
+  if (!IsFipsModeEnabled() || !FIPS_mode()) {
     GTEST_SKIP() << "Only supported in FIPS-only mode";
   }
 
@@ -72,7 +76,7 @@ TEST_F(PrfConfigTest, RegisterNonFipsTemplates) {
 }
 
 TEST_F(PrfConfigTest, RegisterFipsValidTemplates) {
-  if (!kUseOnlyFips) {
+  if (!IsFipsModeEnabled() || !FIPS_mode()) {
     GTEST_SKIP() << "Only supported in FIPS-only mode";
   }
 

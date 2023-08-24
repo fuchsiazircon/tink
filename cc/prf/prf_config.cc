@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -35,7 +37,7 @@ crypto::tink::util::Status PrfConfig::Register() {
   if (!status.ok()) return status;
 
   // When using FIPS only mode do not register other key managers.
-  if (kUseOnlyFips) return util::OkStatus();
+  if (IsFipsModeEnabled()) return util::OkStatus();
 
   status = Registry::RegisterKeyTypeManager(
       absl::make_unique<HkdfPrfKeyManager>(), true);

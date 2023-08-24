@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -21,6 +23,7 @@
 #include "absl/memory/memory.h"
 #include "absl/strings/string_view.h"
 #include "tink/core/key_type_manager.h"
+#include "tink/internal/fips_utils.h"
 #include "tink/key_manager.h"
 #include "tink/subtle/common_enums.h"
 #include "tink/subtle/prf/prf_set_util.h"
@@ -42,24 +45,21 @@ namespace tink {
 
 class HmacPrfKeyManager
     : public KeyTypeManager<google::crypto::tink::HmacPrfKey,
-                            google::crypto::tink::HmacPrfKeyFormat,
-                            List<PrfSet>> {
+                            google::crypto::tink::HmacPrfKeyFormat, List<Prf>> {
  public:
-  class PrfSetFactory : public PrimitiveFactory<PrfSet> {
-    crypto::tink::util::StatusOr<std::unique_ptr<PrfSet>> Create(
+  class PrfFactory : public PrimitiveFactory<Prf> {
+    crypto::tink::util::StatusOr<std::unique_ptr<Prf>> Create(
         const google::crypto::tink::HmacPrfKey& key) const override {
-      return subtle::CreatePrfSetFromPrf(
-          subtle::CreatePrfFromStatefulMacFactory(
-              absl::make_unique<subtle::StatefulHmacBoringSslFactory>(
-                  util::Enums::ProtoToSubtle(key.params().hash()),
-                  MaxOutputLength(
-                      util::Enums::ProtoToSubtle(key.params().hash())),
-                  util::SecretDataFromStringView(key.key_value()))));
+      return subtle::CreatePrfFromStatefulMacFactory(
+          absl::make_unique<subtle::StatefulHmacBoringSslFactory>(
+              util::Enums::ProtoToSubtle(key.params().hash()),
+              MaxOutputLength(util::Enums::ProtoToSubtle(key.params().hash())),
+              util::SecretDataFromStringView(key.key_value())));
     }
   };
 
   HmacPrfKeyManager()
-      : KeyTypeManager(absl::make_unique<HmacPrfKeyManager::PrfSetFactory>()) {}
+      : KeyTypeManager(absl::make_unique<HmacPrfKeyManager::PrfFactory>()) {}
 
   uint32_t get_version() const override { return 0; }
 
@@ -95,6 +95,10 @@ class HmacPrfKeyManager
   util::StatusOr<google::crypto::tink::HmacPrfKey> DeriveKey(
       const google::crypto::tink::HmacPrfKeyFormat& hmac_prf_key_format,
       InputStream* input_stream) const override;
+
+  internal::FipsCompatibility FipsStatus() const override {
+    return internal::FipsCompatibility::kRequiresBoringCrypto;
+  }
 
  private:
   util::Status ValidateParams(

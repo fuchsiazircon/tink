@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -34,8 +36,6 @@ using ::crypto::tink::KeysetHandle;
 using ::google::crypto::tink::KeyTemplate;
 using ::grpc::ServerContext;
 using ::grpc::Status;
-
-KeysetImpl::KeysetImpl() {}
 
 // Generates a new keyset with one key from a template.
 ::grpc::Status KeysetImpl::Generate(grpc::ServerContext* context,
