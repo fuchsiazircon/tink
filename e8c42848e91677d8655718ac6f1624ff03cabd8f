@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "4f016d4e_c09f195a",
+        "filename": "cc/daead/BUILD.gn",
+        "patchSetId": 6
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2023-08-24T18:56:46Z",
+      "side": 1,
+      "message": "nit: copyright doesn\u0027t need to change b/c the file isn\u0027t new",
+      "range": {
+        "startLine": 1,
+        "startChar": 12,
+        "endLine": 1,
+        "endChar": 16
+      },
+      "revId": "e8c42848e91677d8655718ac6f1624ff03cabd8f",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
