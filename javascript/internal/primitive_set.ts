@@ -1,20 +1,13 @@
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//      http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-//
-////////////////////////////////////////////////////////////////////////////////
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import {SecurityException} from '../exception/security_exception';
 
 import {CryptoFormat} from './crypto_format';
-import {PbKeyset, PbKeyStatusType, PbOutputPrefixType} from './proto';
+import {PbKeysetKey, PbKeyStatusType, PbOutputPrefixType} from './proto';
 import {Constructor} from './util';
 
 /**
@@ -68,14 +61,14 @@ export class Entry<P> {
  * @final
  */
 export class PrimitiveSet<P> {
-  private primary_: Entry<P>|null = null;
+  private primary: Entry<P>|null = null;
 
   // Keys have to be stored as strings as two Uint8Arrays holding the same
   // digits are still different objects.
-  private readonly identifierToPrimitivesMap_: Map<string, Array<Entry<P>>>;
+  private readonly identifierToPrimitivesMap: Map<string, Array<Entry<P>>>;
 
   constructor(private readonly primitiveType: Constructor<P>) {
-    this.identifierToPrimitivesMap_ = new Map();
+    this.identifierToPrimitivesMap = new Map();
   }
 
   /**
@@ -91,7 +84,7 @@ export class PrimitiveSet<P> {
    *
    *
    */
-  addPrimitive(primitive: P, key: PbKeyset.Key): Entry<P> {
+  addPrimitive(primitive: P, key: PbKeysetKey): Entry<P> {
     if (!primitive) {
       throw new SecurityException('Primitive has to be non null.');
     }
@@ -101,7 +94,7 @@ export class PrimitiveSet<P> {
     const identifier = CryptoFormat.getOutputPrefix(key);
     const entry = new Entry(
         primitive, identifier, key.getStatus(), key.getOutputPrefixType());
-    this.addPrimitiveToMap_(entry);
+    this.addPrimitiveToMap(entry);
     return entry;
   }
 
@@ -110,7 +103,7 @@ export class PrimitiveSet<P> {
    *
    */
   getPrimary(): Entry<P>|null {
-    return this.primary_;
+    return this.primary;
   }
 
   /**
@@ -140,7 +133,7 @@ export class PrimitiveSet<P> {
           'Primary cannot be set to an entry which is ' +
           'not held by this primitive set.');
     }
-    this.primary_ = primitive;
+    this.primary = primitive;
   }
 
   /**
@@ -157,7 +150,7 @@ export class PrimitiveSet<P> {
    *
    */
   getPrimitives(identifier: Uint8Array): Array<Entry<P>> {
-    const result = this.getPrimitivesFromMap_(identifier);
+    const result = this.getPrimitivesFromMap(identifier);
     if (!result) {
       return [];
     } else {
@@ -170,27 +163,27 @@ export class PrimitiveSet<P> {
    *
    *
    */
-  private getPrimitivesFromMap_(identifier: Uint8Array|
-                                string): Array<Entry<P>>|undefined {
+  private getPrimitivesFromMap(identifier: Uint8Array|
+                               string): Array<Entry<P>>|undefined {
     if (identifier instanceof Uint8Array) {
       identifier = [...identifier].toString();
     }
-    return this.identifierToPrimitivesMap_.get(identifier);
+    return this.identifierToPrimitivesMap.get(identifier);
   }
 
   /**
    * Add primitive to map.
    *
    */
-  private addPrimitiveToMap_(entry: Entry<P>) {
+  private addPrimitiveToMap(entry: Entry<P>) {
     const identifier = entry.getIdentifier();
     const id = [...identifier].toString();
-    const existing = this.getPrimitivesFromMap_(id);
+    const existing = this.getPrimitivesFromMap(id);
     if (!existing) {
-      this.identifierToPrimitivesMap_.set(id, [entry]);
+      this.identifierToPrimitivesMap.set(id, [entry]);
     } else {
       existing.push(entry);
-      this.identifierToPrimitivesMap_.set(id, existing);
+      this.identifierToPrimitivesMap.set(id, existing);
     }
   }
 }

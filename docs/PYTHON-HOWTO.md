@@ -5,13 +5,36 @@ This document presents instructions and Python code snippets for common tasks in
 
 ## Setup instructions
 
-The Tink Python implementation is a wrapper around the C++ implementation using
-[pybind11](https://github.com/pybind/pybind11). It is therefore necessary to
-compile the project before the Python implementation is ready to use.
+The simplest way is to install a binary release from
+[PyPi](https://pypi.org/project/tink/):
+
+```shell
+pip install tink
+```
+
+Currently, this includes binary wheels for:
+
+*   Linux: Python 3.7, Python 3.8
+*   MacOs: Python 3.7, Python 3.8
+
+### Common setup issues
+
+*   If you get an error regarding the root certs when using the GCP KMS
+    integration, you will have to install the
+    [root certs](https://github.com/googleapis/google-cloud-cpp/blob/master/google/cloud/bigtable/examples/README.md#configure-grpc-root-certificates).
+
+## Building from source
+
+Tink currently supports two build systems for the use with Python:
+
+*   [Bazel](https://bazel.build/)
+*   Setuptools to create a Python package
+
+Note that in both cases you will require [Bazel](https://bazel.build/), as it is
+used to compile the wrapper around the C++ implementation which uses
+[pybind11](https://github.com/pybind/pybind11).
 
 ### Build with Bazel
-
-[Bazel](https://bazel.io) is used to build and test Tink.
 
 To build the Python implementation:
 
@@ -199,6 +222,34 @@ daead_primitive = keyset_handle.primitive(daead.DeterministicAead)
 
 # 3. Use the primitive.
 ciphertext = daead_primitive.encrypt_deterministically(plaintext, associated_data)
+```
+
+### Symmetric key encryption of streaming data
+
+You can obtain and use a
+[Streaming AEAD (Streaming Authenticated Encryption with Associated Data)](PRIMITIVES.md#streaming-authenticated-encryption-with-associated-data)
+primitive to encrypt or decrypt data streams:
+
+```python
+import tink
+from tink import streaming_aead
+
+long_plaintext = b'your data...'
+associated_data = b'context'
+
+# Register all streaming AEAD primitives
+streaming_aead.register()
+
+# 1. Get a handle to the key material
+keyset_handle = tink.new_keyset_handle(streaming_aead.streaming_aead_key_templates.AES256_CTR_HMAC_SHA256_4KB)
+
+# 2. Get the primitive.
+streaming_aead_primitive = keyset_handle.primitive(streaming_aead.StreamingAead)
+
+# 3. Use the primitive.
+output_file = open("ciphertext.out", 'wb')
+with streaming_aead_primitive.new_encrypting_stream(output_file, associated_data) as enc_stream:
+  bytes_written = enc_stream.write(long_plaintext)
 ```
 
 ### Message Authentication Code

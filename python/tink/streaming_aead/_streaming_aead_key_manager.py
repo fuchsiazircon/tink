@@ -16,48 +16,53 @@ from __future__ import division
 # Placeholder for import for type annotations
 from __future__ import print_function
 
-import typing
+import io
 from typing import Text, BinaryIO
+import six
 
 from tink import core
 from tink.cc.pybind import tink_bindings
 from tink.streaming_aead import _decrypting_stream
 from tink.streaming_aead import _encrypting_stream
-from tink.streaming_aead import _streaming_aead
+from tink.streaming_aead import _raw_streaming_aead
+from tink.streaming_aead import _streaming_aead_wrapper
 
 
-class _StreamingAeadCcToPyWrapper(_streaming_aead.StreamingAead):
-  """Transforms C++ StreamingAead into a Python primitive."""
+class _StreamingAeadCcToPyWrapper(_raw_streaming_aead.RawStreamingAead):
+  """Transforms C++ StreamingAead into a RawStreamingAead Python primitive."""
 
-  def __init__(self, cc_streaming_aead):
+  def __init__(self, cc_streaming_aead: tink_bindings.StreamingAead):
     self._cc_streaming_aead = cc_streaming_aead
 
-  @core.use_tink_errors
-  def new_encrypting_stream(self, ciphertext_destination: BinaryIO,
-                            associated_data: bytes) -> BinaryIO:
-    stream = _encrypting_stream.EncryptingStream(self._cc_streaming_aead,
-                                                 ciphertext_destination,
-                                                 associated_data)
-    return typing.cast(BinaryIO, stream)
+  def new_raw_encrypting_stream(self, ciphertext_destination: BinaryIO,
+                                associated_data: bytes) -> io.RawIOBase:
+    return _encrypting_stream.RawEncryptingStream(self._cc_streaming_aead,
+                                                  ciphertext_destination,
+                                                  associated_data)
 
-  @core.use_tink_errors
-  def new_decrypting_stream(self, ciphertext_source: BinaryIO,
-                            associated_data: bytes) -> BinaryIO:
-    stream = _decrypting_stream.DecryptingStream(self._cc_streaming_aead,
-                                                 ciphertext_source,
-                                                 associated_data)
-    return typing.cast(BinaryIO, stream)
+  def new_raw_decrypting_stream(
+      self,
+      ciphertext_source: BinaryIO,
+      associated_data: bytes,
+      close_ciphertext_source: bool) -> io.RawIOBase:
+    return _decrypting_stream.RawDecryptingStream(
+        self._cc_streaming_aead,
+        ciphertext_source,
+        associated_data,
+        close_ciphertext_source=close_ciphertext_source)
 
 
 def from_cc_registry(
-    type_url: Text) -> core.KeyManager[_streaming_aead.StreamingAead]:
+    type_url: Text) -> core.KeyManager[_raw_streaming_aead.RawStreamingAead]:
   return core.KeyManagerCcToPyWrapper(
       tink_bindings.StreamingAeadKeyManager.from_cc_registry(type_url),
-      _streaming_aead.StreamingAead, _StreamingAeadCcToPyWrapper)
+      _raw_streaming_aead.RawStreamingAead, _StreamingAeadCcToPyWrapper)
 
 
 def register() -> None:
-  """Registers all AEAD key managers and AEAD wrapper in the Registry."""
+  """Registers Streaming AEAD key managers and the wrapper in the Registry."""
+  if six.PY2:
+    raise NotImplementedError('StreamingAEAD requires Python 3.')
   tink_bindings.register()
   for ident in (
       'AesCtrHmacStreamingKey',
@@ -66,5 +71,7 @@ def register() -> None:
     type_url = 'type.googleapis.com/google.crypto.tink.{}'.format(ident)
     key_manager = core.KeyManagerCcToPyWrapper(
         tink_bindings.StreamingAeadKeyManager.from_cc_registry(type_url),
-        _streaming_aead.StreamingAead, _StreamingAeadCcToPyWrapper)
+        _raw_streaming_aead.RawStreamingAead, _StreamingAeadCcToPyWrapper)
     core.Registry.register_key_manager(key_manager, new_key_allowed=True)
+  core.Registry.register_primitive_wrapper(
+      _streaming_aead_wrapper.StreamingAeadWrapper())

@@ -32,3 +32,4 @@ source_set("tink_fips") {
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+

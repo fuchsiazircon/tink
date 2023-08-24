@@ -1,13 +1,9 @@
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//      http://www.apache.org/licenses/LICENSE-2.0
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-////////////////////////////////////////////////////////////////////////////////
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import {Aead} from '../aead/internal/aead';
 import {SecurityException} from '../exception/security_exception';
 import {HybridDecrypt} from '../hybrid/internal/hybrid_decrypt';
@@ -21,13 +17,13 @@ import * as EllipticCurves from './elliptic_curves';
  *
  * @final
  */
-export class EciesAeadHkdfHybridDecrypt implements HybridDecrypt {
+export class EciesAeadHkdfHybridDecrypt extends HybridDecrypt {
   private readonly kemRecipient_: EciesHkdfKemRecipient;
   private readonly hkdfHash_: string;
   private readonly pointFormat_: EllipticCurves.PointFormatType;
   private readonly demHelper_: EciesAeadHkdfDemHelper;
-  private readonly headerSize_: number;
-  private readonly hkdfSalt_: Uint8Array|undefined;
+  private readonly headerSize: number;
+  private readonly hkdfSalt: Uint8Array|undefined;
 
   /**
    * @param hkdfHash the name of the HMAC algorithm, accepted names
@@ -37,6 +33,7 @@ export class EciesAeadHkdfHybridDecrypt implements HybridDecrypt {
       recipientPrivateKey: JsonWebKey, kemRecipient: EciesHkdfKemRecipient,
       hkdfHash: string, pointFormat: EllipticCurves.PointFormatType,
       demHelper: EciesAeadHkdfDemHelper, opt_hkdfSalt?: Uint8Array) {
+    super();
     if (!recipientPrivateKey) {
       throw new SecurityException('Recipient private key has to be non-null.');
     }
@@ -63,8 +60,8 @@ export class EciesAeadHkdfHybridDecrypt implements HybridDecrypt {
     this.hkdfHash_ = hkdfHash;
     this.pointFormat_ = pointFormat;
     this.demHelper_ = demHelper;
-    this.headerSize_ = headerSize;
-    this.hkdfSalt_ = opt_hkdfSalt;
+    this.headerSize = headerSize;
+    this.hkdfSalt = opt_hkdfSalt;
   }
 
   /**
@@ -74,19 +71,18 @@ export class EciesAeadHkdfHybridDecrypt implements HybridDecrypt {
    * @override
    */
   async decrypt(ciphertext: Uint8Array, associatedData?: Uint8Array) {
-    if (ciphertext.length < this.headerSize_) {
+    if (ciphertext.length < this.headerSize) {
       throw new SecurityException('Ciphertext is too short.');
     }
 
     // Split the ciphertext to KEM token and AEAD ciphertext.
-    const kemToken = ciphertext.slice(0, this.headerSize_);
-    const ciphertextBody =
-        ciphertext.slice(this.headerSize_, ciphertext.length);
-    const aead = await this.getAead_(kemToken, associatedData);
+    const kemToken = ciphertext.slice(0, this.headerSize);
+    const ciphertextBody = ciphertext.slice(this.headerSize, ciphertext.length);
+    const aead = await this.getAead(kemToken, associatedData);
     return aead.decrypt(ciphertextBody);
   }
 
-  private async getAead_(
+  private async getAead(
       kemToken: Uint8Array, opt_contextInfo?: Uint8Array|null): Promise<Aead> {
     // Variable hkdfInfo is not optional for decapsulate method. Thus it should
     // be an empty array in case that it is not defined by the caller of decrypt
@@ -96,7 +92,7 @@ export class EciesAeadHkdfHybridDecrypt implements HybridDecrypt {
     }
     const symmetricKey = await this.kemRecipient_.decapsulate(
         kemToken, this.demHelper_.getDemKeySizeInBytes(), this.pointFormat_,
-        this.hkdfHash_, opt_contextInfo, this.hkdfSalt_);
+        this.hkdfHash_, opt_contextInfo, this.hkdfSalt);
     return this.demHelper_.getAead(symmetricKey);
   }
 }

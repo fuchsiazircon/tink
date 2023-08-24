@@ -6,3 +6,4 @@
 # Do not edit manually.
 
 import("//third_party/protobuf/proto_library.gni")
+
