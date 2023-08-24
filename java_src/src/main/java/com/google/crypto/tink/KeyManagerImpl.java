@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -26,13 +28,9 @@ import java.security.GeneralSecurityException;
  *
  * <p>Choosing {@code PrimitiveT} equal to {@link java.lang.Void} is valid; in this case the
  * functions {@link #getPrimitive} will throw if invoked.
- *
- * <p>TODO(tholenst): Visibility restrict to package visibility once all key managers are migrated
- * to KeyTypeManager's.
  */
 @Alpha
-public class KeyManagerImpl<PrimitiveT, KeyProtoT extends MessageLite>
-    implements KeyManager<PrimitiveT> {
+class KeyManagerImpl<PrimitiveT, KeyProtoT extends MessageLite> implements KeyManager<PrimitiveT> {
   public KeyManagerImpl(
       KeyTypeManager<KeyProtoT> keyTypeManager, Class<PrimitiveT> primitiveClass) {
     if (!keyTypeManager.supportedPrimitives().contains(primitiveClass)

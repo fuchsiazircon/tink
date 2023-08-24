@@ -29,8 +29,10 @@ import com.google.crypto.tink.proto.EcdsaSignatureEncoding;
 import com.google.crypto.tink.proto.EllipticCurveType;
 import com.google.crypto.tink.proto.HashType;
 import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
+import com.google.crypto.tink.signature.internal.SigUtil;
 import com.google.crypto.tink.subtle.EcdsaSignJce;
 import com.google.crypto.tink.subtle.EllipticCurves;
+import com.google.crypto.tink.subtle.SelfKeyTestValidators;
 import com.google.crypto.tink.subtle.Validators;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
@@ -40,6 +42,9 @@ import java.security.KeyPair;
 import java.security.interfaces.ECPrivateKey;
 import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECPoint;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * This key manager generates new {@code EcdsaPrivateKey} keys and produces new instances of {@code
@@ -58,6 +63,19 @@ public final class EcdsaSignKeyManager
                 EllipticCurves.getEcPrivateKey(
                     SigUtil.toCurveType(key.getPublicKey().getParams().getCurve()),
                     key.getKeyValue().toByteArray());
+
+            ECPublicKey publicKey =
+                EllipticCurves.getEcPublicKey(
+                    SigUtil.toCurveType(key.getPublicKey().getParams().getCurve()),
+                    key.getPublicKey().getX().toByteArray(),
+                    key.getPublicKey().getY().toByteArray());
+
+            SelfKeyTestValidators.validateEcdsa(
+                privateKey,
+                publicKey,
+                SigUtil.toHashType(key.getPublicKey().getParams().getHashType()),
+                SigUtil.toEcdsaEncoding(key.getPublicKey().getParams().getEncoding()));
+
             return new EcdsaSignJce(
                 privateKey,
                 SigUtil.toHashType(key.getPublicKey().getParams().getHashType()),
@@ -87,8 +105,7 @@ public final class EcdsaSignKeyManager
   }
 
   @Override
-  public EcdsaPrivateKey parseKey(ByteString byteString)
-      throws InvalidProtocolBufferException {
+  public EcdsaPrivateKey parseKey(ByteString byteString) throws InvalidProtocolBufferException {
     return EcdsaPrivateKey.parseFrom(byteString, ExtensionRegistryLite.getEmptyRegistry());
   }
 
@@ -137,6 +154,79 @@ public final class EcdsaSignKeyManager
             .setKeyValue(ByteString.copyFrom(privKey.getS().toByteArray()))
             .build();
       }
+
+      @Override
+      public Map<String, KeyFactory.KeyFormat<EcdsaKeyFormat>> keyFormats()
+          throws GeneralSecurityException {
+        Map<String, KeyFactory.KeyFormat<EcdsaKeyFormat>> result = new HashMap<>();
+        result.put(
+            "ECDSA_P256",
+            createKeyFormat(
+                HashType.SHA256,
+                EllipticCurveType.NIST_P256,
+                EcdsaSignatureEncoding.DER,
+                KeyTemplate.OutputPrefixType.TINK));
+        // This key template does not make sense because IEEE P1363 mandates a raw signature.
+        // It is needed to maintain backward compatibility with SignatureKeyTemplates.
+        // TODO(b/185475349): remove this in 2.0.0.
+        result.put(
+            "ECDSA_P256_IEEE_P1363",
+            createKeyFormat(
+                HashType.SHA256,
+                EllipticCurveType.NIST_P256,
+                EcdsaSignatureEncoding.IEEE_P1363,
+                KeyTemplate.OutputPrefixType.TINK));
+        result.put(
+            "ECDSA_P256_RAW",
+            createKeyFormat(
+                HashType.SHA256,
+                EllipticCurveType.NIST_P256,
+                // Using IEEE_P1363 because a raw signature is a concatenation of r and s.
+                EcdsaSignatureEncoding.IEEE_P1363,
+                KeyTemplate.OutputPrefixType.RAW));
+        // This key template is identical to ECDSA_P256_RAW.
+        // It is needed to maintain backward compatibility with SignatureKeyTemplates.
+        // TODO(b/185475349): remove this in 2.0.0.
+        result.put(
+            "ECDSA_P256_IEEE_P1363_WITHOUT_PREFIX",
+            createKeyFormat(
+                HashType.SHA256,
+                EllipticCurveType.NIST_P256,
+                // Using IEEE_P1363 because a raw signature is a concatenation of r and s.
+                EcdsaSignatureEncoding.IEEE_P1363,
+                KeyTemplate.OutputPrefixType.RAW));
+        result.put(
+            "ECDSA_P384",
+            createKeyFormat(
+                HashType.SHA512,
+                EllipticCurveType.NIST_P384,
+                EcdsaSignatureEncoding.DER,
+                KeyTemplate.OutputPrefixType.TINK));
+        // TODO(b/185475349): remove this in 2.0.0.
+        result.put(
+            "ECDSA_P384_IEEE_P1363",
+            createKeyFormat(
+                HashType.SHA512,
+                EllipticCurveType.NIST_P384,
+                EcdsaSignatureEncoding.IEEE_P1363,
+                KeyTemplate.OutputPrefixType.TINK));
+        result.put(
+            "ECDSA_P521",
+            createKeyFormat(
+                HashType.SHA512,
+                EllipticCurveType.NIST_P521,
+                EcdsaSignatureEncoding.DER,
+                KeyTemplate.OutputPrefixType.TINK));
+        // TODO(b/185475349): remove this in 2.0.0.
+        result.put(
+            "ECDSA_P521_IEEE_P1363",
+            createKeyFormat(
+                HashType.SHA512,
+                EllipticCurveType.NIST_P521,
+                EcdsaSignatureEncoding.IEEE_P1363,
+                KeyTemplate.OutputPrefixType.TINK));
+        return Collections.unmodifiableMap(result);
+      }
     };
   }
 
@@ -158,7 +248,10 @@ public final class EcdsaSignKeyManager
    *       <li>Signature encoding: DER (this is the encoding that Java uses).
    *       <li>Prefix type: {@link KeyTemplate.OutputPrefixType#TINK}.
    *     </ul>
+   *
+   * @deprecated use {@code KeyTemplates.get("ECDSA_P256")}
    */
+  @Deprecated
   public static final KeyTemplate ecdsaP256Template() {
     return createKeyTemplate(
         HashType.SHA256,
@@ -178,7 +271,9 @@ public final class EcdsaSignKeyManager
    *     </ul>
    *     Keys generated from this template create raw signatures of exactly 64 bytes. It is
    *     compatible with JWS and most other libraries.
+   * @deprecated use {@code KeyTemplates.get("ECDSA_P256_RAW")}
    */
+  @Deprecated
   public static final KeyTemplate rawEcdsaP256Template() {
     return createKeyTemplate(
         HashType.SHA256,
@@ -205,5 +300,20 @@ public final class EcdsaSignKeyManager
     EcdsaKeyFormat format = EcdsaKeyFormat.newBuilder().setParams(params).build();
     return KeyTemplate.create(
         new EcdsaSignKeyManager().getKeyType(), format.toByteArray(), prefixType);
+  }
+
+  private static KeyFactory.KeyFormat<EcdsaKeyFormat> createKeyFormat(
+      HashType hashType,
+      EllipticCurveType curve,
+      EcdsaSignatureEncoding encoding,
+      KeyTemplate.OutputPrefixType prefixType) {
+    EcdsaParams params =
+        EcdsaParams.newBuilder()
+            .setHashType(hashType)
+            .setCurve(curve)
+            .setEncoding(encoding)
+            .build();
+    EcdsaKeyFormat format = EcdsaKeyFormat.newBuilder().setParams(params).build();
+    return new KeyFactory.KeyFormat<>(format, prefixType);
   }
 }

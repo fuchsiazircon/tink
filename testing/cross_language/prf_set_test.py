@@ -1,3 +1,5 @@
+# Copyright 2020 Google LLC
+#
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
@@ -84,7 +86,10 @@ class PrfSetPythonTest(parameterized.TestCase):
     ]
     for lang in unsupported_languages:
       p = testing_servers.prf_set(lang, keyset)
-      with self.assertRaises(tink.TinkError):
+      with self.assertRaises(
+          tink.TinkError,
+          msg='Language %s supports PRF compute with %s unexpectedly' %
+          (p.lang, key_template_name)):
         p.primary().compute(b'input_data', output_length=16)
 
   @parameterized.parameters(all_prf_key_template_names())

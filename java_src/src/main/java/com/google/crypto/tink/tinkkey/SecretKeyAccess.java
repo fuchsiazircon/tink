@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -16,8 +18,10 @@ package com.google.crypto.tink.tinkkey;
 import com.google.errorprone.annotations.Immutable;
 
 /**
- * A visibility-restricted class used to generate {@code KeyAccess} instances granting secret
- * access.
+ * A class used to generate {@code KeyAccess} instances granting secret access.
+ *
+ * <p>This class can be used to keep track of places where secret keys are accessed directly in
+ * code, as opposed to indirectly via a primitive.
  **/
 @Immutable
 public final class SecretKeyAccess {

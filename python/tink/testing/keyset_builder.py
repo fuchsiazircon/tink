@@ -1,3 +1,5 @@
+# Copyright 2020 Google LLC
+#
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
@@ -117,8 +119,7 @@ class KeysetBuilder(object):
 
 def from_keyset(keyset: bytes) -> KeysetBuilder:
   """Return a KeysetBuilder for a Keyset copied from a KeysetHandle."""
-  keyset_proto = tink_pb2.Keyset()
-  keyset_proto.ParseFromString(keyset)
+  keyset_proto = tink_pb2.Keyset.FromString(keyset)
   return KeysetBuilder(keyset_proto)
 
 

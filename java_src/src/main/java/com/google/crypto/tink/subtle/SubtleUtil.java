@@ -64,6 +64,8 @@ public class SubtleUtil {
     switch (hash) {
       case SHA1:
         return "SHA-1";
+      case SHA224:
+        return "SHA-224";
       case SHA256:
         return "SHA-256";
       case SHA384:
@@ -80,13 +82,8 @@ public class SubtleUtil {
    * @return true if running on Android.
    */
   public static boolean isAndroid() {
-    try {
-      Class.forName("android.app.Application", /*initialize=*/ false, null);
-      return true;
-    } catch (Exception e) {
-      // If Application isn't loaded, it might as well not be Android.
-      return false;
-    }
+    // https://developer.android.com/reference/java/lang/System#getProperties%28%29
+    return "The Android Project".equals(System.getProperty("java.vendor"));
   }
 
   /** Returns the Android API level or -1 if Tink isn't running on Android */

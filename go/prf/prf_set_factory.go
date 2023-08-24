@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -28,6 +30,7 @@ func NewPRFSet(h *keyset.Handle) (*Set, error) {
 }
 
 // NewPRFSetWithKeyManager creates a prf.Set primitive from the given keyset handle and a custom key manager.
+// Deprecated: register the KeyManager and use New above.
 func NewPRFSetWithKeyManager(h *keyset.Handle, km registry.KeyManager) (*Set, error) {
 	ps, err := h.PrimitivesWithKeyManager(km)
 	if err != nil {
