@@ -27,13 +27,19 @@ import (
 	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
 )
 
+const (
+	intSize = 32 << (^uint(0) >> 63) // 32 or 64
+	maxInt  = 1<<(intSize-1) - 1
+)
+
 // New creates a MAC primitive from the given keyset handle.
 func New(h *keyset.Handle) (tink.MAC, error) {
 	return NewWithKeyManager(h, nil /*keyManager*/)
 }
 
 // NewWithKeyManager creates a MAC primitive from the given keyset handle and a custom key manager.
-// Deprecated: register the KeyManager and use New above.
+//
+// Deprecated: Use [New].
 func NewWithKeyManager(h *keyset.Handle, km registry.KeyManager) (tink.MAC, error) {
 	ps, err := h.PrimitivesWithKeyManager(km)
 	if err != nil {
@@ -78,6 +84,9 @@ func (m *wrappedMAC) ComputeMAC(data []byte) ([]byte, error) {
 	}
 	if m.ps.Primary.PrefixType == tinkpb.OutputPrefixType_LEGACY {
 		d := data
+		if len(d) >= maxInt {
+			return nil, fmt.Errorf("mac_factory: data too long")
+		}
 		data = make([]byte, 0, len(d)+1)
 		data = append(data, d...)
 		data = append(data, byte(0))
@@ -114,6 +123,9 @@ func (m *wrappedMAC) VerifyMAC(mac, data []byte) error {
 			}
 			if entry.PrefixType == tinkpb.OutputPrefixType_LEGACY {
 				d := data
+				if len(d) >= maxInt {
+					return fmt.Errorf("mac_factory: data too long")
+				}
 				data = make([]byte, 0, len(d)+1)
 				data = append(data, d...)
 				data = append(data, byte(0))
