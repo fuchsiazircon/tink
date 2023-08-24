@@ -22,6 +22,30 @@
       },
       "revId": "e8c42848e91677d8655718ac6f1624ff03cabd8f",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "752f66eb_3959e988",
+        "filename": "cc/daead/BUILD.gn",
+        "patchSetId": 6
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2023-08-24T19:03:11Z",
+      "side": 1,
+      "message": "The file is regenerated every time script runs",
+      "parentUuid": "4f016d4e_c09f195a",
+      "range": {
+        "startLine": 1,
+        "startChar": 12,
+        "endLine": 1,
+        "endChar": 16
+      },
+      "revId": "e8c42848e91677d8655718ac6f1624ff03cabd8f",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }
