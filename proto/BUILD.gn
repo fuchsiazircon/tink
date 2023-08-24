@@ -145,3 +145,11 @@ proto_library("xchacha20_poly1305_proto") {
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "xchacha20_poly1305.proto" ]
 }
+
+# Proto Library : hpke_proto
+proto_library("hpke_proto") {
+  cc_generator_options = "lite"
+  proto_in_dir = "//third_party/tink"
+  extra_configs = [ "//third_party/tink:tink_config" ]
+  sources = [ "hpke.proto" ]
+}
