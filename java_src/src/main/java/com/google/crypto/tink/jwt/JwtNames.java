@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -35,7 +37,8 @@ final class JwtNames {
 
   static final String HEADER_KEY_ID = "kid";
   static final String HEADER_TYPE = "typ";
-  static final String HEADER_CONTENT_TYPE = "cty";
+  static final String HEADER_CRITICAL = "crit";
+
 
   static String validate(String name) {
     if (isRegisteredName(name)) {
@@ -48,7 +51,7 @@ final class JwtNames {
     return name;
   }
 
-  private static boolean isRegisteredName(String name) {
+  static boolean isRegisteredName(String name) {
     return name.equals(CLAIM_ISSUER)
         || name.equals(CLAIM_SUBJECT)
         || name.equals(CLAIM_AUDIENCE)

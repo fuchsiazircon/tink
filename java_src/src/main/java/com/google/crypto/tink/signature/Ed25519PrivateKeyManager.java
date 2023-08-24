@@ -30,7 +30,12 @@ import com.google.crypto.tink.subtle.Validators;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
 import com.google.protobuf.InvalidProtocolBufferException;
+import java.io.IOException;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * This instance of {@code KeyManager} generates new {@code Ed25519PrivateKey} keys and produces new
@@ -111,6 +116,55 @@ public final class Ed25519PrivateKeyManager
             .setPublicKey(publicKey)
             .build();
       }
+
+      @Override
+      public Ed25519PrivateKey deriveKey(Ed25519KeyFormat format, InputStream inputStream)
+          throws GeneralSecurityException {
+        Validators.validateVersion(format.getVersion(), getVersion());
+
+        byte[] pseudorandomness = new byte[Ed25519Sign.SECRET_KEY_LEN];
+        try {
+          int read = inputStream.read(pseudorandomness);
+          if (read != Ed25519Sign.SECRET_KEY_LEN) {
+            throw new GeneralSecurityException("Not enough pseudorandomness given");
+          }
+          Ed25519Sign.KeyPair keyPair = Ed25519Sign.KeyPair.newKeyPairFromSeed(pseudorandomness);
+          Ed25519PublicKey publicKey =
+              Ed25519PublicKey.newBuilder()
+                  .setVersion(getVersion())
+                  .setKeyValue(ByteString.copyFrom(keyPair.getPublicKey()))
+                  .build();
+          return Ed25519PrivateKey.newBuilder()
+              .setVersion(getVersion())
+              .setKeyValue(ByteString.copyFrom(keyPair.getPrivateKey()))
+              .setPublicKey(publicKey)
+              .build();
+        } catch (IOException e) {
+          throw new GeneralSecurityException("Reading pseudorandomness failed", e);
+        }
+      }
+
+      @Override
+      public Map<String, KeyFactory.KeyFormat<Ed25519KeyFormat>> keyFormats()
+          throws GeneralSecurityException {
+        Map<String, KeyFactory.KeyFormat<Ed25519KeyFormat>> result = new HashMap<>();
+        result.put(
+            "ED25519",
+            new KeyFormat<>(
+                Ed25519KeyFormat.getDefaultInstance(), KeyTemplate.OutputPrefixType.TINK));
+        result.put(
+            "ED25519_RAW",
+            new KeyFormat<>(
+                Ed25519KeyFormat.getDefaultInstance(), KeyTemplate.OutputPrefixType.RAW));
+        // This is identical to ED25519_RAW.
+        // It is needed to maintain backward compatibility with SignatureKeyTemplates.
+        // TODO(b/185475349): remove this in 2.0.0.
+        result.put(
+            "ED25519WithRawOutput",
+            new KeyFormat<>(
+                Ed25519KeyFormat.getDefaultInstance(), KeyTemplate.OutputPrefixType.RAW));
+        return Collections.unmodifiableMap(result);
+      }
     };
   }
 
@@ -123,7 +177,11 @@ public final class Ed25519PrivateKeyManager
         new Ed25519PrivateKeyManager(), new Ed25519PublicKeyManager(), newKeyAllowed);
   }
 
-  /** @return A {@link KeyTemplate} that generates new instances of ED25519 keys. */
+  /**
+   * @return A {@link KeyTemplate} that generates new instances of ED25519 keys.
+   * @deprecated use {@code KeyTemplates.get("ED25519")}
+   */
+  @Deprecated
   public static final KeyTemplate ed25519Template() {
     return KeyTemplate.create(
         new Ed25519PrivateKeyManager().getKeyType(),
@@ -135,7 +193,9 @@ public final class Ed25519PrivateKeyManager
    * @return A {@link KeyTemplate} that generates new instances of Ed25519 keys. Keys generated from
    *     this template creates raw signatures of exactly 64 bytes. It's compatible with most other
    *     libraries.
+   * @deprecated use {@code KeyTemplates.get("ED25519_RAW")}
    */
+  @Deprecated
   public static final KeyTemplate rawEd25519Template() {
     return KeyTemplate.create(
         new Ed25519PrivateKeyManager().getKeyType(),

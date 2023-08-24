@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2020 Google LLC
+#
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
@@ -19,8 +21,6 @@ GO_AEAD_CLI="$ROOT_DIR/testing/go/aead_cli_go"
 JAVA_AEAD_CLI="$ROOT_DIR/testing/aead_cli_java"
 PY_AEAD_CLI="$ROOT_DIR/testing/python/aead_cli_python"
 TEST_UTIL="$ROOT_DIR/testing/cross_language/test_util.sh"
-
-# TODO(b/136245485): Update this script to use go/gbash.
 
 # Roots for GRPC
 # (https://github.com/grpc/grpc/blob/master/doc/environment_variables.md)

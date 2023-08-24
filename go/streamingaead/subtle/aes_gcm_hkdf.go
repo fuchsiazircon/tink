@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -200,16 +202,6 @@ func (d aesGCMHKDFSegmentDecrypter) DecryptSegment(segment, nonce []byte) ([]byt
 // aesGCMHKDFReader works as a wrapper around underlying io.Reader.
 type aesGCMHKDFReader struct {
 	*noncebased.Reader
-	aesGCMHKDF        *AESGCMHKDF
-	decryptedSegments uint64
-	noncePrefix       []byte
-	cipher            cipher.AEAD
-	underlyingReader  io.Reader
-
-	pt    []byte
-	ptPos int
-	ct    []byte
-	ctPos int
 }
 
 // NewDecryptingReader returns a wrapper around underlying io.Reader, such that

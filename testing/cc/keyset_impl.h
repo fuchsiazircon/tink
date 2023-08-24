@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -26,10 +28,6 @@ namespace tink_testing_api {
 // A Keyset Service.
 class KeysetImpl final : public Keyset::Service {
  public:
-  KeysetImpl();
-
-  ~KeysetImpl() override = default;
-
   // Generates a new keyset with one key from a template.
   grpc::Status Generate(grpc::ServerContext* context,
                         const KeysetGenerateRequest* request,

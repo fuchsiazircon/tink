@@ -1,3 +1,5 @@
+# Copyright 2020 Google LLC
+#
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
@@ -36,14 +38,15 @@ def setUpModule():
   streaming_aead.register()
 
 
-class StreamingAeadKeyManagerTest(parameterized.TestCase):
+def new_raw_primitive():
+  key_data = core.Registry.new_key_data(
+      streaming_aead.streaming_aead_key_templates
+      .AES128_CTR_HMAC_SHA256_4KB)
+  return core.Registry.primitive(key_data,
+                                 _raw_streaming_aead.RawStreamingAead)
 
-  def get_raw_primitive(self):
-    key_data = core.Registry.new_key_data(
-        streaming_aead.streaming_aead_key_templates
-        .AES128_CTR_HMAC_SHA256_4KB)
-    return core.Registry.primitive(key_data,
-                                   _raw_streaming_aead.RawStreamingAead)
+
+class StreamingAeadKeyManagerTest(parameterized.TestCase):
 
   def test_new_aes_gcm_hkdf_key_data(self):
     key_template = (
@@ -51,8 +54,8 @@ class StreamingAeadKeyManagerTest(parameterized.TestCase):
     key_data = core.Registry.new_key_data(key_template)
     self.assertEqual(key_data.type_url, key_template.type_url)
     self.assertEqual(key_data.key_material_type, tink_pb2.KeyData.SYMMETRIC)
-    key = aes_gcm_hkdf_streaming_pb2.AesGcmHkdfStreamingKey()
-    key.ParseFromString(key_data.value)
+    key = aes_gcm_hkdf_streaming_pb2.AesGcmHkdfStreamingKey.FromString(
+        key_data.value)
     self.assertEqual(key.version, 0)
     self.assertLen(key.key_value, 16)
     self.assertEqual(key.params.hkdf_hash_type, common_pb2.HashType.SHA256)
@@ -65,8 +68,8 @@ class StreamingAeadKeyManagerTest(parameterized.TestCase):
     key_data = core.Registry.new_key_data(key_template)
     self.assertEqual(key_data.type_url, key_template.type_url)
     self.assertEqual(key_data.key_material_type, tink_pb2.KeyData.SYMMETRIC)
-    key = aes_ctr_hmac_streaming_pb2.AesCtrHmacStreamingKey()
-    key.ParseFromString(key_data.value)
+    key = aes_ctr_hmac_streaming_pb2.AesCtrHmacStreamingKey.FromString(
+        key_data.value)
     self.assertEqual(key.version, 0)
     self.assertLen(key.key_value, 16)
     self.assertEqual(key.params.hkdf_hash_type, common_pb2.HashType.SHA256)
@@ -92,7 +95,7 @@ class StreamingAeadKeyManagerTest(parameterized.TestCase):
       core.Registry.new_key_data(key_template)
 
   def test_raw_encrypt_decrypt_readall(self):
-    raw_primitive = self.get_raw_primitive()
+    raw_primitive = new_raw_primitive()
     plaintext = b'plaintext' + B_X80
     aad = b'associated_data' + B_X80
 
@@ -114,7 +117,7 @@ class StreamingAeadKeyManagerTest(parameterized.TestCase):
       self.assertEqual(output, plaintext)
 
   def test_raw_encrypt_decrypt_read(self):
-    raw_primitive = self.get_raw_primitive()
+    raw_primitive = new_raw_primitive()
     plaintext = b'plaintext'
     aad = b'aad'
 
@@ -129,7 +132,7 @@ class StreamingAeadKeyManagerTest(parameterized.TestCase):
       self.assertEqual(ds.read(5), b'text')
 
   def test_raw_encrypt_decrypt_readinto(self):
-    raw_primitive = self.get_raw_primitive()
+    raw_primitive = new_raw_primitive()
     plaintext = b'plaintext'
     aad = b'aad'
 
@@ -149,7 +152,7 @@ class StreamingAeadKeyManagerTest(parameterized.TestCase):
       self.assertEqual(data, b'textn')
 
   def test_raw_encrypt_decrypt_empty(self):
-    raw_primitive = self.get_raw_primitive()
+    raw_primitive = new_raw_primitive()
     plaintext = b''
     aad = b''
     ct_destination = bytes_io.BytesIOWithValueAfterClose()
@@ -162,7 +165,7 @@ class StreamingAeadKeyManagerTest(parameterized.TestCase):
       self.assertEqual(ds.read(5), b'')
 
   def test_raw_read_after_eof_returns_empty_bytes(self):
-    raw_primitive = self.get_raw_primitive()
+    raw_primitive = new_raw_primitive()
     plaintext = b'plaintext' + B_X80
     aad = b'associated_data' + B_X80
 
@@ -177,7 +180,7 @@ class StreamingAeadKeyManagerTest(parameterized.TestCase):
       self.assertEqual(ds.read(100), b'')
 
   def test_raw_encrypt_decrypt_close(self):
-    raw_primitive = self.get_raw_primitive()
+    raw_primitive = new_raw_primitive()
     plaintext = b'plaintext' + B_X80
     aad = b'associated_data' + B_X80
 
@@ -204,7 +207,7 @@ class StreamingAeadKeyManagerTest(parameterized.TestCase):
       self.assertTrue(ds.closed)
 
   def test_raw_encrypt_decrypt_wrong_aad(self):
-    raw_primitive = self.get_raw_primitive()
+    raw_primitive = new_raw_primitive()
     plaintext = b'plaintext' + B_X80
     aad = b'associated_data' + B_X80
 

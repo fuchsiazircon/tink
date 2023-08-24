@@ -4,6 +4,7 @@ add_subdirectory(daead)
 add_subdirectory(hybrid)
 add_subdirectory(internal)
 add_subdirectory(mac)
+add_subdirectory(jwt)
 add_subdirectory(prf)
 add_subdirectory(signature)
 add_subdirectory(streamingaead)
@@ -97,7 +98,6 @@ set(TINK_PUBLIC_API_DEPS
   tink::core::primitive_set
   tink::core::random_access_stream
   tink::core::registry
-  tink::core::registry_impl
   tink::core::streaming_aead
   tink::core::streaming_mac
   tink::core::version
@@ -113,6 +113,7 @@ set(TINK_PUBLIC_API_DEPS
   tink::hybrid::hybrid_encrypt_factory
   tink::hybrid::hybrid_key_templates
   tink::internal::key_info
+  tink::internal::registry_impl
   tink::mac::mac_config
   tink::mac::mac_factory
   tink::mac::mac_key_templates
@@ -401,37 +402,11 @@ tink_cc_library(
   NAME registry
   SRCS registry.h
   DEPS
-    tink::core::registry_impl
+    tink::config::tink_fips
+    tink::internal::registry_impl
     tink::util::status
     tink::util::statusor
     absl::strings
-)
-
-tink_cc_library(
-  NAME registry_impl
-  SRCS
-    core/registry_impl.cc
-    core/registry_impl.h
-  DEPS
-    tink::core::catalogue
-    tink::core::key_manager
-    tink::core::key_type_manager
-    tink::core::key_manager_impl
-    tink::core::private_key_manager_impl
-    tink::core::private_key_type_manager
-    tink::core::primitive_set
-    tink::core::primitive_wrapper
-    tink::util::errors
-    tink::util::protobuf_helper
-    tink::util::status
-    tink::util::statusor
-    tink::util::validation
-    tink::proto::tink_cc_proto
-    absl::base
-    absl::memory
-    absl::optional
-    absl::strings
-    absl::synchronization
 )
 
 configure_file(version.h.templ "${TINK_VERSION_H}")
@@ -459,6 +434,7 @@ tink_cc_library(
     tink::util::errors
     tink::util::keyset_util
     tink::proto::tink_cc_proto
+    absl::base
     absl::memory
 )
 
@@ -552,6 +528,7 @@ tink_cc_library(
   DEPS
     absl::strings
     tink::core::input_stream
+    tink::internal::fips_utils
     tink::proto::tink_cc_proto
     tink::util::status
     tink::util::statusor
@@ -593,38 +570,6 @@ tink_cc_library(
 )
 
 # tests
-
-tink_cc_test(
-  NAME registry_test
-  SRCS core/registry_test.cc
-  DEPS
-    tink::core::aead
-    tink::core::catalogue
-    tink::core::crypto_format
-    tink::core::key_manager_impl
-    tink::core::key_type_manager
-    tink::core::keyset_manager
-    tink::core::registry
-    tink::aead::aead_wrapper
-    tink::aead::aes_gcm_key_manager
-    tink::hybrid::ecies_aead_hkdf_private_key_manager
-    tink::hybrid::ecies_aead_hkdf_public_key_manager
-    tink::util::istream_input_stream
-    tink::util::protobuf_helper
-    tink::util::secret_data
-    tink::util::status
-    tink::util::statusor
-    tink::util::test_keyset_handle
-    tink::util::test_util
-    tink::util::test_matchers
-    tink::proto::aes_ctr_hmac_aead_cc_proto
-    tink::proto::aes_gcm_cc_proto
-    tink::proto::common_cc_proto
-    tink::proto::ecdsa_cc_proto
-    tink::proto::tink_cc_proto
-    absl::memory
-    gmock
-)
 
 tink_cc_test(
   NAME version_test

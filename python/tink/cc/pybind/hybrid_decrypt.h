@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -13,6 +15,8 @@
 ///////////////////////////////////////////////////////////////////////////////
 #ifndef TINK_PYTHON_TINK_CC_PYBIND_HYBRID_DECRYPT_H_
 #define TINK_PYTHON_TINK_CC_PYBIND_HYBRID_DECRYPT_H_
+
+#include "pybind11/pybind11.h"
 
 namespace crypto {
 namespace tink {
