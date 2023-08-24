@@ -576,6 +576,14 @@ class BuildFileWriter(object):
   def GetTargetForInTreeDep(self, dep):
     assert (isinstance(dep, InTreeTargetRef))
     target = self._build_graph.GetTarget(dep.spec())
+
+    # We don't generate CcProtoLibTargets, so we try to dereference them to
+    # find the ProtoLibTarget that they refer to.
+    if isinstance(target, CcProtoLibTarget):
+      assert (len(target.deps()) == 1)
+      target = self._build_graph.GetTarget(target.deps()[0].spec())
+      assert (isinstance(target, ProtoLibTarget))
+
     return target
 
   def GetBuildFilePath(self, dirpath):
@@ -680,11 +688,6 @@ class GnWriter(BuildFileWriter):
       return dep.GetGnDep()
 
     target = self.GetTargetForInTreeDep(dep)
-
-    # We don't generate CcProtoLibTargets, so we try to dereference them to
-    # find the ProtoLibTarget in Tink base that they refer to.
-    if isinstance(target, CcProtoLibTarget):
-      return target.deps()[0].GetGnDep()
 
     if target in self._build_file:
       return ':{}'.format(target.name())
@@ -808,32 +811,6 @@ def main(args):
   ]
   targets, graph = FetchTargets(targets, cc_path, ignored_targets)
   WriteTargetsToGn(targets, graph, cc_path, '//third_party/tink/cc')
-
-  # Targets listed here are the Tink ProtoLibTarget lives in the Tink base instead
-  # of the CC WORKSPACE.
-  # Attempt to fetch the ProtoLibTarget that the CcProtoLibTarget depends on.
-  #
-  # This attempt should be removed upon the proto src avaliable in the CC
-  # WORKSPACE, i.e when Tink in Fuchsia is uprev to upstream/1.7.
-  tink_base_targets = [
-      '//proto:common_proto',
-      '//proto:config_proto',
-      '//proto:tink_proto',
-      '//proto:aes_gcm_siv_proto',
-      '//proto:hmac_proto',
-      '//proto:aes_siv_proto',
-      '//proto:kms_envelope_proto',
-      '//proto:kms_aead_proto',
-      '//proto:aes_eax_proto',
-      '//proto:aes_gcm_proto',
-      '//proto:aes_ctr_hmac_aead_proto',
-      '//proto:aes_cmac_proto',
-      '//proto:xchacha20_poly1305_proto',
-      '//proto:ecdsa_proto',
-      '//proto:ecies_aead_hkdf_proto',
-  ]
-  targets, graph = FetchTargets(tink_base_targets, tink_path, ignored_targets)
-  WriteTargetsToGn(targets, graph, tink_path, '//third_party/tink')
 
 if __name__ == '__main__':
   sys.exit(main(sys.argv))
