@@ -1,3 +1,5 @@
+// Copyright 2018 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -16,8 +18,11 @@
 package testutil
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/rand"
+	"encoding/gob"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -83,17 +88,79 @@ func (km *DummyAEADKeyManager) TypeURL() string {
 	return AESGCMTypeURL
 }
 
-// DummyAEAD is a dummy implementation of AEAD interface.
-type DummyAEAD struct{}
+// DummyAEAD is a dummy implementation of AEAD interface. It "encrypts" data
+// with a simple serialization capturing the dummy name, plaintext, and
+// additional data, and "decrypts" it by reversing this and checking that the
+// name and additional data match.
+type DummyAEAD struct {
+	Name string
+}
+
+type dummyAEADData struct {
+	Name           string
+	Plaintext      []byte
+	AdditionalData []byte
+}
 
 // Encrypt encrypts the plaintext.
 func (a *DummyAEAD) Encrypt(plaintext []byte, additionalData []byte) ([]byte, error) {
-	return nil, fmt.Errorf("dummy aead encrypt")
+	buf := new(bytes.Buffer)
+	encoder := gob.NewEncoder(buf)
+	err := encoder.Encode(dummyAEADData{
+		Name:           a.Name,
+		Plaintext:      plaintext,
+		AdditionalData: additionalData,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("dummy aead encrypt: %v", err)
+	}
+	return buf.Bytes(), nil
 }
 
 // Decrypt decrypts the ciphertext.
 func (a *DummyAEAD) Decrypt(ciphertext []byte, additionalData []byte) ([]byte, error) {
-	return nil, fmt.Errorf("dummy aead decrypt")
+	data := dummyAEADData{}
+	decoder := gob.NewDecoder(bytes.NewBuffer(ciphertext))
+	if err := decoder.Decode(&data); err != nil {
+		return nil, fmt.Errorf("dummy aead decrypt: invalid data: %v", err)
+	}
+	if data.Name != a.Name || !bytes.Equal(data.AdditionalData, additionalData) {
+		return nil, errors.New("dummy aead encrypt: name/additional data mismatch")
+	}
+	return data.Plaintext, nil
+}
+
+// DummySigner is a dummy implementation of the Signer interface.
+type DummySigner struct {
+	aead DummyAEAD
+}
+
+// NewDummySigner creates a new dummy signer with the specified name. The name
+// is used to pair with the DummyVerifier.
+func NewDummySigner(name string) *DummySigner {
+	return &DummySigner{DummyAEAD{Name: "dummy public key:" + name}}
+}
+
+// Sign signs data.
+func (s *DummySigner) Sign(data []byte) ([]byte, error) {
+	return s.aead.Encrypt(nil, data)
+}
+
+// DummyVerifier is a dummy implementation of the Signer interface.
+type DummyVerifier struct {
+	aead DummyAEAD
+}
+
+// Verify verifies data.
+func (v *DummyVerifier) Verify(sig, data []byte) error {
+	_, err := v.aead.Decrypt(sig, data)
+	return err
+}
+
+// NewDummyVerifier creates a new dummy verifier with the specified name. The
+// name is used to pair with the DummySigner.
+func NewDummyVerifier(name string) *DummyVerifier {
+	return &DummyVerifier{DummyAEAD{Name: "dummy public key:" + name}}
 }
 
 // DummyMAC is a dummy implementation of Mac interface.
@@ -122,17 +189,6 @@ var _ registry.KMSClient = (*DummyKMSClient)(nil)
 // Supported true if this client does support keyURI
 func (d *DummyKMSClient) Supported(keyURI string) bool {
 	return keyURI == "dummy"
-}
-
-// LoadCredentials loads the credentials in credentialPath. If credentialPath is null, loads the
-// default credentials.
-func (d *DummyKMSClient) LoadCredentials(credentialPath string) (interface{}, error) {
-	return d, nil
-}
-
-// LoadDefaultCredentials loads with the default credentials.
-func (d *DummyKMSClient) LoadDefaultCredentials() (interface{}, error) {
-	return d, nil
 }
 
 // GetAEAD gets an Aead backend by keyURI.
@@ -249,19 +305,6 @@ func NewRandomECDSAPrivateKey(hashType commonpb.HashType, curve commonpb.Ellipti
 	return NewECDSAPrivateKey(ECDSASignerKeyVersion, publicKey, priv.D.Bytes())
 }
 
-// NewRandomECDSAPrivateKeyData creates a KeyData containing an ECDSAPrivateKey with randomly generated key material.
-func NewRandomECDSAPrivateKeyData(hashType commonpb.HashType, curve commonpb.EllipticCurveType) *tinkpb.KeyData {
-	serializedKey, err := proto.Marshal(NewRandomECDSAPrivateKey(hashType, curve))
-	if err != nil {
-		log.Fatalf("failed serializing proto: %v", err)
-	}
-	return &tinkpb.KeyData{
-		TypeUrl:         ECDSASignerTypeURL,
-		Value:           serializedKey,
-		KeyMaterialType: tinkpb.KeyData_ASYMMETRIC_PRIVATE,
-	}
-}
-
 // NewRandomECDSAPublicKey creates an ECDSAPublicKey with randomly generated key material.
 func NewRandomECDSAPublicKey(hashType commonpb.HashType, curve commonpb.EllipticCurveType) *ecdsapb.EcdsaPublicKey {
 	return NewRandomECDSAPrivateKey(hashType, curve).PublicKey
@@ -290,19 +333,6 @@ func NewED25519PrivateKey() *ed25519pb.Ed25519PrivateKey {
 	}
 }
 
-// NewED25519PrivateKeyData creates a KeyData containing an ED25519PrivateKey with randomly generated key material.
-func NewED25519PrivateKeyData() *tinkpb.KeyData {
-	serializedKey, err := proto.Marshal(NewED25519PrivateKey())
-	if err != nil {
-		log.Fatalf("failed serializing proto: %v", err)
-	}
-	return &tinkpb.KeyData{
-		TypeUrl:         ED25519SignerTypeURL,
-		Value:           serializedKey,
-		KeyMaterialType: tinkpb.KeyData_ASYMMETRIC_PRIVATE,
-	}
-}
-
 // NewED25519PublicKey creates an ED25519PublicKey with randomly generated key material.
 func NewED25519PublicKey() *ed25519pb.Ed25519PublicKey {
 	return NewED25519PrivateKey().PublicKey
@@ -324,15 +354,6 @@ func NewAESGCMKeyData(keySize uint32) *tinkpb.KeyData {
 		log.Fatalf("failed serializing proto: %v", err)
 	}
 	return NewKeyData(AESGCMTypeURL, serializedKey, tinkpb.KeyData_SYMMETRIC)
-}
-
-// NewSerializedAESGCMKey creates a AESGCMKey with randomly generated key material.
-func NewSerializedAESGCMKey(keySize uint32) []byte {
-	serializedKey, err := proto.Marshal(NewAESGCMKey(AESGCMKeyVersion, keySize))
-	if err != nil {
-		panic(fmt.Sprintf("cannot marshal AESGCMKey: %s", err))
-	}
-	return serializedKey
 }
 
 // NewAESGCMKeyFormat returns a new AESGCMKeyFormat.
@@ -417,23 +438,6 @@ func NewAESCTRHMACKey(
 			},
 		},
 	}
-}
-
-// NewAESCTRHMACKeyData creates a KeyData containing a randomly generated AESCTRHMACKey.
-func NewAESCTRHMACKeyData(
-	keySize uint32,
-	hkdfHashType commonpb.HashType,
-	derivedKeySize uint32,
-	hashType commonpb.HashType,
-	tagSize uint32,
-	ciphertextSegmentSize uint32,
-) *tinkpb.KeyData {
-	key := NewAESCTRHMACKey(AESCTRHMACKeyVersion, keySize, hkdfHashType, derivedKeySize, hashType, tagSize, ciphertextSegmentSize)
-	serializedKey, err := proto.Marshal(key)
-	if err != nil {
-		log.Fatalf("failed serializing proto: %v", err)
-	}
-	return NewKeyData(AESCTRHMACTypeURL, serializedKey, tinkpb.KeyData_SYMMETRIC)
 }
 
 // NewAESCTRHMACKeyFormat returns a new AESCTRHMACKeyFormat.
@@ -645,14 +649,6 @@ func NewKeyset(primaryKeyID uint32,
 	return &tinkpb.Keyset{
 		PrimaryKeyId: primaryKeyID,
 		Key:          keys,
-	}
-}
-
-// NewEncryptedKeyset creates a new EncryptedKeyset with a specified parameters.
-func NewEncryptedKeyset(encryptedKeySet []byte, info *tinkpb.KeysetInfo) *tinkpb.EncryptedKeyset {
-	return &tinkpb.EncryptedKeyset{
-		EncryptedKeyset: encryptedKeySet,
-		KeysetInfo:      info,
 	}
 }
 

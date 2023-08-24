@@ -17,6 +17,7 @@
 package com.google.crypto.tink;
 
 import static com.google.common.truth.Truth.assertThat;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -25,11 +26,16 @@ import com.google.crypto.tink.config.TinkConfig;
 import com.google.crypto.tink.mac.MacKeyTemplates;
 import com.google.crypto.tink.proto.AesGcmKey;
 import com.google.crypto.tink.proto.AesGcmKeyFormat;
+import com.google.crypto.tink.proto.HashType;
 import com.google.crypto.tink.proto.KeyStatusType;
 import com.google.crypto.tink.proto.Keyset;
 import com.google.crypto.tink.proto.Keyset.Key;
 import com.google.crypto.tink.proto.OutputPrefixType;
 import com.google.crypto.tink.testing.TestUtil;
+import com.google.crypto.tink.tinkkey.KeyAccess;
+import com.google.crypto.tink.tinkkey.KeyHandle;
+import com.google.crypto.tink.tinkkey.SecretKeyAccess;
+import com.google.crypto.tink.tinkkey.TinkKey;
 import com.google.protobuf.ExtensionRegistryLite;
 import java.security.GeneralSecurityException;
 import org.junit.BeforeClass;
@@ -94,12 +100,11 @@ public class KeysetManagerTest {
     KeysetHandle handle = KeysetHandle.fromKeyset(
         TestUtil.createKeyset(createUnknownStatusKey(keyId)));
 
-    try {
-      KeysetManager.withKeysetHandle(handle).enable(keyId);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot enable");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).enable(keyId));
+    assertThat(e.toString()).contains("cannot enable");
   }
 
   @Test
@@ -108,12 +113,11 @@ public class KeysetManagerTest {
     KeysetHandle handle = KeysetHandle.fromKeyset(
         TestUtil.createKeyset(createDestroyedKey(keyId)));
 
-    try {
-      KeysetManager.withKeysetHandle(handle).enable(keyId);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot enable");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).enable(keyId));
+    assertThat(e.toString()).contains("cannot enable");
   }
 
   @Test
@@ -122,12 +126,11 @@ public class KeysetManagerTest {
     KeysetHandle handle = KeysetHandle.fromKeyset(
         TestUtil.createKeyset(createDisabledKey(keyId)));
 
-    try {
-      KeysetManager.withKeysetHandle(handle).enable(keyId + 1);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("key not found");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).enable(keyId + 1));
+    assertThat(e.toString()).contains("key not found");
   }
 
   @Test
@@ -156,12 +159,11 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createEnabledKey(newPrimaryKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).setPrimary(44);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("key not found");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).setPrimary(44));
+    assertThat(e.toString()).contains("key not found");
   }
 
   @Test
@@ -172,12 +174,11 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createDisabledKey(newPrimaryKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).setPrimary(newPrimaryKeyId);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot set key as primary because it's not enabled");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).setPrimary(newPrimaryKeyId));
+    assertThat(e.toString()).contains("cannot set key as primary because it's not enabled");
   }
 
   @Test
@@ -188,12 +189,11 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createDestroyedKey(newPrimaryKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).setPrimary(newPrimaryKeyId);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot set key as primary because it's not enabled");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).setPrimary(newPrimaryKeyId));
+    assertThat(e.toString()).contains("cannot set key as primary because it's not enabled");
   }
 
   @Test
@@ -204,12 +204,11 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createUnknownStatusKey(newPrimaryKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).setPrimary(newPrimaryKeyId);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot set key as primary because it's not enabled");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).setPrimary(newPrimaryKeyId));
+    assertThat(e.toString()).contains("cannot set key as primary because it's not enabled");
   }
 
   // Same tests as for setPrimary() for the deprecated promote(), which should be equivalent.
@@ -239,12 +238,11 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createEnabledKey(newPrimaryKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).promote(44);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("key not found");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).promote(44));
+    assertThat(e.toString()).contains("key not found");
   }
 
   @Test
@@ -255,12 +253,11 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createDisabledKey(newPrimaryKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).promote(newPrimaryKeyId);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot set key as primary because it's not enabled");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).promote(newPrimaryKeyId));
+    assertThat(e.toString()).contains("cannot set key as primary because it's not enabled");
   }
 
   @Test
@@ -271,12 +268,11 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createDestroyedKey(newPrimaryKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).promote(newPrimaryKeyId);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot set key as primary because it's not enabled");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).promote(newPrimaryKeyId));
+    assertThat(e.toString()).contains("cannot set key as primary because it's not enabled");
   }
 
   @Test
@@ -287,12 +283,11 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createUnknownStatusKey(newPrimaryKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).promote(newPrimaryKeyId);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot set key as primary because it's not enabled");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).promote(newPrimaryKeyId));
+    assertThat(e.toString()).contains("cannot set key as primary because it's not enabled");
   }
 
   @Test
@@ -321,12 +316,15 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createEnabledKey(otherKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).disable(primaryKeyId).getKeysetHandle().getKeyset();
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot disable the primary key");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () ->
+                KeysetManager.withKeysetHandle(handle)
+                    .disable(primaryKeyId)
+                    .getKeysetHandle()
+                    .getKeyset());
+    assertThat(e.toString()).contains("cannot disable the primary key");
   }
 
   @Test
@@ -337,12 +335,15 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createDestroyedKey(otherKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).disable(otherKeyId).getKeysetHandle().getKeyset();
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot disable key");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () ->
+                KeysetManager.withKeysetHandle(handle)
+                    .disable(otherKeyId)
+                    .getKeysetHandle()
+                    .getKeyset());
+    assertThat(e.toString()).contains("cannot disable key");
   }
 
   @Test
@@ -351,12 +352,11 @@ public class KeysetManagerTest {
     KeysetHandle handle = KeysetHandle.fromKeyset(
         TestUtil.createKeyset(createDisabledKey(keyId)));
 
-    try {
-      KeysetManager.withKeysetHandle(handle).disable(keyId + 1);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("key not found");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).disable(keyId + 1));
+    assertThat(e.toString()).contains("key not found");
   }
 
   @Test
@@ -386,12 +386,15 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createEnabledKey(otherKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).destroy(primaryKeyId).getKeysetHandle().getKeyset();
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot destroy the primary key");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () ->
+                KeysetManager.withKeysetHandle(handle)
+                    .destroy(primaryKeyId)
+                    .getKeysetHandle()
+                    .getKeyset());
+    assertThat(e.toString()).contains("cannot destroy the primary key");
   }
 
   @Test
@@ -402,12 +405,15 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createUnknownStatusKey(otherKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).destroy(otherKeyId).getKeysetHandle().getKeyset();
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot destroy key");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () ->
+                KeysetManager.withKeysetHandle(handle)
+                    .destroy(otherKeyId)
+                    .getKeysetHandle()
+                    .getKeyset());
+    assertThat(e.toString()).contains("cannot destroy key");
   }
 
   @Test
@@ -416,12 +422,11 @@ public class KeysetManagerTest {
     KeysetHandle handle = KeysetHandle.fromKeyset(
         TestUtil.createKeyset(createDisabledKey(keyId)));
 
-    try {
-      KeysetManager.withKeysetHandle(handle).destroy(keyId + 1);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("key not found");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).destroy(keyId + 1));
+    assertThat(e.toString()).contains("key not found");
   }
 
   @Test
@@ -448,12 +453,15 @@ public class KeysetManagerTest {
         TestUtil.createKeyset(
             createEnabledKey(primaryKeyId),
             createEnabledKey(otherKeyId)));
-    try {
-      KeysetManager.withKeysetHandle(handle).delete(primaryKeyId).getKeysetHandle().getKeyset();
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("cannot delete the primary key");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () ->
+                KeysetManager.withKeysetHandle(handle)
+                    .delete(primaryKeyId)
+                    .getKeysetHandle()
+                    .getKeyset());
+    assertThat(e.toString()).contains("cannot delete the primary key");
   }
 
   @Test
@@ -465,19 +473,20 @@ public class KeysetManagerTest {
             createEnabledKey(keyId1),
             createEnabledKey(keyId2)));
 
-    try {
-      KeysetManager.withKeysetHandle(handle).delete(44);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      assertThat(e.toString()).contains("key not found");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class,
+            () -> KeysetManager.withKeysetHandle(handle).delete(44));
+    assertThat(e.toString()).contains("key not found");
   }
 
   @Test
   public void testRotate_shouldAddNewKeyAndSetPrimaryKeyId() throws Exception {
     // Create a keyset that contains a single HmacKey.
-    com.google.crypto.tink.proto.KeyTemplate template = MacKeyTemplates.HMAC_SHA256_128BITTAG;
-    Keyset keyset = KeysetManager.withEmptyKeyset().rotate(template).getKeysetHandle().getKeyset();
+    KeyTemplate template = KeyTemplates.get("HMAC_SHA256_128BITTAG");
+    @SuppressWarnings("deprecation") // Need to test the deprecated function
+    Keyset keyset =
+        KeysetManager.withEmptyKeyset().rotate(template.getProto()).getKeysetHandle().getKeyset();
 
     assertThat(keyset.getKeyCount()).isEqualTo(1);
     assertThat(keyset.getPrimaryKeyId()).isEqualTo(keyset.getKey(0).getKeyId());
@@ -489,35 +498,35 @@ public class KeysetManagerTest {
     com.google.crypto.tink.proto.KeyTemplate bogus =
         TestUtil.createKeyTemplateWithNonExistingTypeUrl();
 
-    try {
-      KeysetManager.withEmptyKeyset().rotate(bogus);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      TestUtil.assertExceptionContains(e, "No key manager found for key type");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class, () -> KeysetManager.withEmptyKeyset().rotate(bogus));
+    TestUtil.assertExceptionContains(e, "No key manager found for key type");
   }
 
   @Test
   public void testRotate_existingKeyset_shouldAddNewKeyAndSetPrimaryKeyId() throws Exception {
+    @SuppressWarnings("deprecation") // Need to test the deprecated function
     KeysetHandle existing =
         KeysetManager.withEmptyKeyset()
-            .rotate(MacKeyTemplates.HMAC_SHA256_128BITTAG)
+            .rotate(KeyTemplates.get("HMAC_SHA256_128BITTAG").getProto())
             .getKeysetHandle();
+    @SuppressWarnings("deprecation") // Need to test the deprecated function
     Keyset keyset =
         KeysetManager.withKeysetHandle(existing)
-            .rotate(MacKeyTemplates.HMAC_SHA256_256BITTAG)
+            .rotate(KeyTemplates.get("HMAC_SHA256_256BITTAG").getProto())
             .getKeysetHandle()
             .getKeyset();
 
     assertThat(keyset.getKeyCount()).isEqualTo(2);
     assertThat(keyset.getPrimaryKeyId()).isEqualTo(keyset.getKey(1).getKeyId());
-    TestUtil.assertHmacKey(MacKeyTemplates.HMAC_SHA256_128BITTAG, keyset.getKey(0));
-    TestUtil.assertHmacKey(MacKeyTemplates.HMAC_SHA256_256BITTAG, keyset.getKey(1));
+    TestUtil.assertHmacKey(KeyTemplates.get("HMAC_SHA256_128BITTAG"), keyset.getKey(0));
+    TestUtil.assertHmacKey(KeyTemplates.get("HMAC_SHA256_256BITTAG"), keyset.getKey(1));
   }
 
   @Test
   public void testAdd_shouldAddNewKey() throws Exception {
-    KeyTemplate kt = AesGcmKeyManager.aes128GcmTemplate();
+    KeyTemplate kt = KeyTemplates.get("AES128_GCM");
     Keyset keyset = KeysetManager.withEmptyKeyset().add(kt).getKeysetHandle().getKeyset();
 
     assertThat(keyset.getKeyCount()).isEqualTo(1);
@@ -540,7 +549,7 @@ public class KeysetManagerTest {
   @Test
   public void testAdd_shouldAddNewKey_proto() throws Exception {
     // Create a keyset that contains a single HmacKey.
-    com.google.crypto.tink.proto.KeyTemplate template = MacKeyTemplates.HMAC_SHA256_128BITTAG;
+    KeyTemplate template = KeyTemplates.get("HMAC_SHA256_128BITTAG");
     Keyset keyset = KeysetManager.withEmptyKeyset().add(template).getKeysetHandle().getKeyset();
 
     assertThat(keyset.getKeyCount()).isEqualTo(1);
@@ -553,12 +562,10 @@ public class KeysetManagerTest {
     KeyTemplate bogus =
         KeyTemplate.create("does not exist", new byte[0], KeyTemplate.OutputPrefixType.TINK);
 
-    try {
-      KeysetManager.withEmptyKeyset().add(bogus);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      TestUtil.assertExceptionContains(e, "No key manager found for key type");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class, () -> KeysetManager.withEmptyKeyset().add(bogus));
+    TestUtil.assertExceptionContains(e, "No key manager found for key type");
   }
 
   @Test
@@ -566,12 +573,21 @@ public class KeysetManagerTest {
     com.google.crypto.tink.proto.KeyTemplate bogus =
         TestUtil.createKeyTemplateWithNonExistingTypeUrl();
 
-    try {
-      KeysetManager.withEmptyKeyset().add(bogus);
-      fail("Expected GeneralSecurityException");
-    } catch (GeneralSecurityException e) {
-      TestUtil.assertExceptionContains(e, "No key manager found for key type");
-    }
+    GeneralSecurityException e =
+        assertThrows(
+            GeneralSecurityException.class, () -> KeysetManager.withEmptyKeyset().add(bogus));
+    TestUtil.assertExceptionContains(e, "No key manager found for key type");
+  }
+
+  @Test
+  public void testAdd_protoKeyTemplateWithoutPrefix_shouldThrowException() throws Exception {
+    com.google.crypto.tink.proto.KeyTemplate templateWithoutPrefix =
+        MacKeyTemplates.createHmacKeyTemplate(32, 16, HashType.SHA256).toBuilder()
+            .setOutputPrefixType(OutputPrefixType.UNKNOWN_PREFIX)
+            .build();
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> KeysetManager.withEmptyKeyset().add(templateWithoutPrefix));
   }
 
   @Test
@@ -625,8 +641,90 @@ public class KeysetManagerTest {
 
     assertThat(keyset.getKeyCount()).isEqualTo(2);
     assertThat(keyset.getPrimaryKeyId()).isEqualTo(existingPrimaryKeyId);
-    TestUtil.assertHmacKey(MacKeyTemplates.HMAC_SHA256_128BITTAG, keyset.getKey(0));
-    TestUtil.assertHmacKey(MacKeyTemplates.HMAC_SHA256_256BITTAG, keyset.getKey(1));
+    TestUtil.assertHmacKey(KeyTemplates.get("HMAC_SHA256_128BITTAG"), keyset.getKey(0));
+    TestUtil.assertHmacKey(KeyTemplates.get("HMAC_SHA256_256BITTAG"), keyset.getKey(1));
+  }
+
+  @Test
+  public void add_newKeyset_shouldAddKey_keyHandle() throws Exception {
+    KeyTemplate kt = AesGcmKeyManager.aes128GcmTemplate();
+    KeyHandle kh = KeyHandle.createFromKey(Registry.newKeyData(kt), kt.getOutputPrefixType());
+    KeyAccess ka = SecretKeyAccess.insecureSecretAccess();
+    KeysetManager km = KeysetManager.withEmptyKeyset();
+
+    km = km.add(kh, ka);
+
+    Keyset keyset = km.getKeysetHandle().getKeyset();
+    assertThat(keyset.getKeyCount()).isEqualTo(1);
+    // No primary key because add doesn't automatically promote the new key to primary.
+    assertThat(keyset.getPrimaryKeyId()).isEqualTo(0);
+    Keyset.Key key = keyset.getKey(0);
+    assertThat(key.getStatus()).isEqualTo(KeyStatusType.ENABLED);
+    assertThat(key.getOutputPrefixType()).isEqualTo(OutputPrefixType.TINK);
+    assertThat(key.hasKeyData()).isTrue();
+    assertThat(key.getKeyData().getTypeUrl()).isEqualTo(kt.getTypeUrl());
+    AesGcmKeyFormat aesGcmKeyFormat =
+        AesGcmKeyFormat.parseFrom(kt.getValue(), ExtensionRegistryLite.getEmptyRegistry());
+    AesGcmKey aesGcmKey =
+        AesGcmKey.parseFrom(key.getKeyData().getValue(), ExtensionRegistryLite.getEmptyRegistry());
+    assertThat(aesGcmKey.getKeyValue().size()).isEqualTo(aesGcmKeyFormat.getKeySize());
+  }
+
+  @Test
+  public void add_existingKeyset_shouldAddKey_keyHandle() throws Exception {
+    KeyTemplate kt1 = AesGcmKeyManager.aes128GcmTemplate();
+    KeysetManager km = KeysetManager.withEmptyKeyset().add(kt1);
+    KeyTemplate kt2 = AesGcmKeyManager.aes256GcmTemplate();
+    KeyHandle kh = KeyHandle.createFromKey(Registry.newKeyData(kt2), kt2.getOutputPrefixType());
+    KeyAccess ka = SecretKeyAccess.insecureSecretAccess();
+
+    km = km.add(kh, ka);
+
+    Keyset keyset = km.getKeysetHandle().getKeyset();
+    assertThat(keyset.getKeyCount()).isEqualTo(2);
+    // None of the keys are primary.
+    assertThat(keyset.getPrimaryKeyId()).isEqualTo(0);
+    Keyset.Key key1 = keyset.getKey(0);
+    assertThat(key1.getStatus()).isEqualTo(KeyStatusType.ENABLED);
+    assertThat(key1.getOutputPrefixType()).isEqualTo(OutputPrefixType.TINK);
+    assertThat(key1.hasKeyData()).isTrue();
+    assertThat(key1.getKeyData().getTypeUrl()).isEqualTo(kt1.getTypeUrl());
+    AesGcmKeyFormat aesGcmKeyFormat1 =
+        AesGcmKeyFormat.parseFrom(kt1.getValue(), ExtensionRegistryLite.getEmptyRegistry());
+    AesGcmKey aesGcmKey1 =
+        AesGcmKey.parseFrom(key1.getKeyData().getValue(), ExtensionRegistryLite.getEmptyRegistry());
+    assertThat(aesGcmKey1.getKeyValue().size()).isEqualTo(aesGcmKeyFormat1.getKeySize());
+    Keyset.Key key2 = keyset.getKey(1);
+    assertThat(key2.getStatus()).isEqualTo(KeyStatusType.ENABLED);
+    assertThat(key2.getOutputPrefixType()).isEqualTo(OutputPrefixType.TINK);
+    assertThat(key2.hasKeyData()).isTrue();
+    assertThat(key2.getKeyData().getTypeUrl()).isEqualTo(kt2.getTypeUrl());
+    AesGcmKeyFormat aesGcmKeyFormat2 =
+        AesGcmKeyFormat.parseFrom(kt2.getValue(), ExtensionRegistryLite.getEmptyRegistry());
+    AesGcmKey aesGcmKey2 =
+        AesGcmKey.parseFrom(key2.getKeyData().getValue(), ExtensionRegistryLite.getEmptyRegistry());
+    assertThat(aesGcmKey2.getKeyValue().size()).isEqualTo(aesGcmKeyFormat2.getKeySize());
+  }
+
+  @Test
+  public void add_unsupportedTinkKey_shouldThrow_keyHandle() throws Exception {
+    TinkKey tk =
+        new TinkKey() {
+          @Override
+          public boolean hasSecret() {
+            return false;
+          }
+
+          @Override
+          public KeyTemplate getKeyTemplate() {
+            throw new UnsupportedOperationException();
+          }
+        };
+    KeyAccess ka = KeyAccess.publicAccess();
+    KeyHandle kh = KeyHandle.createFromKey(tk, ka);
+    KeysetManager km = KeysetManager.withEmptyKeyset();
+
+    assertThrows(UnsupportedOperationException.class, () -> km.add(kh, ka));
   }
 
   @Test
@@ -636,7 +734,7 @@ public class KeysetManagerTest {
     Keyset keyset = keysetManager.getKeysetHandle().getKeyset();
     assertThat(keyset.getKeyCount()).isEqualTo(1);
     assertThat(keyset.getPrimaryKeyId()).isEqualTo(keyId);
-    TestUtil.assertHmacKey(MacKeyTemplates.HMAC_SHA256_128BITTAG, keyset.getKey(0));
+    TestUtil.assertHmacKey(KeyTemplates.get("HMAC_SHA256_128BITTAG"), keyset.getKey(0));
   }
 
   @Test

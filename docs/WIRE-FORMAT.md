@@ -2,7 +2,7 @@
 
 <!--*
 # Document freshness: For more information, see go/fresh-source.
-freshness: { owner: 'sschmieg' reviewed: '2020-08-20' }
+freshness: { owner: 'sschmieg' reviewed: '2021-02-18' }
 *-->
 
 This is a description of Tink's wire format for keys and primitive output. The
@@ -122,7 +122,7 @@ IV || ciphertext.
 AES-GCM-HKDF uses a nonce prefix of 7 bytes to get 12 byte IVs for the segment
 encryption. The key derived is the same size as the input key material.
 
-#### Envelope Encryption
+### Envelope Encryption
 
 Envelope encryption encrypts the data with a data encryption key `DEK` using
 Tink's AEAD primitives. In addition the `DEK` is encrypted with an external

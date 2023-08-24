@@ -60,6 +60,7 @@ source_set("aead_config") {
     ":xchacha20_poly1305_key_manager",
     "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/boringssl:crypto",
     "//third_party/tink/cc/config:config_util",
     "//third_party/tink/cc/config:tink_fips",
     "//third_party/tink/cc/mac:mac_config",
@@ -78,11 +79,13 @@ source_set("aead_key_templates") {
     "aead_key_templates.h",
   ]
   public_deps = [
+    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/proto:aes_ctr_hmac_aead_proto",
     "//third_party/tink/proto:aes_eax_proto",
     "//third_party/tink/proto:aes_gcm_proto",
     "//third_party/tink/proto:aes_gcm_siv_proto",
     "//third_party/tink/proto:common_proto",
+    "//third_party/tink/proto:kms_envelope_proto",
     "//third_party/tink/proto:tink_proto",
     "//third_party/tink/proto:xchacha20_poly1305_proto",
   ]
@@ -156,6 +159,7 @@ source_set("aes_gcm_siv_key_manager") {
     "//third_party/tink/cc/subtle:aes_gcm_siv_boringssl",
     "//third_party/tink/cc/subtle:random",
     "//third_party/tink/cc/util:constants",
+    "//third_party/tink/cc/util:input_stream_util",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
@@ -218,6 +222,7 @@ source_set("xchacha20_poly1305_key_manager") {
     "//third_party/tink/cc/subtle:xchacha20_poly1305_boringssl",
     "//third_party/tink/cc/util:constants",
     "//third_party/tink/cc/util:errors",
+    "//third_party/tink/cc/util:input_stream_util",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",

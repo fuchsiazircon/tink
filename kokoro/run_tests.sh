@@ -21,14 +21,9 @@ set -e
 # Display commands to stderr.
 set -x
 
-readonly PLATFORM="$(uname | tr '[:upper:]' '[:lower:]')"
+./kokoro/copy_credentials.sh
 
-# TODO(b/140615798): Remove once fixed.
-DISABLE_GRPC_ON_MAC_OS=""
-if [[ "${PLATFORM}" == 'darwin' ]]; then
-  DISABLE_GRPC_ON_MAC_OS="-//integration/gcpkms/..."
-fi
-readonly DISABLE_GRPC_ON_MAC_OS
+readonly PLATFORM="$(uname | tr '[:upper:]' '[:lower:]')"
 
 fail_with_debug_output() {
   ls -l
@@ -38,39 +33,59 @@ fail_with_debug_output() {
 
 run_linux_tests() {
   local workspace_dir="$1"
+  shift 1
+  local manual_targets=("$@")
 
   local -a TEST_FLAGS=( --strategy=TestRunner=standalone --test_output=all )
   readonly TEST_FLAGS
   (
-    cd ${workspace_dir}
+    cd "${workspace_dir}"
     time bazel build -- ... || fail_with_debug_output
     time bazel test "${TEST_FLAGS[@]}" -- ... || fail_with_debug_output
+    if (( ${#manual_targets[@]} > 0 )); then
+      time bazel test "${TEST_FLAGS[@]}"  -- "${manual_targets[@]}" \
+        || fail_with_debug_output
+    fi
   )
 }
 
 run_all_linux_tests() {
-  # TODO(b/140615798): Remove the customized test once the issue is fixed.
-  #run_linux_tests "cc"
-  local -a TEST_FLAGS=( --strategy=TestRunner=standalone --test_output=all )
-  readonly TEST_FLAGS
-  (
-    cd cc
-    time bazel build -- ... || fail_with_debug_output
-    time bazel test "${TEST_FLAGS[@]}" -- ... ${DISABLE_GRPC_ON_MAC_OS} \
-        || fail_with_debug_output
-  )
+  run_linux_tests "cc"
   run_linux_tests "java_src"
   run_linux_tests "go"
   run_linux_tests "python"
   run_linux_tests "javascript"
-  run_linux_tests "examples/cc"
-  run_linux_tests "examples/java_src"
   run_linux_tests "tools"
   run_linux_tests "apps"
+  run_linux_tests "examples/cc"
+
+  local -a MANUAL_EXAMPLE_JAVA_TARGETS
+  if [[ -n "${KOKORO_ROOT}" ]]; then
+    MANUAL_EXAMPLE_JAVA_TARGETS=(
+      "//gcs:gcs_envelope_aead_example_test"
+      "//encryptedkeyset:encrypted_keyset_example_test"
+      "//envelopeaead:envelope_aead_example_test"
+    )
+  fi
+  readonly MANUAL_EXAMPLE_JAVA_TARGETS
+  run_linux_tests "examples/java_src" "${MANUAL_EXAMPLE_JAVA_TARGETS[@]}"
 
   ## Install Tink and its dependencies via pip for the examples/python tests.
   install_tink_via_pip
-  run_linux_tests "examples/python"
+
+  local -a MANUAL_EXAMPLE_PYTHON_TARGETS
+  if [[ -n "${KOKORO_ROOT}" ]]; then
+    MANUAL_EXAMPLE_PYTHON_TARGETS=(
+      "//gcs:gcs_envelope_aead_test_package"
+      "//gcs:gcs_envelope_aead_test"
+      "//envelope_aead:envelope_test_package"
+      "//envelope_aead:envelope_test"
+      "//encrypted_keyset:encrypted_keyset_test_package"
+      "//encrypted_keyset:encrypted_keyset_test"
+    )
+  fi
+  readonly MANUAL_EXAMPLE_PYTHON_TARGETS
+  run_linux_tests "examples/python" "${MANUAL_EXAMPLE_PYTHON_TARGETS[@]}"
 }
 
 run_macos_tests() {
@@ -105,14 +120,20 @@ install_tink_via_pip() {
   fi
   readonly PIP_FLAGS
 
+  # Set path to Tink base folder
+  export TINK_PYTHON_SETUPTOOLS_OVERRIDE_BASE_PATH="${PWD}"
+
   # Check if we can build Tink python package.
   pip3 install "${PIP_FLAGS[@]}" --upgrade pip
   pip3 install "${PIP_FLAGS[@]}" --upgrade setuptools
   pip3 install "${PIP_FLAGS[@]}" ./python
+
+  # Install dependencies for the examples/python tests
+  pip3 install "${PIP_FLAGS[@]}" google-cloud-storage
 }
 
 install_temp_protoc() {
-  local protoc_version='3.11.4'
+  local protoc_version='3.14.0'
   local protoc_platform
   case "${PLATFORM}" in
     'linux')
@@ -140,10 +161,6 @@ install_temp_protoc() {
 main() {
   # Initialization for Kokoro environments.
   if [[ -n "${KOKORO_ROOT}" ]]; then
-    # TODO(b/73748835): Workaround on Kokoro.
-    rm -f ~/.bazelrc
-
-    # TODO(b/131821833) Use the latest version of Bazel.
     use_bazel.sh $(cat .bazelversion)
 
     # Install protoc into a temporary directory.
@@ -156,6 +173,8 @@ main() {
         # Update the Python version list.
         cd /home/kbuilder/.pyenv/plugins/python-build/../..
         git pull
+        # TODO(b/187879867): Remove once pyenv issue is resolved.
+        git checkout 783870759566a77d09b426e0305bc0993a522765
       )
       eval "$(pyenv init -)"
       pyenv install -v "${PYTHON_VERSION}"
@@ -209,7 +228,7 @@ main() {
   run_all_linux_tests
 
   if [[ "${PLATFORM}" == 'darwin' ]]; then
-    # TODO(przydatek): re-enable after ObjC WORKSPACE is added.
+    # TODO(b/155060426): re-enable after ObjC WORKSPACE is added.
     # run_macos_tests
     echo "*** ObjC tests not enabled yet."
   fi

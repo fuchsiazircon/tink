@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -173,7 +175,7 @@ std::unique_ptr<InputStream> HkdfStreamingPrf::ComputePrf(
 crypto::tink::util::StatusOr<std::unique_ptr<StreamingPrf>>
 HkdfStreamingPrf::New(HashType hash, util::SecretData secret,
                       absl::string_view salt) {
-  auto status = CheckFipsCompatibility<HkdfStreamingPrf>();
+  auto status = internal::CheckFipsCompatibility<HkdfStreamingPrf>();
   if (!status.ok()) return status;
 
   if (hash != SHA256 && hash != SHA512 && hash != SHA1) {

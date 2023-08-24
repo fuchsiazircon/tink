@@ -115,7 +115,7 @@ util::StatusOr<std::unique_ptr<KeysetHandle>> KeysetHandle::ReadNoSecret(
 }
 
 util::Status KeysetHandle::Write(KeysetWriter* writer,
-                                          const Aead& master_key_aead) {
+                                 const Aead& master_key_aead) const {
   if (writer == nullptr) {
     return util::Status(util::error::INVALID_ARGUMENT,
                         "Writer must be non-null");
@@ -129,7 +129,7 @@ util::Status KeysetHandle::Write(KeysetWriter* writer,
   return writer->Write(*(encrypt_result.ValueOrDie().get()));
 }
 
-util::Status KeysetHandle::WriteNoSecret(KeysetWriter* writer) {
+util::Status KeysetHandle::WriteNoSecret(KeysetWriter* writer) const {
   if (writer == nullptr) {
     return util::Status(util::error::INVALID_ARGUMENT,
                         "Writer must be non-null");
@@ -183,6 +183,11 @@ KeysetHandle::GetPublicKeysetHandle() const {
 crypto::tink::util::StatusOr<uint32_t> KeysetHandle::AddToKeyset(
     const google::crypto::tink::KeyTemplate& key_template,
     bool as_primary, Keyset* keyset) {
+  if (key_template.output_prefix_type() ==
+      google::crypto::tink::OutputPrefixType::UNKNOWN_PREFIX) {
+    return util::Status(util::error::INVALID_ARGUMENT,
+                        "key template has unknown prefix");
+  }
   auto key_data_result = Registry::NewKeyData(key_template);
   if (!key_data_result.ok()) return key_data_result.status();
   auto key_data = std::move(key_data_result.ValueOrDie());
