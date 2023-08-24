@@ -4,8 +4,11 @@ java_test(
     name = "CreatePublicKeysetCommandTest",
     size = "small",
     srcs = ["CreatePublicKeysetCommandTest.java"],
-    data = [
-        "@tink_base//testdata:credentials",
+    data = ["//testdata/gcp:credentials"],
+    tags = [
+        "manual",
+        "no_rbe",
+        "requires-network",
     ],
     deps = [
         "//tinkey/src/main/java/com/google/crypto/tink/tinkey:create_public_keyset_command",
@@ -33,8 +36,11 @@ java_test(
     name = "CreateKeysetCommandTest",
     size = "small",
     srcs = ["CreateKeysetCommandTest.java"],
-    data = [
-        "@tink_base//testdata:credentials",
+    data = ["//testdata/gcp:credentials"],
+    tags = [
+        "manual",
+        "no_rbe",
+        "requires-network",
     ],
     deps = [
         "//tinkey/src/main/java/com/google/crypto/tink/tinkey:create_keyset_command",
@@ -53,8 +59,11 @@ java_test(
     name = "AddKeyCommandTest",
     size = "small",
     srcs = ["AddKeyCommandTest.java"],
-    data = [
-        "@tink_base//testdata:credentials",
+    data = ["//testdata/gcp:credentials"],
+    tags = [
+        "manual",
+        "no_rbe",
+        "requires-network",
     ],
     deps = [
         "//tinkey/src/main/java/com/google/crypto/tink/tinkey:add_key_command",
@@ -74,8 +83,11 @@ java_test(
     name = "RotateKeysetCommandTest",
     size = "small",
     srcs = ["RotateKeysetCommandTest.java"],
-    data = [
-        "@tink_base//testdata:credentials",
+    data = ["//testdata/gcp:credentials"],
+    tags = [
+        "manual",
+        "no_rbe",
+        "requires-network",
     ],
     deps = [
         "//tinkey/src/main/java/com/google/crypto/tink/tinkey:rotate_keyset_command",
