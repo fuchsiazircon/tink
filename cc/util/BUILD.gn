@@ -60,11 +60,11 @@ source_set("enums") {
   ]
   public_deps = [
     ":statusor",
-    "//third_party/abseil-cpp/absl/strings:strings",
-    "//third_party/tink/cc/subtle:common_enums",
     "//third_party/tink/proto:common_proto",
     "//third_party/tink/proto:ecdsa_proto",
     "//third_party/tink/proto:tink_proto",
+    "//third_party/tink/cc/subtle:common_enums",
+    "//third_party/abseil-cpp/absl/strings:strings",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -93,7 +93,10 @@ source_set("statusor") {
     "statusor.h",
     "statusor.h",
   ]
-  public_deps = [ ":status" ]
+  public_deps = [
+    ":status",
+    "//third_party/abseil-cpp/absl/status:statusor",
+  ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
@@ -133,10 +136,10 @@ source_set("input_stream_util") {
   public_deps = [
     ":secret_data",
     ":statusor",
+    "//third_party/tink/cc:input_stream",
     "//third_party/abseil-cpp/absl/algorithm:container",
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/abseil-cpp/absl/types:span",
-    "//third_party/tink/cc:input_stream",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -152,3 +155,4 @@ source_set("keyset_util") {
   public_deps = [ "//third_party/tink/proto:tink_proto" ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+

@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -77,6 +79,10 @@ class KmsEnvelopeAeadKeyManager
     key.set_version(get_version());
     *(key.mutable_params()) = key_format;
     return key;
+  }
+
+  internal::FipsCompatibility FipsStatus() const override {
+    return internal::FipsCompatibility::kNotFips;
   }
 
  private:

@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -289,8 +291,8 @@ TEST(HkdfPrfKeyManagerTest, CreatePrfSet) {
   auto key_or = HkdfPrfKeyManager().CreateKey(key_format);
   ASSERT_THAT(key_or.status(), IsOk());
 
-  StatusOr<std::unique_ptr<PrfSet>> prf_or =
-      HkdfPrfKeyManager().GetPrimitive<PrfSet>(key_or.ValueOrDie());
+  StatusOr<std::unique_ptr<Prf>> prf_or =
+      HkdfPrfKeyManager().GetPrimitive<Prf>(key_or.ValueOrDie());
 
   ASSERT_THAT(prf_or.status(), IsOk());
 
@@ -305,7 +307,7 @@ TEST(HkdfPrfKeyManagerTest, CreatePrfSet) {
       std::move(direct_streaming_prf.ValueOrDie()));
 
   util::StatusOr<std::string> output_or =
-      prf_or.ValueOrDie()->ComputePrimary("input string", 100);
+      prf_or.ValueOrDie()->Compute("input string", 100);
   util::StatusOr<std::string> direct_output_or =
       direct_prf->Compute("input string", 100);
 

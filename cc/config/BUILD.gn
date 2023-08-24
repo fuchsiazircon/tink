@@ -28,7 +28,9 @@ source_set("tink_fips") {
   public_deps = [
     "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/boringssl:crypto",
+    "//third_party/tink/cc:registry",
     "//third_party/tink/cc/util:status",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+

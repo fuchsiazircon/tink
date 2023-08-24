@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -129,4 +131,11 @@ func GetKMSClient(keyURI string) (KMSClient, error) {
 		}
 	}
 	return nil, fmt.Errorf("KMS client supporting %s not found", keyURI)
+}
+
+// ClearKMSClients removes all registered KMS clients.
+func ClearKMSClients() {
+	kmsClientsMu.Lock()
+	defer kmsClientsMu.Unlock()
+	kmsClients = []KMSClient{}
 }

@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -43,7 +45,7 @@ namespace tink {
 class HkdfPrfKeyManager
     : public KeyTypeManager<google::crypto::tink::HkdfPrfKey,
                             google::crypto::tink::HkdfPrfKeyFormat,
-                            List<StreamingPrf, PrfSet>> {
+                            List<StreamingPrf, Prf>> {
  public:
   class StreamingPrfFactory : public PrimitiveFactory<StreamingPrf> {
     crypto::tink::util::StatusOr<std::unique_ptr<StreamingPrf>> Create(
@@ -54,8 +56,8 @@ class HkdfPrfKeyManager
     }
   };
 
-  class PrfSetFactory : public PrimitiveFactory<PrfSet> {
-    crypto::tink::util::StatusOr<std::unique_ptr<PrfSet>> Create(
+  class PrfSetFactory : public PrimitiveFactory<Prf> {
+    crypto::tink::util::StatusOr<std::unique_ptr<Prf>> Create(
         const google::crypto::tink::HkdfPrfKey& key) const override {
       auto hkdf_result = subtle::HkdfStreamingPrf::New(
           crypto::tink::util::Enums::ProtoToSubtle(key.params().hash()),
@@ -63,8 +65,8 @@ class HkdfPrfKeyManager
       if (!hkdf_result.ok()) {
         return hkdf_result.status();
       }
-      return subtle::CreatePrfSetFromPrf(subtle::CreatePrfFromStreamingPrf(
-          std::move(hkdf_result.ValueOrDie())));
+      return subtle::CreatePrfFromStreamingPrf(
+          std::move(hkdf_result.ValueOrDie()));
     }
   };
 

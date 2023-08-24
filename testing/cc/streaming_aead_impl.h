@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -26,10 +28,6 @@ namespace tink_testing_api {
 // A StreamingAead Service.
 class StreamingAeadImpl final : public StreamingAead::Service {
  public:
-  StreamingAeadImpl();
-
-  ~StreamingAeadImpl() override = default;
-
   grpc::Status Encrypt(grpc::ServerContext* context,
                        const StreamingAeadEncryptRequest* request,
                        StreamingAeadEncryptResponse* response) override;

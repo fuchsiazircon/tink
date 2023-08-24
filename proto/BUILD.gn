@@ -145,3 +145,4 @@ proto_library("xchacha20_poly1305_proto") {
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "xchacha20_poly1305.proto" ]
 }
+

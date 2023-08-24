@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -31,7 +33,7 @@ namespace tink {
 //   * CordAead::Encrypt(...) uses the primary instance from the set
 //   * CordAead::Decrypt(...) uses the instance that matches the ciphertext
 //   prefix.
-class CordAeadWrapper : public PrimitiveWrapper<CordAead> {
+class CordAeadWrapper : public PrimitiveWrapper<CordAead, CordAead> {
  public:
   // Returns an Aead-primitive that uses Aead-instances provided in 'aead_set',
   // which must be non-NULL and must contain a primary instance.

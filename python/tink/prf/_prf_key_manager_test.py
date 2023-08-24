@@ -1,3 +1,5 @@
+# Copyright 2020 Google LLC
+#
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
@@ -24,13 +26,24 @@ from tink.proto import tink_pb2
 import tink
 from tink import core
 from tink import prf
+from tink.testing import helper
 
 
 def setUpModule():
   prf.register()
 
 
-class PrfSetKeyManagerTest(parameterized.TestCase):
+class PrfKeyManagerTest(parameterized.TestCase):
+
+  @parameterized.parameters([
+      ('AES_CMAC_PRF', prf.prf_key_templates.AES_CMAC),
+      ('HMAC_PRF_SHA256', prf.prf_key_templates.HMAC_SHA256),
+      ('HMAC_PRF_SHA512', prf.prf_key_templates.HMAC_SHA512),
+      ('HKDF_PRF_SHA256', prf.prf_key_templates.HKDF_SHA256)
+  ])
+  def test_template(self, template_name, template):
+    self.assertEqual(template,
+                     helper.template_from_testdata(template_name, 'prf'))
 
   def test_new_key_data_success(self):
     key_template = prf.prf_key_templates._create_hmac_key_template(
@@ -39,8 +52,7 @@ class PrfSetKeyManagerTest(parameterized.TestCase):
     key_data = key_manager.new_key_data(key_template)
     self.assertEqual(key_data.type_url, key_template.type_url)
     self.assertEqual(key_data.key_material_type, tink_pb2.KeyData.SYMMETRIC)
-    key = hmac_prf_pb2.HmacPrfKey()
-    key.ParseFromString(key_data.value)
+    key = hmac_prf_pb2.HmacPrfKey.FromString(key_data.value)
     self.assertEqual(key.version, 0)
     self.assertEqual(key.params.hash, common_pb2.SHA256)
     self.assertLen(key.key_value, 32)

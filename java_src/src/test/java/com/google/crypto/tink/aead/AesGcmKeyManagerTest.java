@@ -20,6 +20,7 @@ import static com.google.common.truth.Truth.assertThat;
 import static com.google.crypto.tink.testing.KeyTypeManagerTestUtil.testKeyTemplateCompatible;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 
 import com.google.crypto.tink.Aead;
@@ -58,12 +59,9 @@ public class AesGcmKeyManagerTest {
 
   @Test
   public void validateKeyFormat_empty() throws Exception {
-    try {
-      factory.validateKeyFormat(AesGcmKeyFormat.getDefaultInstance());
-      fail();
-    } catch (GeneralSecurityException e) {
-      // expected.
-    }
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.validateKeyFormat(AesGcmKeyFormat.getDefaultInstance()));
   }
 
   @Test
@@ -74,42 +72,24 @@ public class AesGcmKeyManagerTest {
 
   @Test
   public void validateKeyFormat_invalid() throws Exception {
-    try {
-      factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(1).build());
-      fail();
-    } catch (GeneralSecurityException e) {
-      // expected.
-    }
-    try {
-      factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(15).build());
-      fail();
-    } catch (GeneralSecurityException e) {
-      // expected.
-    }
-    try {
-      factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(17).build());
-      fail();
-    } catch (GeneralSecurityException e) {
-      // expected.
-    }
-    try {
-      factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(31).build());
-      fail();
-    } catch (GeneralSecurityException e) {
-      // expected.
-    }
-    try {
-      factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(33).build());
-      fail();
-    } catch (GeneralSecurityException e) {
-      // expected.
-    }
-    try {
-      factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(64).build());
-      fail();
-    } catch (GeneralSecurityException e) {
-      // expected.
-    }
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(1).build()));
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(15).build()));
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(17).build()));
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(31).build()));
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(33).build()));
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.validateKeyFormat(AesGcmKeyFormat.newBuilder().setKeySize(64).build()));
   }
 
   @Test
@@ -401,12 +381,9 @@ public class AesGcmKeyManagerTest {
   public void testDeriveKey_notEnoughKeyMaterial_throws() throws Exception {
     byte[] keyMaterial = Random.randBytes(31);
     AesGcmKeyFormat format = AesGcmKeyFormat.newBuilder().setVersion(0).setKeySize(32).build();
-    try {
-      factory.deriveKey(format, new ByteArrayInputStream(keyMaterial));
-      fail();
-    } catch (GeneralSecurityException e) {
-      // expected
-    }
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.deriveKey(format, new ByteArrayInputStream(keyMaterial)));
   }
 
   @Test
@@ -415,12 +392,9 @@ public class AesGcmKeyManagerTest {
 
     byte[] keyMaterial = Random.randBytes(100);
     AesGcmKeyFormat format = AesGcmKeyFormat.newBuilder().setVersion(1).setKeySize(keySize).build();
-    try {
-      factory.deriveKey(format, new ByteArrayInputStream(keyMaterial));
-      fail();
-    } catch (GeneralSecurityException e) {
-      // expected
-    }
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.deriveKey(format, new ByteArrayInputStream(keyMaterial)));
   }
 
   @Test
@@ -490,5 +464,14 @@ public class AesGcmKeyManagerTest {
     testKeyTemplateCompatible(manager, AesGcmKeyManager.rawAes128GcmTemplate());
     testKeyTemplateCompatible(manager, AesGcmKeyManager.aes256GcmTemplate());
     testKeyTemplateCompatible(manager, AesGcmKeyManager.rawAes256GcmTemplate());
+  }
+
+  @Test
+  public void testKeyFormats() throws Exception {
+    factory.validateKeyFormat(factory.keyFormats().get("AES128_GCM").keyFormat);
+    factory.validateKeyFormat(factory.keyFormats().get("AES128_GCM_RAW").keyFormat);
+
+    factory.validateKeyFormat(factory.keyFormats().get("AES256_GCM").keyFormat);
+    factory.validateKeyFormat(factory.keyFormats().get("AES256_GCM_RAW").keyFormat);
   }
 }
