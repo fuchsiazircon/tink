@@ -33,6 +33,9 @@ import com.google.protobuf.InvalidProtocolBufferException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.GeneralSecurityException;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
@@ -52,8 +55,12 @@ public final class HmacPrfKeyManager extends KeyTypeManager<HmacPrfKey> {
             switch (hash) {
               case SHA1:
                 return new PrfHmacJce("HMACSHA1", keySpec);
+              case SHA224:
+                return new PrfHmacJce("HMACSHA224", keySpec);
               case SHA256:
                 return new PrfHmacJce("HMACSHA256", keySpec);
+              case SHA384:
+                return new PrfHmacJce("HMACSHA384", keySpec);
               case SHA512:
                 return new PrfHmacJce("HMACSHA512", keySpec);
               default:
@@ -97,7 +104,9 @@ public final class HmacPrfKeyManager extends KeyTypeManager<HmacPrfKey> {
 
   private static void validateParams(HmacPrfParams params) throws GeneralSecurityException {
     if (params.getHash() != HashType.SHA1
+        && params.getHash() != HashType.SHA224
         && params.getHash() != HashType.SHA256
+        && params.getHash() != HashType.SHA384
         && params.getHash() != HashType.SHA512) {
       throw new GeneralSecurityException("unknown hash type");
     }
@@ -148,6 +157,29 @@ public final class HmacPrfKeyManager extends KeyTypeManager<HmacPrfKey> {
           throw new GeneralSecurityException("Reading pseudorandomness failed", e);
         }
       }
+
+      @Override
+      public Map<String, KeyFactory.KeyFormat<HmacPrfKeyFormat>> keyFormats()
+          throws GeneralSecurityException {
+        Map<String, KeyFactory.KeyFormat<HmacPrfKeyFormat>> result = new HashMap<>();
+        result.put(
+            "HMAC_SHA256_PRF",
+            new KeyFactory.KeyFormat<>(
+                HmacPrfKeyFormat.newBuilder()
+                    .setParams(HmacPrfParams.newBuilder().setHash(HashType.SHA256).build())
+                    .setKeySize(32)
+                    .build(),
+                KeyTemplate.OutputPrefixType.RAW));
+        result.put(
+            "HMAC_SHA512_PRF",
+            new KeyFactory.KeyFormat<>(
+                HmacPrfKeyFormat.newBuilder()
+                    .setParams(HmacPrfParams.newBuilder().setHash(HashType.SHA512).build())
+                    .setKeySize(64)
+                    .build(),
+                KeyTemplate.OutputPrefixType.RAW));
+        return Collections.unmodifiableMap(result);
+      }
     };
   }
 
@@ -165,7 +197,9 @@ public final class HmacPrfKeyManager extends KeyTypeManager<HmacPrfKey> {
    *   <li>Prefix type: {@link KeyTemplate.OutputPrefixType#RAW}
    * </ul>
    *
+   * @deprecated use {@code KeyTemplates.get("HMAC_SHA256_PRF")}
    */
+  @Deprecated
   public static final KeyTemplate hmacSha256Template() {
     return createTemplate(32, HashType.SHA256);
   }
@@ -180,7 +214,9 @@ public final class HmacPrfKeyManager extends KeyTypeManager<HmacPrfKey> {
    *   <li>Prefix type: {@link KeyTemplate.OutputPrefixType#RAW}
    * </ul>
    *
+   * @deprecated use {@code KeyTemplates.get("HMAC_SHA512_PRF")}
    */
+  @Deprecated
   public static final KeyTemplate hmacSha512Template() {
     return createTemplate(64, HashType.SHA512);
   }

@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -26,10 +28,6 @@ namespace tink_testing_api {
 // A Metadata Service.
 class MetadataImpl final : public Metadata::Service {
  public:
-  MetadataImpl();
-
-  ~MetadataImpl() override = default;
-
   // Returns server info.
   grpc::Status GetServerInfo(grpc::ServerContext* context,
                              const ServerInfoRequest* request,

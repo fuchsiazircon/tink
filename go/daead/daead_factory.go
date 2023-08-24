@@ -1,3 +1,5 @@
+// Copyright 2019 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -30,6 +32,7 @@ func New(h *keyset.Handle) (tink.DeterministicAEAD, error) {
 }
 
 // NewWithKeyManager returns a DeterministicAEAD primitive from the given keyset handle and custom key manager.
+// Deprecated: register the KeyManager and use New above.
 func NewWithKeyManager(h *keyset.Handle, km registry.KeyManager) (tink.DeterministicAEAD, error) {
 	ps, err := h.PrimitivesWithKeyManager(km)
 	if err != nil {

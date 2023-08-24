@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -20,8 +22,6 @@ namespace tink_testing_api {
 
 using ::grpc::ServerContext;
 using ::grpc::Status;
-
-MetadataImpl::MetadataImpl() {}
 
 // Returns server info.
 grpc::Status MetadataImpl::GetServerInfo(grpc::ServerContext* context,

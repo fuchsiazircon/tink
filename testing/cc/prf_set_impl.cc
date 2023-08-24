@@ -1,3 +1,5 @@
+// Copyright 2020 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -26,8 +28,6 @@ using ::crypto::tink::BinaryKeysetReader;
 using ::crypto::tink::CleartextKeysetHandle;
 using ::grpc::ServerContext;
 using ::grpc::Status;
-
-PrfSetImpl::PrfSetImpl() {}
 
 // Returns the Key Ids of the Keyset.
 ::grpc::Status PrfSetImpl::KeyIds(ServerContext* context,

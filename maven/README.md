@@ -5,7 +5,8 @@ Tink Java has 4 Maven artifacts, all are in the `com.google.crypto.tink` group.
 ### `tink`
 
 The core of Tink built for server-side applications. It only depends on
-[`org.json:json`](https://search.maven.org/artifact/org.json/json) and
+[`com.google.code.gson:gson`](https://search.maven.org/artifact/com.google.code.gson/gson)
+and
 [`com.google.protobuf:protobuf-java`](https://search.maven.org/artifact/com.google.protobuf/protobuf-java).
 
 ### `tink-android`
@@ -33,7 +34,7 @@ A plugin for the `tink` artifact that integrates Tink with GCP KMS.
 ```
 
 This command publishes latest snapshots to Maven, and their Javadocs to
-https://google.github.com/tink.
+https://google.github.io/tink.
 
 Snapshots are automatically published for every new commit to the master branch
 of https://github.com/google/tink.

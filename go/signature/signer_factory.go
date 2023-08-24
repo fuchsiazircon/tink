@@ -1,3 +1,5 @@
+// Copyright 2018 Google LLC
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -17,7 +19,6 @@ package signature
 import (
 	"fmt"
 
-	"github.com/google/tink/go/core/cryptofmt"
 	"github.com/google/tink/go/core/primitiveset"
 	"github.com/google/tink/go/core/registry"
 	"github.com/google/tink/go/keyset"
@@ -31,6 +32,7 @@ func NewSigner(h *keyset.Handle) (tink.Signer, error) {
 }
 
 // NewSignerWithKeyManager returns a Signer primitive from the given keyset handle and custom key manager.
+// Deprecated: register the KeyManager and use New above.
 func NewSignerWithKeyManager(h *keyset.Handle, km registry.KeyManager) (tink.Signer, error) {
 	ps, err := h.PrimitivesWithKeyManager(km)
 	if err != nil {
@@ -79,7 +81,7 @@ func (s *wrappedSigner) Sign(data []byte) ([]byte, error) {
 	var signedData []byte
 	if primary.PrefixType == tinkpb.OutputPrefixType_LEGACY {
 		signedData = append(signedData, data...)
-		signedData = append(signedData, cryptofmt.LegacyStartByte)
+		signedData = append(signedData, byte(0))
 	} else {
 		signedData = data
 	}

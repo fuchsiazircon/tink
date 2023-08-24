@@ -20,6 +20,9 @@ import com.google.crypto.tink.proto.KeyData;
 import com.google.crypto.tink.proto.KeyStatusType;
 import com.google.crypto.tink.proto.Keyset;
 import com.google.crypto.tink.proto.OutputPrefixType;
+import com.google.crypto.tink.tinkkey.KeyAccess;
+import com.google.crypto.tink.tinkkey.KeyHandle;
+import com.google.crypto.tink.tinkkey.ProtoKey;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import javax.annotation.concurrent.GuardedBy;
@@ -97,6 +100,28 @@ public final class KeysetManager {
   }
 
   /**
+   * Adds the input {@code KeyHandle} to the existing keyset with {@code OutputPrefixType.TINK}.
+   *
+   * @throws GeneralSecurityException if the given {@code KeyAccess} does not grant access to the
+   *     key contained in the {@code KeyHandle}.
+   * @throws UnsupportedOperationException if the {@code KeyHandle} contains a {@code TinkKey} which
+   *     is not a {@code ProtoKey}.
+   */
+  public synchronized KeysetManager add(KeyHandle keyHandle, KeyAccess access)
+      throws GeneralSecurityException {
+    ProtoKey pkey;
+    try {
+      pkey = (ProtoKey) keyHandle.getKey(access);
+    } catch (ClassCastException e) {
+      throw new UnsupportedOperationException(
+          "KeyHandles which contain TinkKeys that are not ProtoKeys are not yet supported.", e);
+    }
+    keysetBuilder.addKey(
+        createKeysetKey(pkey.getProtoKey(), KeyTemplate.toProto(pkey.getOutputPrefixType())));
+    return this;
+  }
+
+  /**
    * Generates a fresh key using {@code keyTemplate} and returns the {@code keyId} of it. In case
    * {@code asPrimary} is true the generated key will be the new primary.
    *
@@ -158,8 +183,7 @@ public final class KeysetManager {
       if (key.getKeyId() == keyId) {
         if (key.getStatus() != KeyStatusType.ENABLED
             && key.getStatus() != KeyStatusType.DISABLED) {
-          throw new GeneralSecurityException(
-              "cannot enable key with id " + keyId + " and status " + key.getStatus());
+          throw new GeneralSecurityException("cannot enable key with id " + keyId);
         }
         keysetBuilder.setKey(i, key.toBuilder().setStatus(KeyStatusType.ENABLED).build());
         return this;
@@ -183,8 +207,7 @@ public final class KeysetManager {
       if (key.getKeyId() == keyId) {
         if (key.getStatus() != KeyStatusType.ENABLED
             && key.getStatus() != KeyStatusType.DISABLED) {
-          throw new GeneralSecurityException(
-              "cannot disable key with id " + keyId + " and status " + key.getStatus());
+          throw new GeneralSecurityException("cannot disable key with id " + keyId);
         }
         keysetBuilder.setKey(i, key.toBuilder().setStatus(KeyStatusType.DISABLED).build());
         return this;
@@ -229,8 +252,7 @@ public final class KeysetManager {
         if (key.getStatus() != KeyStatusType.ENABLED
             && key.getStatus() != KeyStatusType.DISABLED
             && key.getStatus() != KeyStatusType.DESTROYED) {
-          throw new GeneralSecurityException(
-              "cannot destroy key with id " + keyId + " and status " + key.getStatus());
+          throw new GeneralSecurityException("cannot destroy key with id " + keyId);
         }
         keysetBuilder.setKey(
             i, key.toBuilder().setStatus(KeyStatusType.DESTROYED).clearKeyData().build());
@@ -242,11 +264,14 @@ public final class KeysetManager {
 
   private synchronized Keyset.Key newKey(com.google.crypto.tink.proto.KeyTemplate keyTemplate)
       throws GeneralSecurityException {
-    KeyData keyData = Registry.newKeyData(keyTemplate);
+    return createKeysetKey(Registry.newKeyData(keyTemplate), keyTemplate.getOutputPrefixType());
+  }
+
+  private synchronized Keyset.Key createKeysetKey(
+      KeyData keyData, OutputPrefixType outputPrefixType) throws GeneralSecurityException {
     int keyId = newKeyId();
-    OutputPrefixType outputPrefixType = keyTemplate.getOutputPrefixType();
     if (outputPrefixType == OutputPrefixType.UNKNOWN_PREFIX) {
-      outputPrefixType = OutputPrefixType.TINK;
+      throw new GeneralSecurityException("unknown output prefix type");
     }
     return Keyset.Key.newBuilder()
         .setKeyData(keyData)
