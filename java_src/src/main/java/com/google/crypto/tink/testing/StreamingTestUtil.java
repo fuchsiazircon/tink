@@ -16,6 +16,7 @@
 
 package com.google.crypto.tink.testing;
 
+import static java.lang.Math.min;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -64,6 +65,10 @@ public class StreamingTestUtil {
 
     public SeekableByteBufferChannel(byte[] bytes) {
       super(bytes);
+    }
+
+    public SeekableByteBufferChannel(byte[] bytes, int maxChunkSize) {
+      super(bytes, maxChunkSize);
     }
 
     @Override
@@ -117,6 +122,8 @@ public class StreamingTestUtil {
    */
   public static class ByteBufferChannel implements ReadableByteChannel {
     final ByteBuffer buffer;
+    private final boolean noDataEveryOtherRead;
+    private boolean returnDataOnNextRead;
 
     /**
      * Defines the maximal size of a chunk that is transferred with a single write. This can be used
@@ -129,21 +136,32 @@ public class StreamingTestUtil {
     private boolean isopen;
 
     public ByteBufferChannel(ByteBuffer buffer) {
-      this.buffer = buffer.duplicate();
-      maxChunkSize = java.lang.Integer.MAX_VALUE;
-      isopen = true;
+      this(buffer, java.lang.Integer.MAX_VALUE);
     }
 
     public ByteBufferChannel(ByteBuffer buffer, int maxChunkSize) {
+      this(buffer, maxChunkSize, /* noDataEveryOtherRead= */ false);
+    }
+
+    public ByteBufferChannel(ByteBuffer buffer, int maxChunkSize, boolean noDataEveryOtherRead) {
       this.buffer = buffer.duplicate();
       this.maxChunkSize = maxChunkSize;
       isopen = true;
+      this.noDataEveryOtherRead = noDataEveryOtherRead;
+      // when noDataEveryOtherRead, then the first read should already not return any data.
+      this.returnDataOnNextRead = !noDataEveryOtherRead;
     }
 
     public ByteBufferChannel(byte[] bytes) {
-      this.buffer = ByteBuffer.wrap(bytes);
-      maxChunkSize = java.lang.Integer.MAX_VALUE;
-      isopen = true;
+      this(ByteBuffer.wrap(bytes));
+    }
+
+    public ByteBufferChannel(byte[] bytes, int maxChunkSize) {
+      this(ByteBuffer.wrap(bytes), maxChunkSize);
+    }
+
+    public ByteBufferChannel(byte[] bytes, int maxChunkSize, boolean noDataEveryOtherRead) {
+      this(ByteBuffer.wrap(bytes), maxChunkSize, noDataEveryOtherRead);
     }
 
     void checkIsOpen() throws ClosedChannelException {
@@ -155,6 +173,13 @@ public class StreamingTestUtil {
     @Override
     public synchronized int read(ByteBuffer dst) throws IOException {
       checkIsOpen();
+      if (this.noDataEveryOtherRead) {
+        boolean returnData = this.returnDataOnNextRead;
+        this.returnDataOnNextRead = !this.returnDataOnNextRead;
+        if (!returnData) {
+          return 0;
+        }
+      }
       if (buffer.remaining() == 0) {
         return -1;
       }
@@ -250,6 +275,33 @@ public class StreamingTestUtil {
     }
   }
 
+  /**
+   * Implements a ByteArrayInputStream that returns only small chunks for testing.
+   */
+  public static class SmallChunksByteArrayInputStream extends ByteArrayInputStream {
+    final int maxChunkSize;
+
+    SmallChunksByteArrayInputStream(byte[] data, int maxChunkSize) {
+      super(data);
+      this.maxChunkSize = maxChunkSize;
+    }
+
+    @Override
+    public synchronized int available() {
+      return min(maxChunkSize, super.available());
+    }
+
+    @Override
+    public synchronized int read(byte[] b) {
+      return super.read(b, 0, min(b.length, maxChunkSize));
+    }
+
+    @Override
+    public synchronized int read(byte[] b, int off, int len){
+      return super.read(b, off, min(len, maxChunkSize));
+    }
+  }
+
   /** Returns a plaintext of a given size. */
   public static byte[] generatePlaintext(int size) {
     byte[] plaintext = new byte[size];
@@ -332,6 +384,20 @@ public class StreamingTestUtil {
       TestUtil.assertByteArrayEquals(plaintext, decrypted.array());
     }
 
+    // Decrypt ciphertext via ReadableByteChannel, using a very small chunck size.
+    {
+      ByteBufferChannel ciphertextChannel = new ByteBufferChannel(
+          ciphertext.toByteArray(), /* */10, true);
+      ReadableByteChannel decChannel =
+          decryptionStreamingAead.newDecryptingChannel(ciphertextChannel, aad);
+      ByteBuffer decrypted = ByteBuffer.allocate(plaintext.length);
+      do {
+        int unused = decChannel.read(decrypted);
+      } while (decrypted.hasRemaining());
+      // Compare results;
+      TestUtil.assertByteArrayEquals(plaintext, decrypted.array());
+    }
+
     // Decrypt ciphertext via SeekableByteChannel.
     {
       SeekableByteChannel ciphertextChannel =
@@ -345,9 +411,55 @@ public class StreamingTestUtil {
       TestUtil.assertByteArrayEquals(plaintext, decrypted.array());
     }
 
+    // Decrypt ciphertext via SeekableByteChannel, using a very small chunck size.
+    {
+      SeekableByteChannel ciphertextChannel =
+          new SeekableByteBufferChannel(ciphertext.toByteArray(), 10);
+      SeekableByteChannel decChannel =
+          decryptionStreamingAead.newSeekableDecryptingChannel(ciphertextChannel, aad);
+      ByteBuffer decrypted = ByteBuffer.allocate(plaintext.length);
+      do {
+        int unused = decChannel.read(decrypted);
+      } while (decrypted.hasRemaining());
+      // Compare results;
+      TestUtil.assertByteArrayEquals(plaintext, decrypted.array());
+    }
+
+    // Decrypt ciphertext via SeekableByteChannel, setting position
+    if (plaintext.length > 5) {
+      SeekableByteChannel ciphertextChannel =
+          new SeekableByteBufferChannel(ciphertext.toByteArray(), 10);
+      SeekableByteChannel decChannel =
+          decryptionStreamingAead.newSeekableDecryptingChannel(ciphertextChannel, aad);
+      decChannel.position(5);
+      assertEquals(5, decChannel.position());
+
+      ByteBuffer decrypted = ByteBuffer.allocate(plaintext.length - 5);
+      do {
+        int unused = decChannel.read(decrypted);
+      } while (decrypted.hasRemaining());
+      // Compare results;
+      TestUtil.assertByteArrayEquals(
+          Arrays.copyOfRange(plaintext, 5, plaintext.length),
+          decrypted.array());
+    }
+
     // Decrypt ciphertext via InputStream.
     {
       InputStream ctStream = new ByteArrayInputStream(ciphertext.toByteArray());
+      InputStream decStream = decryptionStreamingAead.newDecryptingStream(ctStream, aad);
+      byte[] decrypted = new byte[plaintext.length];
+      int decryptedLength = decStream.read(decrypted);
+
+      // Compare results;
+      assertEquals("Decrypted length should be equal to plaintext length", decryptedLength,
+          plaintext.length);
+      TestUtil.assertByteArrayEquals(plaintext, decrypted);
+    }
+
+    // Decrypt ciphertext via SmallChunksByteArrayInputStream.
+    {
+      InputStream ctStream = new SmallChunksByteArrayInputStream(ciphertext.toByteArray(), 10);
       InputStream decStream = decryptionStreamingAead.newDecryptingStream(ctStream, aad);
       byte[] decrypted = new byte[plaintext.length];
       int decryptedLength = decStream.read(decrypted);
