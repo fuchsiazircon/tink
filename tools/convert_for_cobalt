@@ -821,6 +821,7 @@ def main(args):
       '//proto:tink_proto',
       '//proto:aes_gcm_siv_proto',
       '//proto:hmac_proto',
+      '//proto:aes_siv_proto',
       '//proto:kms_envelope_proto',
       '//proto:kms_aead_proto',
       '//proto:aes_eax_proto',

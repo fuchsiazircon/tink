@@ -29,6 +29,18 @@ source_set("aead") {
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
+# CC Library : deterministic_aead
+source_set("deterministic_aead") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "deterministic_aead.h" ]
+  public_deps = [
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
 # CC Library : hybrid_decrypt
 source_set("hybrid_decrypt") {
   configs += [ "//build/config:no_rtti" ]
@@ -252,6 +264,7 @@ source_set("keyset_handle") {
     ":primitive_set",
     ":registry",
     "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/tink/cc/internal:key_info",
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:keyset_util",
     "//third_party/tink/proto:tink_proto",

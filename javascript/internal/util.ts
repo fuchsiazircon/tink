@@ -1,21 +1,14 @@
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//      http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-//
-////////////////////////////////////////////////////////////////////////////////
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import {SecurityException} from '../exception/security_exception';
 import * as Bytes from '../subtle/bytes';
 import * as EllipticCurves from '../subtle/elliptic_curves';
 
-import {PbEllipticCurveType, PbHashType, PbKeyset, PbKeyStatusType, PbOutputPrefixType, PbPointFormat} from './proto';
+import {PbEllipticCurveType, PbHashType, PbKeyset, PbKeysetKey, PbKeyStatusType, PbOutputPrefixType, PbPointFormat} from './proto';
 
 /**
  * A type representing the constructor function for a given class. Unlike
@@ -25,11 +18,17 @@ import {PbEllipticCurveType, PbHashType, PbKeyset, PbKeyStatusType, PbOutputPref
  */
 export type Constructor<T> = Function&{prototype: T};
 
+/** Like the `instanceof` operator, but works with `Constructor`. */
+export function isInstanceOf<T>(
+    value: unknown, ctor: Constructor<T>): value is T {
+  return value instanceof ctor;
+}
+
 /**
  * Validates the given key and throws SecurityException if it is invalid.
  *
  */
-export function validateKey(key: PbKeyset.Key) {
+export function validateKey(key: PbKeysetKey) {
   if (!key) {
     throw new SecurityException('Key should be non null.');
   }
