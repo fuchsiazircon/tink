@@ -11,44 +11,54 @@
 # limitations under the License.
 """Cross-language tests for the DeterministicAead primitive."""
 
+# Placeholder for import for type annotations
+from typing import Iterable, Text
+
 from absl.testing import absltest
 from absl.testing import parameterized
 
 import tink
 from tink import daead
-from tink.proto import tink_pb2
-from util import keyset_builder
+from tink.testing import keyset_builder
 from util import supported_key_types
 from util import testing_servers
 
 SUPPORTED_LANGUAGES = testing_servers.SUPPORTED_LANGUAGES_BY_PRIMITIVE['daead']
+TEMPLATE = daead.deterministic_aead_key_templates.AES256_SIV
+KEY_ROTATION_TEMPLATES = [TEMPLATE,
+                          keyset_builder.raw_template(TEMPLATE)]
 
 
 def key_rotation_test_cases():
   for enc_lang in SUPPORTED_LANGUAGES:
     for dec_lang in SUPPORTED_LANGUAGES:
-      for prefix in [tink_pb2.RAW, tink_pb2.TINK]:
-        daead_templates = daead.deterministic_aead_key_templates
-        old_key_tmpl = daead_templates.create_aes_siv_key_template(64)
-        old_key_tmpl.output_prefix_type = prefix
-        new_key_tmpl = daead.deterministic_aead_key_templates.AES256_SIV
-        yield (enc_lang, dec_lang, old_key_tmpl, new_key_tmpl)
+      for old_key_tmpl in KEY_ROTATION_TEMPLATES:
+        for new_key_tmpl in KEY_ROTATION_TEMPLATES:
+          yield (enc_lang, dec_lang, old_key_tmpl, new_key_tmpl)
 
 
 def setUpModule():
   daead.register()
-  testing_servers.start()
+  testing_servers.start('deterministic_aead')
 
 
 def tearDownModule():
   testing_servers.stop()
 
 
+def all_deterministic_aead_key_template_names() -> Iterable[Text]:
+  """Yields all Deterministic AEAD key template names."""
+  for key_type in supported_key_types.DAEAD_KEY_TYPES:
+    for key_template_name in supported_key_types.KEY_TEMPLATE_NAMES[key_type]:
+      yield key_template_name
+
+
 class DeterministicAeadTest(parameterized.TestCase):
 
-  @parameterized.parameters(
-      supported_key_types.test_cases(supported_key_types.DAEAD_KEY_TYPES))
-  def test_encrypt_decrypt(self, key_template_name, supported_langs):
+  @parameterized.parameters(all_deterministic_aead_key_template_names())
+  def test_encrypt_decrypt(self, key_template_name):
+    supported_langs = supported_key_types.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
+        key_template_name]
     self.assertNotEmpty(supported_langs)
     key_template = supported_key_types.KEY_TEMPLATE[key_template_name]
     # Take the first supported language to generate the keyset.

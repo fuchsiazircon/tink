@@ -1,13 +1,9 @@
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//      http://www.apache.org/licenses/LICENSE-2.0
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-////////////////////////////////////////////////////////////////////////////////
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import {SecurityException} from '../exception/security_exception';
 import {PublicKeySign} from '../signature/internal/public_key_sign';
 
@@ -19,8 +15,8 @@ import * as Validators from './validators';
  *
  * @final
  */
-export class EcdsaSign implements PublicKeySign {
-  private readonly encoding_: EllipticCurves.EcdsaSignatureEncodingType;
+export class EcdsaSign extends PublicKeySign {
+  private readonly encoding: EllipticCurves.EcdsaSignatureEncodingType;
 
   /**
    * @param opt_encoding The
@@ -29,10 +25,11 @@ export class EcdsaSign implements PublicKeySign {
   constructor(
       private readonly key: CryptoKey, private readonly hash: string,
       opt_encoding?: EllipticCurves.EcdsaSignatureEncodingType|null) {
+    super();
     if (!opt_encoding) {
       opt_encoding = EllipticCurves.EcdsaSignatureEncodingType.IEEE_P1363;
     }
-    this.encoding_ = opt_encoding;
+    this.encoding = opt_encoding;
   }
 
   /**
@@ -42,7 +39,7 @@ export class EcdsaSign implements PublicKeySign {
     Validators.requireUint8Array(message);
     const signature = await window.crypto.subtle.sign(
         {name: 'ECDSA', hash: {name: this.hash}}, this.key, message);
-    if (this.encoding_ == EllipticCurves.EcdsaSignatureEncodingType.DER) {
+    if (this.encoding === EllipticCurves.EcdsaSignatureEncodingType.DER) {
       return EllipticCurves.ecdsaIeee2Der(new Uint8Array(signature));
     }
     return new Uint8Array(signature);

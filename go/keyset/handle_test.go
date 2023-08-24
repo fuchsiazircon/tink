@@ -141,7 +141,7 @@ func TestWithNoSecretsFunctionsFailWhenUnknownKeyMaterial(t *testing.T) {
 }
 
 func TestWithNoSecretsFunctionsFailWithAsymmetricPrivateKeyMaterial(t *testing.T) {
-	// Create a keyset containing secret key material (symmetric)
+	// Create a keyset containing secret key material (asymmetric)
 	keyData := testutil.NewKeyData("some type url", []byte{0}, tinkpb.KeyData_ASYMMETRIC_PRIVATE)
 	key := testutil.NewKey(keyData, tinkpb.KeyStatusType_ENABLED, 1, tinkpb.OutputPrefixType_TINK)
 	ks := testutil.NewKeyset(1, []*tinkpb.Keyset_Key{key})
@@ -153,5 +153,17 @@ func TestWithNoSecretsFunctionsFailWithAsymmetricPrivateKeyMaterial(t *testing.T
 
 	if _, err := keyset.ReadWithNoSecrets(&keyset.MemReaderWriter{Keyset: testkeyset.KeysetMaterial(h)}); err == nil {
 		t.Error("keyset.ReadWithNoSecrets should fail when importing secret key material")
+	}
+}
+
+func TestKeysetInfo(t *testing.T) {
+	kt := mac.HMACSHA256Tag128KeyTemplate()
+	kh, err := keyset.NewHandle(kt)
+	if err != nil {
+		t.Errorf("unexpected error: %s", err)
+	}
+	info := kh.KeysetInfo()
+	if info.PrimaryKeyId != info.KeyInfo[0].KeyId {
+		t.Errorf("Expected primary key id: %d, but got: %d", info.KeyInfo[0].KeyId, info.PrimaryKeyId)
 	}
 }

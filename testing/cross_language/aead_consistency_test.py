@@ -9,7 +9,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Cross-language consistency tests for AEAD."""
+"""Cross-language consistency tests for AEAD.
+
+These tests generate different kind of AEAD keysets, some are valid, some are
+invalid. The test succeeds if all implementation treat the keyset consistently,
+so either encryption/decryption works as expected, or the keyset is rejected.
+"""
 
 import itertools
 
@@ -49,7 +54,7 @@ FAILS_BUT_SHOULD_SUCCEED = [
 
 def setUpModule():
   aead.register()
-  testing_servers.start()
+  testing_servers.start('aead_consistency')
 
 
 def tearDownModule():
@@ -151,14 +156,20 @@ def aes_ctr_hmac_aead_key_test_cases():
 
 
 class AeadKeyConsistencyTest(parameterized.TestCase):
+  """Tests that all implementation treat all generated keyset in the same way.
+
+  We only consider keyset with single keys. This should be fine, since most
+  inconsistencies between languages will occur in the key validation, and
+  that is done for each key independently.
+  """
 
   @parameterized.parameters(
       itertools.chain(aes_eax_key_test_cases(),
                       aes_gcm_key_test_cases(),
                       aes_ctr_hmac_aead_key_test_cases()))
   def test_keyset_validation_consistency(self, name, keyset):
-    supported_langs = supported_key_types.SUPPORTED_LANGUAGES_PER_TYPE_URL[
-        keyset.key[0].key_data.type_url]
+    supported_langs = supported_key_types.SUPPORTED_LANGUAGES[
+        supported_key_types.KEY_TYPE_FROM_URL[keyset.key[0].key_data.type_url]]
     supported_aeads = [
         testing_servers.aead(lang, keyset.SerializeToString())
         for lang in supported_langs
