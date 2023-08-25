@@ -1,3 +1,4 @@
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
 # Copyright 2018 Google LLC
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -131,3 +132,5 @@ check_deps = rule(
         ),
     },
 )
+=======
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
