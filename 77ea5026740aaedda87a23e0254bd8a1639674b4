@@ -33,6 +33,24 @@
       "message": "BUILD.gn changes LGTM",
       "revId": "77ea5026740aaedda87a23e0254bd8a1639674b4",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "136a0a41_9420b80c",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 15
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2023-08-25T22:45:07Z",
+      "side": 1,
+      "message": "For `convert_for_cobalt` change, proto as dependency in bazel file looks like `dep \u003d [//proto:tink_cc_proto]` then in `cc/proto/BUILD.bazel`:\n```\ncc_proto_library (tink_cc_proto) {\ndep \u003d [@tink_base/proto:tink_proto]\n}\n```\nsince we don\u0027t write cc_proto, so when writing gn file for the proto as dependency, we write\n```\ndep \u003d [cc_proto_target\u0027s first dep -\u003e i.e. TinkBaseTargetRef.GetGnDep() -\u003e //third_party/tink/proto:tink_proto\n```\n\nNow in upstream/1.7 the proto in dependency in bazel file does not change, but the proto BUILD.bazel changed to:\n```\ncc_proto_library (tink_cc_proto) {\ndep \u003d [:tink_proto]\n}\n\nproto_library (tink_proto) {\nsrc \u003d [\"tink.proto\"]\n```\n\nso when writing gn file for the proto as dependency, we write\n```\ndep \u003d [cc_proto_target\u0027s first dep -\u003e i.e InTreeTargetRef\u0027s GnDep() -\u003e //third_party/tink/cc/proto:tink_proto\n```",
+      "parentUuid": "b1a9b005_fcb5c7b7",
+      "revId": "77ea5026740aaedda87a23e0254bd8a1639674b4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }
