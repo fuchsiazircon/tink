@@ -9,8 +9,13 @@ hacking guide](JAVA-HACKING.md).
 ## Setup instructions
 
 The most recent release is
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
 [1.6.1](https://github.com/google/tink/releases/tag/v1.6.1), released
 2021-07-12.
+=======
+[1.7.0](https://github.com/google/tink/releases/tag/v1.7.0), released
+2022-08-09.
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
 
 In addition to the versioned releases, snapshots of Tink are regularly built
 using the master branch of the Tink GitHub repository.
@@ -35,7 +40,11 @@ following configuration:
   <dependency>
     <groupId>com.google.crypto.tink</groupId>
     <artifactId>tink</artifactId>
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
     <version>1.6.1</version>
+=======
+    <version>1.7.0</version>
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
   </dependency>
 </dependencies>
 ```
@@ -81,7 +90,11 @@ use AWS KMS, one should also add dependency on `tink-awskms`, and similarly
   <dependency>
     <groupId>com.google.crypto.tink</groupId>
     <artifactId>tink-awskms</artifactId>
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
     <version>1.6.1</version>
+=======
+    <version>1.7.0</version>
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
   </dependency>
 </dependencies>
 ```
@@ -91,7 +104,11 @@ use AWS KMS, one should also add dependency on `tink-awskms`, and similarly
   <dependency>
     <groupId>com.google.crypto.tink</groupId>
     <artifactId>tink-gcpkms</artifactId>
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
     <version>1.6.1</version>
+=======
+    <version>1.7.0</version>
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
   </dependency>
 </dependencies>
 ```
@@ -105,7 +122,11 @@ following configuration:
 
 ```
 dependencies {
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
   implementation 'com.google.crypto.tink:tink-android:1.6.1'
+=======
+  implementation 'com.google.crypto.tink:tink-android:1.7.0'
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
 }
 ```
 
@@ -125,10 +146,18 @@ dependencies {
 ## API documentation
 
 *   Java:
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
     *   [1.6.1](https://google.github.io/tink/javadoc/tink/1.6.1)
+=======
+    *   [1.7.0](https://google.github.io/tink/javadoc/tink/1.7.0)
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
     *   [HEAD-SNAPSHOT](https://google.github.io/tink/javadoc/tink/HEAD-SNAPSHOT)
 *   Android:
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
     *   [1.6.1](https://google.github.io/tink/javadoc/tink-android/1.6.1)
+=======
+    *   [1.7.0](https://google.github.io/tink/javadoc/tink-android/1.7.0)
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
     *   [HEAD-SNAPSHOT](https://google.github.io/tink/javadoc/tink-android/HEAD-SNAPSHOT)
 
 ## Important warnings
