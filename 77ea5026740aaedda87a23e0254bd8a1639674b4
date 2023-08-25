@@ -16,6 +16,23 @@
       "message": "Hi Alex, for context, I modified convert_for_cobalt to account the change from upstream/1.7 of introducing protos into tink/cc/proto.\n\nAdding  `\"$root_gen_dir/third_party/tink/cc\"` to BUILD.gn for the generated proto header",
       "revId": "77ea5026740aaedda87a23e0254bd8a1639674b4",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "b1a9b005_fcb5c7b7",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 15
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2023-08-25T22:12:58Z",
+      "side": 1,
+      "message": "BUILD.gn changes LGTM",
+      "revId": "77ea5026740aaedda87a23e0254bd8a1639674b4",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }
