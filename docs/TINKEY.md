@@ -10,7 +10,11 @@ Tinkey requires Java 8 or later to run.
 ## Install from prebuilt binaries
 
 Download the latest version of Tinkey from
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
 https://storage.googleapis.com/tinkey/tinkey-1.6.1.tar.gz. This version should
+=======
+https://storage.googleapis.com/tinkey/tinkey-1.7.0.tar.gz. This version should
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
 work well on Linux, macOS and Windows.
 
 ## Install with Homebrew
@@ -69,7 +73,7 @@ tinkey create-keyset --key-template ECDSA_P256 --out private-keyset.cfg
 -   Add a new key to a keyset
 
 ```shell
-tinkey add-key --key-template ECDSA_P384 --in private-keyset.cfg \
+tinkey add-key --key-template ECDSA_P512 --in private-keyset.cfg \
 --out private-keyset.cfg
 ```
 
