@@ -24,18 +24,28 @@ declare -a PYTHON_VERSIONS=
 PYTHON_VERSIONS+=("3.7")
 PYTHON_VERSIONS+=("3.8")
 PYTHON_VERSIONS+=("3.9")
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
+=======
+PYTHON_VERSIONS+=("3.10")
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
 readonly PYTHON_VERSIONS
 
 readonly PLATFORM="$(uname | tr '[:upper:]' '[:lower:]')"
 
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
 readonly TINK_SRC_PATH="${PWD}/.."
 readonly TINK_VERSION="$(grep ^TINK "${TINK_SRC_PATH}/tink_version.bzl" \
+=======
+export TINK_PYTHON_ROOT_PATH="${PWD}"
+readonly TINK_VERSION="$(grep ^TINK "${TINK_PYTHON_ROOT_PATH}/VERSION" \
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
   | awk '{gsub(/"/, "", $3); print $3}')"
 
 readonly IMAGE_NAME="quay.io/pypa/manylinux2014_x86_64"
-readonly IMAGE_DIGEST="sha256:d4604fe14cb0d691031f202ee7daf240e6d463297b060e2de60994d82a8f22ac"
+readonly IMAGE_DIGEST="sha256:31d7d1cbbb8ea93ac64c3113bceaa0e9e13d65198229a25eee16dc70e8bf9cf7"
 readonly IMAGE="${IMAGE_NAME}@${IMAGE_DIGEST}"
 
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
 build_linux() {
   echo "### Building Linux binary wheels ###"
 
@@ -46,24 +56,70 @@ build_linux() {
 
   mkdir -p release
 
+=======
+#######################################
+# Builds Tink Python built distribution (Wheel) [1].
+#
+# This function must be called from within the Tink Python's root folder.
+#
+# [1] https://packaging.python.org/en/latest/glossary/#term-Built-Distribution
+# Globals:
+#   None
+# Arguments:
+#   None
+#######################################
+__create_and_test_wheels_for_linux() {
+  echo "### Building and testing Linux binary wheels ###"
+  local -r tink_py_relative_path="${PWD##*/}"
+  local -r workdir="/tmp/tink/${tink_py_relative_path}"
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
   # Use signatures for getting images from registry (see
   # https://docs.docker.com/engine/security/trust/content_trust/).
   export DOCKER_CONTENT_TRUST=1
 
+  # We use setup.py to build wheels; setup.py makes changes to the WORKSPACE
+  # file so we save a copy for backup.
+  cp WORKSPACE WORKSPACE.bak
+
   # Build binary wheels.
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
   docker run --volume "${TINK_SRC_PATH}:/tmp/tink" --workdir /tmp/tink/python \
     "${IMAGE}" /tmp/tink/python/tools/distribution/build_linux_binary_wheels.sh
+=======
+  docker run \
+    --volume "${TINK_PYTHON_ROOT_PATH}/..:/tmp/tink" \
+    --workdir "${workdir}" \
+    "${IMAGE}" \
+    "${workdir}/tools/distribution/build_linux_binary_wheels.sh"
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
 
   ## Test binary wheels.
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
   docker run --volume "${TINK_SRC_PATH}:/tmp/tink" --workdir /tmp/tink/python \
     "${IMAGE}" /tmp/tink/python/tools/distribution/test_linux_binary_wheels.sh
+=======
+  docker run \
+    --volume "${TINK_PYTHON_ROOT_PATH}/..:/tmp/tink" \
+    --workdir "${workdir}" \
+    "${IMAGE}" \
+    "${workdir}/tools/distribution/test_linux_binary_wheels.sh"
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
 
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
   echo "### Building Linux source distribution ###"
   local sorted=( $( echo "${PYTHON_VERSIONS[@]}" \
     | xargs -n1 | sort -V | xargs ) )
   local latest="${sorted[${#sorted[@]}-1]}"
   enable_py_version "${latest}"
+=======
+  # Docker runs as root so we transfer ownership to the non-root user.
+  sudo chown -R "$(id -un):$(id -gn)" "${TINK_PYTHON_ROOT_PATH}"
+  # Restore the original WORKSPACE.
+  mv WORKSPACE.bak WORKSPACE
+}
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
 
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
   # Build source distribution.
   export TINK_PYTHON_SETUPTOOLS_OVERRIDE_BASE_PATH="${TINK_SRC_PATH}"
   python3 setup.py sdist
@@ -76,11 +132,67 @@ build_linux() {
   pip3 list
   pip3 install -v "release/${sdist_filename}"
   pip3 list
+=======
+#######################################
+# Builds Tink Python source distribution [1].
+#
+# This function must be called from within the Tink Python's root folder.
+#
+# [1] https://packaging.python.org/en/latest/glossary/#term-Source-Distribution-or-sdist
+# Globals:
+#   PYTHON_VERSIONS
+# Arguments:
+#   None
+#######################################
+__create_and_test_sdist_for_linux() {
+  echo "### Building and testing Linux source distribution ###"
+  local sorted=( $( echo "${PYTHON_VERSIONS[@]}" \
+    | xargs -n1 | sort -V | xargs ) )
+  local latest="${sorted[${#sorted[@]}-1]}"
+  enable_py_version "${latest}"
+
+  # Build source distribution.
+  export TINK_PYTHON_SETUPTOOLS_OVERRIDE_BASE_PATH="${TINK_PYTHON_ROOT_PATH}/.."
+  python3 setup.py sdist --owner=root --group=root
+  local sdist_filename="tink-${TINK_VERSION}.tar.gz"
+  cp "dist/${sdist_filename}" release/
+
+  # Test install from source distribution.
+  python3 --version
+  python3 -m pip list
+  python3 -m pip install -v "release/${sdist_filename}"
+  python3 -m pip list
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
   find tink/ -not -path "*cc/pybind*" -type f -name "*_test.py" -print0 \
     | xargs -0 -n1 python3
 }
 
-build_macos() {
+#######################################
+# Creates a Tink Python distribution for Linux.
+#
+# This function must be called from within the Tink Python's root folder.
+#
+# Globals:
+#   None
+# Arguments:
+#   None
+#######################################
+create_distribution_for_linux() {
+  __create_and_test_wheels_for_linux
+  __create_and_test_sdist_for_linux
+}
+
+#######################################
+# Creates a Tink Python distribution for MacOS.
+#
+# This function must be called from within the Tink Python's root folder.
+#
+# Globals:
+#   PYTHON_VERSIONS
+# Arguments:
+#   None
+#######################################
+create_distribution_for_macos() {
   echo "### Building macOS binary wheels ###"
 
   mkdir -p release
@@ -89,7 +201,11 @@ build_macos() {
     enable_py_version "${v}"
 
     # Build binary wheel.
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
     pip3 wheel -w release .
+=======
+    python3 -m pip wheel -w release .
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
 
     # Test binary wheel.
     # TODO(ckl): Implement test.
@@ -108,6 +224,7 @@ enable_py_version() {
   pyenv shell "${version}"
 
   # Update environment.
+<<<<<<< HEAD   (837cb6 [cobalt]Merge changes from  branch 'upstream/1.6')
   pip3 install --upgrade pip
   pip3 install --upgrade setuptools
   pip3 install --upgrade wheel
@@ -127,13 +244,21 @@ set_owner_within_tar() {
   tar -C "${tmp_dir}" -czf "${tar_file}" \
     --owner=root --group=root "${tink_dir}"
   rm -r "${tmp_dir}"
+=======
+  python3 -m pip install --upgrade pip
+  python3 -m pip install --upgrade setuptools
+  python3 -m pip install --upgrade wheel
+>>>>>>> BRANCH (27b061 Bump version to 1.7.0.)
 }
 
 main() {
+  eval "$(pyenv init -)"
+  mkdir -p release
+
   if [[ "${PLATFORM}" == 'linux' ]]; then
-    build_linux
+    create_distribution_for_linux
   elif [[ "${PLATFORM}" == 'darwin' ]]; then
-    build_macos
+    create_distribution_for_macos
   else
     echo "${PLATFORM} is not a supported platform."
     exit 1
