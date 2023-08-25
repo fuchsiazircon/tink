@@ -18,6 +18,7 @@ package com.google.crypto.tink.jwt;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import com.google.crypto.tink.proto.OutputPrefixType;
 import com.google.crypto.tink.subtle.Base64;
 import com.google.gson.JsonObject;
 import java.nio.ByteBuffer;
@@ -65,7 +66,8 @@ final class JwtFormat {
   }
 
   static byte[] strictUrlSafeDecode(String encodedData) throws JwtInvalidException {
-    for (char c : encodedData.toCharArray()) {
+    for (int i = 0; i < encodedData.length(); i++) {
+      char c = encodedData.charAt(i);
       if (!isValidUrlsafeBase64Char(c)) {
         throw new JwtInvalidException("invalid encoding");
       }
@@ -97,10 +99,13 @@ final class JwtFormat {
     }
   }
 
-  static String createHeader(String algorithm, Optional<String> typeHeader)
+  static String createHeader(String algorithm, Optional<String> typeHeader, Optional<String> kid)
       throws InvalidAlgorithmParameterException {
     validateAlgorithm(algorithm);
     JsonObject header = new JsonObject();
+    if (kid.isPresent()) {
+      header.addProperty(JwtNames.HEADER_KEY_ID, kid.get());
+    }
     header.addProperty(JwtNames.HEADER_ALGORITHM, algorithm);
     if (typeHeader.isPresent()) {
       header.addProperty(JwtNames.HEADER_TYPE, typeHeader.get());
@@ -108,26 +113,52 @@ final class JwtFormat {
     return Base64.urlSafeEncode(header.toString().getBytes(UTF_8));
   }
 
-  static void validateHeader(String expectedAlgorithm, JsonObject parsedHeader)
+  private static void validateKidInHeader(String expectedKid, JsonObject parsedHeader)
+      throws JwtInvalidException {
+    String kid = getStringHeader(parsedHeader, JwtNames.HEADER_KEY_ID);
+    if (!kid.equals(expectedKid)) {
+      throw new JwtInvalidException("invalid kid in header");
+    }
+  }
+
+  /**
+   * Validates the parsed header.
+   *
+   * tinkKid should only be set for keys with output prefix type TINK. customKid should only
+   * be set for keys with output prefix type RAW. They should not be set at the same time.
+   */
+  static void validateHeader(
+      String expectedAlgorithm,
+      Optional<String> tinkKid,
+      Optional<String> customKid,
+      JsonObject parsedHeader)
       throws InvalidAlgorithmParameterException, JwtInvalidException {
     validateAlgorithm(expectedAlgorithm);
-    if (!parsedHeader.has(JwtNames.HEADER_ALGORITHM)) {
-      throw new JwtInvalidException("missing algorithm in header");
+    String algorithm = getStringHeader(parsedHeader, JwtNames.HEADER_ALGORITHM);
+    if (!algorithm.equals(expectedAlgorithm)) {
+      throw new InvalidAlgorithmParameterException(
+          String.format(
+              "invalid algorithm; expected %s, got %s", expectedAlgorithm, algorithm));
     }
-    for (String name : parsedHeader.keySet()) {
-      if (name.equals(JwtNames.HEADER_ALGORITHM)) {
-        String algorithm = getStringHeader(parsedHeader, JwtNames.HEADER_ALGORITHM);
-        if (!algorithm.equals(expectedAlgorithm)) {
-          throw new InvalidAlgorithmParameterException(
-              String.format(
-                  "invalid algorithm; expected %s, got %s", expectedAlgorithm, algorithm));
-        }
-      } else if (name.equals(JwtNames.HEADER_CRITICAL)) {
-        throw new JwtInvalidException(
-            "all tokens with crit headers are rejected");
+    if (parsedHeader.has(JwtNames.HEADER_CRITICAL)) {
+      throw new JwtInvalidException("all tokens with crit headers are rejected");
+    }
+    if (tinkKid.isPresent() && customKid.isPresent()) {
+      throw new JwtInvalidException("custom_kid can only be set for RAW keys.");
+    }
+    boolean headerHasKid = parsedHeader.has(JwtNames.HEADER_KEY_ID);
+    if (tinkKid.isPresent()) {
+      if (!headerHasKid) {
+        // for output prefix type TINK, the kid header is required.
+        throw new JwtInvalidException("missing kid in header");
       }
-      // Ignore all other headers
+      validateKidInHeader(tinkKid.get(), parsedHeader);
     }
+    if (customKid.isPresent() && headerHasKid) {
+      // for output prefix type RAW, the kid header is not required, even if custom kid is set.
+      validateKidInHeader(customKid.get(), parsedHeader);
+    }
+    // Ignore all other headers
   }
 
   static Optional<String> getTypeHeader(JsonObject header) throws JwtInvalidException {
@@ -171,6 +202,25 @@ final class JwtFormat {
     return strictUrlSafeDecode(signatureStr);
   }
 
+  static Optional<String> getKid(int keyId, OutputPrefixType prefix) throws JwtInvalidException {
+    if (prefix == OutputPrefixType.RAW) {
+      return Optional.empty();
+    }
+    if (prefix == OutputPrefixType.TINK) {
+      byte[] bigEndianKeyId = ByteBuffer.allocate(4).putInt(keyId).array();
+      return Optional.of(Base64.urlSafeEncode(bigEndianKeyId));
+    }
+    throw new JwtInvalidException("unsupported output prefix type");
+  }
+
+  static Optional<Integer> getKeyId(String kid) {
+    byte[] encodedKeyId = Base64.urlSafeDecode(kid);
+    if (encodedKeyId.length != 4) {
+      return Optional.empty();
+    }
+    return Optional.of(ByteBuffer.wrap(encodedKeyId).getInt());
+  }
+
   static Parts splitSignedCompact(String signedCompact) throws JwtInvalidException {
       validateASCII(signedCompact);
       int sigPos = signedCompact.lastIndexOf('.');
@@ -197,11 +247,12 @@ final class JwtFormat {
       return new Parts(unsignedCompact, mac, header, payload);
   }
 
-  // TODO(juerg): Refactor this to createUnsignedCompact(algorithm, rawJwt)
-  static String createUnsignedCompact(
-      String algorithm, Optional<String> typeHeader, String jsonPayload)
-      throws InvalidAlgorithmParameterException {
-    return createHeader(algorithm, typeHeader) + "." + encodePayload(jsonPayload);
+  static String createUnsignedCompact(String algorithm, Optional<String> kid, RawJwt rawJwt)
+      throws InvalidAlgorithmParameterException, JwtInvalidException {
+    String jsonPayload = rawJwt.getJsonPayload();
+    Optional<String> typeHeader =
+        rawJwt.hasTypeHeader() ? Optional.of(rawJwt.getTypeHeader()) : Optional.empty();
+    return createHeader(algorithm, typeHeader, kid) + "." + encodePayload(jsonPayload);
   }
 
   static String createSignedCompact(String unsignedCompact, byte[] signature) {
@@ -209,7 +260,8 @@ final class JwtFormat {
   }
 
   static void validateASCII(String data) throws JwtInvalidException {
-    for (char c : data.toCharArray()) {
+    for (int i = 0; i < data.length(); i++) {
+      char c = data.charAt(i);
       if ((c & 0x80) > 0) {
         throw new JwtInvalidException("Non ascii character");
       }
