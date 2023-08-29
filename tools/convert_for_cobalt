@@ -799,6 +799,7 @@ def main(args):
   # on directly depending upon here.
   targets = [
       '//hybrid:hybrid_config',
+      '//hybrid:hpke_config',
       '//hybrid:hybrid_decrypt_factory',
       '//hybrid:hybrid_encrypt_factory',
       '//hybrid:hybrid_key_templates',
