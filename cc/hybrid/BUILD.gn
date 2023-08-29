@@ -30,6 +30,27 @@ source_set("hybrid_config") {
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
+# CC Library : hpke_config
+source_set("hpke_config") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "hpke_config.cc",
+    "hpke_config.h",
+  ]
+  public_deps = [
+    ":hybrid_decrypt_wrapper",
+    ":hybrid_encrypt_wrapper",
+    "//third_party/tink/cc:registry",
+    "//third_party/tink/cc/aead:aead_config",
+    "//third_party/tink/cc/config:tink_fips",
+    "//third_party/tink/cc/hybrid/internal:hpke_private_key_manager",
+    "//third_party/tink/cc/hybrid/internal:hpke_public_key_manager",
+    "//third_party/tink/cc/util:status",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
 # CC Library : hybrid_decrypt_wrapper
 source_set("hybrid_decrypt_wrapper") {
   configs += [ "//build/config:no_rtti" ]
