@@ -20,3 +20,4 @@ source_set("deterministic_aead_key_templates") {
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+

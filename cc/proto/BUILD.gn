@@ -153,3 +153,4 @@ proto_library("hpke_proto") {
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "hpke.proto" ]
 }
+
