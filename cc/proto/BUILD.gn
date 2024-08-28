@@ -1,4 +1,4 @@
-# Copyright 2023 The Fuchsia Authors. All rights reserved.
+# Copyright 2024 The Fuchsia Authors. All rights reserved.
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 #
@@ -18,7 +18,7 @@ proto_library("common_proto") {
 # Proto Library : tink_proto
 proto_library("tink_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "tink.proto" ]
 }
@@ -153,3 +153,4 @@ proto_library("hpke_proto") {
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "hpke.proto" ]
 }
+
