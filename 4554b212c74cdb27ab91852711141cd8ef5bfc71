@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "bfea58ea_b816552c",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 4
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2024-08-28T23:29:06Z",
+      "side": 1,
+      "message": "Could you run `fx format-code --files\u003d${gn build files that convert_for_cobalt wrote}` to reduce the noop change?",
+      "revId": "4554b212c74cdb27ab91852711141cd8ef5bfc71",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
