@@ -753,7 +753,7 @@ class GnWriter(BuildFileWriter):
   def WriteProtoLibTarget(self, target):
     variables = GnVariables()
     variables['cc_generator_options'] = 'lite'
-    variables['proto_in_dir'] = '//third_party/tink'
+    variables['proto_in_dir'] = '//third_party/tink/cc'
     variables['extra_configs'] = ['//third_party/tink:tink_config']
     variables['sources'] = sorted(target.srcs)
     variables['deps'] = target.deps()
