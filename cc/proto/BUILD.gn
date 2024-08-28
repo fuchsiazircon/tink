@@ -1,4 +1,4 @@
-# Copyright 2023 The Fuchsia Authors. All rights reserved.
+# Copyright 2024 The Fuchsia Authors. All rights reserved.
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 #
@@ -10,7 +10,7 @@ import("//third_party/protobuf/proto_library.gni")
 # Proto Library : common_proto
 proto_library("common_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "common.proto" ]
 }
@@ -18,7 +18,7 @@ proto_library("common_proto") {
 # Proto Library : tink_proto
 proto_library("tink_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "tink.proto" ]
 }
@@ -26,7 +26,7 @@ proto_library("tink_proto") {
 # Proto Library : config_proto
 proto_library("config_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "config.proto" ]
 }
@@ -34,7 +34,7 @@ proto_library("config_proto") {
 # Proto Library : aes_siv_proto
 proto_library("aes_siv_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "aes_siv.proto" ]
 }
@@ -42,7 +42,7 @@ proto_library("aes_siv_proto") {
 # Proto Library : ecdsa_proto
 proto_library("ecdsa_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "ecdsa.proto" ]
   deps = [ ":common_proto" ]
@@ -51,7 +51,7 @@ proto_library("ecdsa_proto") {
 # Proto Library : aes_cmac_proto
 proto_library("aes_cmac_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "aes_cmac.proto" ]
 }
@@ -59,7 +59,7 @@ proto_library("aes_cmac_proto") {
 # Proto Library : hmac_proto
 proto_library("hmac_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "hmac.proto" ]
   deps = [ ":common_proto" ]
@@ -68,7 +68,7 @@ proto_library("hmac_proto") {
 # Proto Library : aes_ctr_proto
 proto_library("aes_ctr_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "aes_ctr.proto" ]
 }
@@ -76,7 +76,7 @@ proto_library("aes_ctr_proto") {
 # Proto Library : aes_ctr_hmac_aead_proto
 proto_library("aes_ctr_hmac_aead_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "aes_ctr_hmac_aead.proto" ]
   deps = [
@@ -88,7 +88,7 @@ proto_library("aes_ctr_hmac_aead_proto") {
 # Proto Library : aes_gcm_proto
 proto_library("aes_gcm_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "aes_gcm.proto" ]
 }
@@ -96,7 +96,7 @@ proto_library("aes_gcm_proto") {
 # Proto Library : aes_gcm_siv_proto
 proto_library("aes_gcm_siv_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "aes_gcm_siv.proto" ]
 }
@@ -104,7 +104,7 @@ proto_library("aes_gcm_siv_proto") {
 # Proto Library : aes_eax_proto
 proto_library("aes_eax_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "aes_eax.proto" ]
 }
@@ -112,7 +112,7 @@ proto_library("aes_eax_proto") {
 # Proto Library : kms_aead_proto
 proto_library("kms_aead_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "kms_aead.proto" ]
 }
@@ -120,7 +120,7 @@ proto_library("kms_aead_proto") {
 # Proto Library : kms_envelope_proto
 proto_library("kms_envelope_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "kms_envelope.proto" ]
   deps = [ ":tink_proto" ]
@@ -129,7 +129,7 @@ proto_library("kms_envelope_proto") {
 # Proto Library : ecies_aead_hkdf_proto
 proto_library("ecies_aead_hkdf_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "ecies_aead_hkdf.proto" ]
   deps = [
@@ -141,7 +141,7 @@ proto_library("ecies_aead_hkdf_proto") {
 # Proto Library : xchacha20_poly1305_proto
 proto_library("xchacha20_poly1305_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "xchacha20_poly1305.proto" ]
 }
@@ -149,7 +149,7 @@ proto_library("xchacha20_poly1305_proto") {
 # Proto Library : hpke_proto
 proto_library("hpke_proto") {
   cc_generator_options = "lite"
-  proto_in_dir = "//third_party/tink"
+  proto_in_dir = "//third_party/tink/cc"
   extra_configs = [ "//third_party/tink:tink_config" ]
   sources = [ "hpke.proto" ]
 }
