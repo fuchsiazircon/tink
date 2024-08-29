@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "bd915e5c_4792b686",
+        "filename": "cc/proto/BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 116,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2024-08-29T00:39:11Z",
+      "side": 1,
+      "message": "Do you have an idea about extra_configs? Looks like it is using the non cc path dependency.",
+      "range": {
+        "startLine": 116,
+        "startChar": 2,
+        "endLine": 116,
+        "endChar": 15
+      },
+      "revId": "c2dc72591975a3dbf03a3f6a2f0276ff27310337",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
