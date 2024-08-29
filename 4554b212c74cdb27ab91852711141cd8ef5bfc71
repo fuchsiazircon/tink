@@ -16,6 +16,24 @@
       "message": "Could you run `fx format-code --files\u003d${gn build files that convert_for_cobalt wrote}` to reduce the noop change?",
       "revId": "4554b212c74cdb27ab91852711141cd8ef5bfc71",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "a3dbc09d_55b3374c",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 4
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 31860
+      },
+      "writtenOn": "2024-08-29T00:35:39Z",
+      "side": 1,
+      "message": "Done.  It didn\u0027t reduce the number of files changed though, since the `convert_for_cobalt` script updated all of the years in the header file.  If you want me to manually remove all of those from the CL, let me know, although we\u0027d likely hit that same issue again the next time we make any kind of change to the conversion tool.",
+      "parentUuid": "bfea58ea_b816552c",
+      "revId": "4554b212c74cdb27ab91852711141cd8ef5bfc71",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }
