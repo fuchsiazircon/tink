@@ -46,6 +46,30 @@
       },
       "revId": "c2dc72591975a3dbf03a3f6a2f0276ff27310337",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c721e052_860dcc07",
+        "filename": "cc/proto/BUILD.gn",
+        "patchSetId": 5
+      },
+      "lineNbr": 116,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2024-08-29T18:22:15Z",
+      "side": 1,
+      "message": "Thanks for looking into it!",
+      "parentUuid": "13292726_29c8135d",
+      "range": {
+        "startLine": 116,
+        "startChar": 2,
+        "endLine": 116,
+        "endChar": 15
+      },
+      "revId": "c2dc72591975a3dbf03a3f6a2f0276ff27310337",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
   ]
 }
