@@ -24,6 +24,30 @@
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "127dfcac_ba611de9",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 2
+      },
+      "lineNbr": 7,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2024-10-31T22:34:38Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "e2794e28_be4af6e6",
+      "range": {
+        "startLine": 7,
+        "startChar": 0,
+        "endLine": 7,
+        "endChar": 25
+      },
+      "revId": "6415339d2ae9e0e8928e9511a57ecc2111e04f2a",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "3d146f86_905cd06a",
@@ -37,6 +61,30 @@
       "writtenOn": "2024-10-31T20:03:13Z",
       "side": 1,
       "message": "Will you add context about what version of abseil we\u0027re upreving to, why this is required (str_cat.h is no longer transitively included in the new version), and what is expected to happen to this local patch after abseil is upreved?",
+      "range": {
+        "startLine": 9,
+        "startChar": 0,
+        "endLine": 9,
+        "endChar": 158
+      },
+      "revId": "6415339d2ae9e0e8928e9511a57ecc2111e04f2a",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "67450a3a_e7627b1f",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 2
+      },
+      "lineNbr": 9,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2024-10-31T22:34:38Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "3d146f86_905cd06a",
       "range": {
         "startLine": 9,
         "startChar": 0,
