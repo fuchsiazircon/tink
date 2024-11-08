@@ -26,10 +26,8 @@ import (
 )
 
 var (
-	// KeysetHandle creates a keyset.Handle from cleartext key material.
-	KeysetHandle = internal.KeysetHandle.(func(*tinkpb.Keyset) *keyset.Handle)
-	// KeysetMaterial returns the key material contained in a keyset.Handle.
-	KeysetMaterial = internal.KeysetMaterial.(func(*keyset.Handle) *tinkpb.Keyset)
+	keysetHandle   = internal.KeysetHandle.(func(*tinkpb.Keyset, ...keyset.Option) (*keyset.Handle, error))
+	keysetMaterial = internal.KeysetMaterial.(func(*keyset.Handle) *tinkpb.Keyset)
 
 	errInvalidKeyset = errors.New("cleartextkeyset: invalid keyset")
 	errInvalidHandle = errors.New("cleartextkeyset: invalid handle")
@@ -42,7 +40,7 @@ func NewHandle(ks *tinkpb.Keyset) (*keyset.Handle, error) {
 	if ks == nil || len(ks.Key) == 0 {
 		return nil, errInvalidKeyset
 	}
-	return KeysetHandle(ks), nil
+	return keysetHandle(ks)
 }
 
 // Read creates a keyset.Handle from a cleartext keyset obtained via r.
@@ -54,12 +52,12 @@ func Read(r keyset.Reader) (*keyset.Handle, error) {
 	if err != nil || ks == nil || len(ks.Key) == 0 {
 		return nil, errInvalidKeyset
 	}
-	return KeysetHandle(ks), nil
+	return keysetHandle(ks)
 }
 
 // Write exports the keyset from h to the given writer w without encrypting it.
 // Storing secret key material in an unencrypted fashion is dangerous. If feasible, you should use
-// func keyset.Handle.Write() instead.
+// [keyset.Handle.Write] instead.
 func Write(h *keyset.Handle, w keyset.Writer) error {
 	if h == nil {
 		return errInvalidHandle
@@ -68,4 +66,25 @@ func Write(h *keyset.Handle, w keyset.Writer) error {
 		return errInvalidWriter
 	}
 	return w.Write(KeysetMaterial(h))
+}
+
+// KeysetMaterial returns the key material contained in a keyset.Handle.
+func KeysetMaterial(h *keyset.Handle) *tinkpb.Keyset {
+	return keysetMaterial(h)
+}
+
+// KeysetHandle creates a keyset.Handle from cleartext key material.
+//
+// Callers should verify that the returned *keyset.Handle isn't nil.
+//
+// Deprecated: Use [NewHandle].
+func KeysetHandle(ks *tinkpb.Keyset) *keyset.Handle {
+	kh, err := keysetHandle(ks)
+	if err != nil {
+		// This *keyset.Handle can only return errors when *keyset.Option arguments
+		// are provided. To maintain backwards compatibility and avoid panic, it returns
+		// a nil value if an error happens.
+		return nil
+	}
+	return kh
 }

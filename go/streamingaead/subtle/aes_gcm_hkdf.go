@@ -70,13 +70,7 @@ type AESGCMHKDF struct {
 // ciphertextSegmentSize argument is the size of ciphertext segments.
 //
 // firstSegmentOffset argument is the offset of the first ciphertext segment.
-func NewAESGCMHKDF(
-	mainKey []byte,
-	hkdfAlg string,
-	keySizeInBytes int,
-	ciphertextSegmentSize int,
-	firstSegmentOffset int,
-) (*AESGCMHKDF, error) {
+func NewAESGCMHKDF(mainKey []byte, hkdfAlg string, keySizeInBytes, ciphertextSegmentSize, firstSegmentOffset int) (*AESGCMHKDF, error) {
 	if len(mainKey) < 16 || len(mainKey) < keySizeInBytes {
 		return nil, errors.New("mainKey too short")
 	}
@@ -131,8 +125,8 @@ type aesGCMHKDFSegmentEncrypter struct {
 }
 
 func (e aesGCMHKDFSegmentEncrypter) EncryptSegment(segment, nonce []byte) ([]byte, error) {
-	result := make([]byte, len(segment))
-	result = e.cipher.Seal(result[0:0], nonce, segment, nil)
+	result := make([]byte, 0, len(segment))
+	result = e.cipher.Seal(result, nonce, segment, nil)
 	return result, nil
 }
 

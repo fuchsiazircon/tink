@@ -17,11 +17,15 @@
 package com.google.crypto.tink.internal;
 
 import com.google.crypto.tink.util.Bytes;
+import java.nio.charset.Charset;
 import java.security.SecureRandom;
+import java.util.Objects;
 import javax.annotation.Nullable;
 
 /** Helper functions used throughout Tink, for Tink internal use only. */
 public final class Util {
+  /** Android 18-compatible alternative to {@link java.nio.charset.StandardCharsets#UTF_8}. */
+  public static final Charset UTF_8 = Charset.forName("UTF-8");
 
   /** Returns a positive random int which can be used as a key ID in a keyset. */
   public static int randKeyId() {
@@ -63,9 +67,27 @@ public final class Util {
     return Bytes.copyFrom(result);
   }
 
-  /** Returns the current Andrdoid API level as integer or null if we do not run on Android. */
+  /**
+   * Best-effort checks that this is Android.
+   *
+   * <p>Note: this is more tricky than it seems. For example, using reflection to see if
+   * android.os.Build.SDK_INT exists might fail because proguard might break the
+   * reflection part. Using build dispatching can also fail if there are issues in the build graph
+   * (see cl/510374081).
+   *
+   * @return true if running on Android.
+   */
+  public static boolean isAndroid() {
+    // https://developer.android.com/reference/java/lang/System#getProperties%28%29
+    return Objects.equals(System.getProperty("java.vendor"), "The Android Project");
+  }
+
+  /** Returns the current Android API level as integer or null if we do not run on Android. */
   @Nullable
   public static Integer getAndroidApiLevel() {
+    if (!isAndroid()) {
+      return null;
+    }
     return BuildDispatchedCode.getApiLevel();
   }
 

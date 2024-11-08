@@ -34,7 +34,7 @@ import (
 	"github.com/google/tink/go/signature"
 	"github.com/google/tink/go/streamingaead"
 	"github.com/google/tink/testing/go/services"
-	pb "github.com/google/tink/testing/go/proto/testing_api_go_grpc"
+	pb "github.com/google/tink/testing/go/protos/testing_api_go_grpc"
 )
 
 func genKeyset(ctx context.Context, keysetService *services.KeysetService, template []byte) ([]byte, error) {
@@ -330,11 +330,49 @@ func TestKeysetWriteReadEncryptedWithAssociatedData(t *testing.T) {
 	}
 }
 
+func TestSuccessfulAeadCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	aeadService := &services.AEADService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(aead.AES128GCMKeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(aead.AES128GCMKeyTemplate()) failed: %v", err)
+	}
+
+	keyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := aeadService.Create(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset}})
+	if err != nil {
+		t.Fatalf("CreateAead with good keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() != "" {
+		t.Fatalf("CreateAead with good keyset failed with creation error: %v", result.GetErr())
+	}
+}
+
+func TestFailingAeadCreation(t *testing.T) {
+	aeadService := &services.AEADService{}
+	ctx := context.Background()
+
+	result, err := aeadService.Create(ctx, &pb.CreationRequest{
+		AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: []byte{0x80}}})
+	if err != nil {
+		t.Fatalf("CreateAead with bad keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() == "" {
+		t.Fatalf("CreateAead with bad keyset succeeded instead of failing")
+	}
+}
+
 func aeadEncrypt(ctx context.Context, aeadService *services.AEADService, keyset []byte, plaintext []byte, associatedData []byte) ([]byte, error) {
 	encRequest := &pb.AeadEncryptRequest{
-		Keyset:         keyset,
-		Plaintext:      plaintext,
-		AssociatedData: associatedData,
+		AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset},
+		Plaintext:       plaintext,
+		AssociatedData:  associatedData,
 	}
 	encResponse, err := aeadService.Encrypt(ctx, encRequest)
 	if err != nil {
@@ -352,9 +390,9 @@ func aeadEncrypt(ctx context.Context, aeadService *services.AEADService, keyset 
 
 func aeadDecrypt(ctx context.Context, aeadService *services.AEADService, keyset []byte, ciphertext []byte, associatedData []byte) ([]byte, error) {
 	decRequest := &pb.AeadDecryptRequest{
-		Keyset:         keyset,
-		Ciphertext:     ciphertext,
-		AssociatedData: associatedData,
+		AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset},
+		Ciphertext:      ciphertext,
+		AssociatedData:  associatedData,
 	}
 	decResponse, err := aeadService.Decrypt(ctx, decRequest)
 	if err != nil {
@@ -410,11 +448,48 @@ func TestGenerateEncryptDecrypt(t *testing.T) {
 	}
 }
 
+func TestSuccessfulDaeadCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	daeadService := &services.DeterministicAEADService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(daead.AESSIVKeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(daead.AESSIVKeyTemplate()) failed: %v", err)
+	}
+
+	keyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := daeadService.Create(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset}})
+	if err != nil {
+		t.Fatalf("CreateDeterministicAead with good keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() != "" {
+		t.Fatalf("CreateDeterministicAead with good keyset failed with creation error: %v", result.GetErr())
+	}
+}
+
+func TestFailingDaeadCreation(t *testing.T) {
+	daeadService := &services.DeterministicAEADService{}
+	ctx := context.Background()
+
+	result, err := daeadService.Create(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: []byte{0x80}}})
+	if err != nil {
+		t.Fatalf("CreateAead with bad keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() == "" {
+		t.Fatalf("CreateAead with bad keyset succeeded instead of failing")
+	}
+}
+
 func daeadEncrypt(ctx context.Context, daeadService *services.DeterministicAEADService, keyset []byte, plaintext []byte, associatedData []byte) ([]byte, error) {
 	encRequest := &pb.DeterministicAeadEncryptRequest{
-		Keyset:         keyset,
-		Plaintext:      plaintext,
-		AssociatedData: associatedData,
+		AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset},
+		Plaintext:       plaintext,
+		AssociatedData:  associatedData,
 	}
 	encResponse, err := daeadService.EncryptDeterministically(ctx, encRequest)
 	if err != nil {
@@ -432,9 +507,9 @@ func daeadEncrypt(ctx context.Context, daeadService *services.DeterministicAEADS
 
 func daeadDecrypt(ctx context.Context, daeadService *services.DeterministicAEADService, keyset []byte, ciphertext []byte, associatedData []byte) ([]byte, error) {
 	decRequest := &pb.DeterministicAeadDecryptRequest{
-		Keyset:         keyset,
-		Ciphertext:     ciphertext,
-		AssociatedData: associatedData,
+		AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset},
+		Ciphertext:      ciphertext,
+		AssociatedData:  associatedData,
 	}
 	decResponse, err := daeadService.DecryptDeterministically(ctx, decRequest)
 	if err != nil {
@@ -490,11 +565,59 @@ func TestGenerateEncryptDecryptDeterministically(t *testing.T) {
 	}
 }
 
+func TestSuccessfulStreamingAEADCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	streamingAEADService := &services.StreamingAEADService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(streamingaead.AES128GCMHKDF4KBKeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(streamingaead.AES128GCMHKDF4KBKeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := streamingAEADService.Create(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}})
+	if err != nil {
+		t.Fatalf("streamingAEADService.Create with good keyset failed with gRPC error: %v, want nil", err)
+	}
+	if result.GetErr() != "" {
+		t.Fatalf("streamingAEADService.Create with good keyset failed with result.GetErr() = %q, want empty string", result.GetErr())
+	}
+}
+
+func TestFailingStreamingAEADCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	streamingAEADService := &services.StreamingAEADService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(aead.AES128GCMKeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(aead.AES128GCMKeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := streamingAEADService.Create(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}})
+	if err != nil {
+		t.Fatalf("streamingAEADService.Create with bad keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() == "" {
+		t.Fatalf("streamingAEADService.Create with bad keyset succeeded")
+	}
+}
+
 func streamingAEADEncrypt(ctx context.Context, streamingAEADService *services.StreamingAEADService, keyset []byte, plaintext []byte, associatedData []byte) ([]byte, error) {
 	encRequest := &pb.StreamingAeadEncryptRequest{
-		Keyset:         keyset,
-		Plaintext:      plaintext,
-		AssociatedData: associatedData,
+		AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset},
+		Plaintext:       plaintext,
+		AssociatedData:  associatedData,
 	}
 	encResponse, err := streamingAEADService.Encrypt(ctx, encRequest)
 	if err != nil {
@@ -512,9 +635,9 @@ func streamingAEADEncrypt(ctx context.Context, streamingAEADService *services.St
 
 func streamingAEADDecrypt(ctx context.Context, streamingAEADService *services.StreamingAEADService, keyset []byte, ciphertext []byte, associatedData []byte) ([]byte, error) {
 	decRequest := &pb.StreamingAeadDecryptRequest{
-		Keyset:         keyset,
-		Ciphertext:     ciphertext,
-		AssociatedData: associatedData,
+		AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset},
+		Ciphertext:      ciphertext,
+		AssociatedData:  associatedData,
 	}
 	decResponse, err := streamingAEADService.Decrypt(ctx, decRequest)
 	if err != nil {
@@ -570,10 +693,59 @@ func TestGenerateEncryptDecryptStreaming(t *testing.T) {
 	}
 }
 
+func TestSuccessfulMacCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	macService := &services.MacService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(mac.HMACSHA256Tag128KeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(mac.HMACSHA256Tag128KeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := macService.Create(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}})
+	if err != nil {
+		t.Fatalf("macService.Create with good keyset failed with gRPC error: %v, want nil", err)
+	}
+	if result.GetErr() != "" {
+		t.Fatalf("macService.Create with good keyset failed with result.GetErr() = %q, want empty string", result.GetErr())
+	}
+}
+
+func TestFailingMacCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	macService := &services.MacService{}
+	ctx := context.Background()
+
+	// We use signature keys -- then we cannot create a hybrid encrypt
+	template, err := proto.Marshal(aead.AES128GCMKeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(aead.AES128GCMKeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := macService.Create(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}})
+	if err != nil {
+		t.Fatalf("macService.Create with bad keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() == "" {
+		t.Fatalf("macService.Create with bad keyset succeeded")
+	}
+}
+
 func computeMAC(ctx context.Context, macService *services.MacService, keyset []byte, data []byte) ([]byte, error) {
 	encRequest := &pb.ComputeMacRequest{
-		Keyset: keyset,
-		Data:   data,
+		AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset},
+		Data:            data,
 	}
 	response, err := macService.ComputeMac(ctx, encRequest)
 	if err != nil {
@@ -591,9 +763,9 @@ func computeMAC(ctx context.Context, macService *services.MacService, keyset []b
 
 func verifyMAC(ctx context.Context, macService *services.MacService, keyset []byte, macValue []byte, data []byte) error {
 	request := &pb.VerifyMacRequest{
-		Keyset:   keyset,
-		MacValue: macValue,
-		Data:     data,
+		AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset},
+		MacValue:        macValue,
+		Data:            data,
 	}
 	response, err := macService.VerifyMac(ctx, request)
 	if err != nil {
@@ -639,9 +811,9 @@ func TestComputeVerifyMac(t *testing.T) {
 
 func hybridEncrypt(ctx context.Context, hybridService *services.HybridService, publicKeyset []byte, plaintext []byte, contextInfo []byte) ([]byte, error) {
 	encRequest := &pb.HybridEncryptRequest{
-		PublicKeyset: publicKeyset,
-		Plaintext:    plaintext,
-		ContextInfo:  contextInfo,
+		PublicAnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: publicKeyset},
+		Plaintext:             plaintext,
+		ContextInfo:           contextInfo,
 	}
 	encResponse, err := hybridService.Encrypt(ctx, encRequest)
 	if err != nil {
@@ -659,9 +831,9 @@ func hybridEncrypt(ctx context.Context, hybridService *services.HybridService, p
 
 func hybridDecrypt(ctx context.Context, hybridService *services.HybridService, privateKeyset []byte, ciphertext []byte, contextInfo []byte) ([]byte, error) {
 	decRequest := &pb.HybridDecryptRequest{
-		PrivateKeyset: privateKeyset,
-		Ciphertext:    ciphertext,
-		ContextInfo:   contextInfo,
+		PrivateAnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset},
+		Ciphertext:             ciphertext,
+		ContextInfo:            contextInfo,
 	}
 	decResponse, err := hybridService.Decrypt(ctx, decRequest)
 	if err != nil {
@@ -674,6 +846,112 @@ func hybridDecrypt(ctx context.Context, hybridService *services.HybridService, p
 		return nil, errors.New(r.Err)
 	default:
 		return nil, fmt.Errorf("decResponse.Result has unexpected type %T", r)
+	}
+}
+
+func TestSuccessfulHybridDecryptCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	hybridService := &services.HybridService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(hybrid.ECIESHKDFAES128GCMKeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(hybrid.ECIESHKDFAES128GCMKeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := hybridService.CreateHybridDecrypt(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}})
+	if err != nil {
+		t.Fatalf("CreateHybridDecrypt with good keyset failed with gRPC error: %v, want nil", err)
+	}
+	if result.GetErr() != "" {
+		t.Fatalf("CreateHybridDecrypt with good keyset failed with result.GetErr() = %q, want empty string", result.GetErr())
+	}
+}
+
+func TestSuccessfulHybridEncryptCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	hybridService := &services.HybridService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(hybrid.ECIESHKDFAES128GCMKeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(hybrid.ECIESHKDFAES128GCMKeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+	publicKeyset, err := pubKeyset(ctx, keysetService, privateKeyset)
+	if err != nil {
+		t.Fatalf("pubKeyset failed: %v", err)
+	}
+
+	result, err := hybridService.CreateHybridEncrypt(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: publicKeyset}})
+	if err != nil {
+		t.Fatalf("CreateHybridEncrypt with good keyset failed with gRPC error: %v, want nil", err)
+	}
+	if result.GetErr() != "" {
+		t.Fatalf("CreateHybridEncrypt with good keyset failed with result.GetErr() = %q, want empty string", result.GetErr())
+	}
+}
+
+func TestFailingHybridDecryptCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	hybridService := &services.HybridService{}
+	ctx := context.Background()
+
+	// We use signature keys -- then we cannot create a hybrid encrypt
+	template, err := proto.Marshal(signature.ECDSAP256KeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(signature.ECDSAP256KeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := hybridService.CreateHybridDecrypt(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}})
+	if err != nil {
+		t.Fatalf("CreateHybridDecrypt with bad keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() == "" {
+		t.Fatalf("CreateHybridDecrypt with bad keyset succeeded")
+	}
+}
+
+func TestFailingHybridEncryptCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	hybridService := &services.HybridService{}
+	ctx := context.Background()
+
+	// We use signature keys -- then we cannot create a hybrid encrypt
+	template, err := proto.Marshal(signature.ECDSAP256KeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(signature.ECDSAP256KeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+	publicKeyset, err := pubKeyset(ctx, keysetService, privateKeyset)
+	if err != nil {
+		t.Fatalf("pubKeyset failed: %v", err)
+	}
+
+	result, err := hybridService.CreateHybridEncrypt(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: publicKeyset}})
+	if err != nil {
+		t.Fatalf("CreateHybridEncrypt with good keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() == "" {
+		t.Fatalf("CreateHybridEncrypt with bad keyset succeeded")
 	}
 }
 
@@ -724,10 +1002,114 @@ func TestHybridGenerateEncryptDecrypt(t *testing.T) {
 	}
 }
 
+func TestSuccessfulPublicKeySignCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	signatureService := &services.SignatureService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(signature.ECDSAP256KeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(signature.ECDSAP256KeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := signatureService.CreatePublicKeySign(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}})
+	if err != nil {
+		t.Fatalf("CreateHybridDecrypt with good keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() != "" {
+		t.Fatalf("CreateHybridDecrypt good keyset failed with result.GetErr() = %q, want empty string", result.GetErr())
+	}
+}
+
+func TestSuccessfulPublicKeyVerifyCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	signatureService := &services.SignatureService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(signature.ECDSAP256KeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(signature.ECDSAP256KeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+	publicKeyset, err := pubKeyset(ctx, keysetService, privateKeyset)
+	if err != nil {
+		t.Fatalf("pubKeyset failed: %v", err)
+	}
+
+	result, err := signatureService.CreatePublicKeyVerify(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: publicKeyset}})
+	if err != nil {
+		t.Fatalf("CreateHybridEncrypt with good keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() != "" {
+		t.Fatalf("CreateHybridEncrypt good keyset failed with result.GetErr() = %q, want empty string", result.GetErr())
+	}
+}
+
+func TestFailingPublicKeySignCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	signatureService := &services.SignatureService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(hybrid.ECIESHKDFAES128GCMKeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(hybrid.ECIESHKDFAES128GCMKeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := signatureService.CreatePublicKeySign(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}})
+	if err != nil {
+		t.Fatalf("CreatePublicKeySign with bad keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() == "" {
+		t.Fatalf("CreatePublicKeySign with bad keyset succeeded")
+	}
+}
+
+func TestFailingPublicKeyVerifyCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	signatureService := &services.SignatureService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(hybrid.ECIESHKDFAES128GCMKeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(hybrid.ECIESHKDFAES128GCMKeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+	publicKeyset, err := pubKeyset(ctx, keysetService, privateKeyset)
+	if err != nil {
+		t.Fatalf("pubKeyset failed: %v", err)
+	}
+
+	result, err := signatureService.CreatePublicKeyVerify(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: publicKeyset}})
+	if err != nil {
+		t.Fatalf("CreatePublicKeyVerify with good keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() == "" {
+		t.Fatalf("CreatePublicKeyVerify with bad keyset succeeded")
+	}
+}
+
 func signatureSign(ctx context.Context, signatureService *services.SignatureService, privateKeyset []byte, data []byte) ([]byte, error) {
 	encRequest := &pb.SignatureSignRequest{
-		PrivateKeyset: privateKeyset,
-		Data:          data,
+		PrivateAnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset},
+		Data:                   data,
 	}
 	response, err := signatureService.Sign(ctx, encRequest)
 	if err != nil {
@@ -745,9 +1127,9 @@ func signatureSign(ctx context.Context, signatureService *services.SignatureServ
 
 func signatureVerify(ctx context.Context, signatureService *services.SignatureService, publicKeyset []byte, signatureValue []byte, data []byte) error {
 	request := &pb.SignatureVerifyRequest{
-		PublicKeyset: publicKeyset,
-		Signature:    signatureValue,
-		Data:         data,
+		PublicAnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: publicKeyset},
+		Signature:             signatureValue,
+		Data:                  data,
 	}
 	response, err := signatureService.Verify(ctx, request)
 	if err != nil {
@@ -798,9 +1180,58 @@ func TestSignatureSignVerify(t *testing.T) {
 	}
 }
 
+func TestSuccessfulPrfSetCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	prfSetService := &services.PrfSetService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(prf.HMACSHA256PRFKeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(prf.HMACSHA256PRFKeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := prfSetService.Create(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}})
+	if err != nil {
+		t.Fatalf("macService.Create with good keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() != "" {
+		t.Fatalf("macService.Create with good keyset failed with result.GetErr() = %q, want empty string", result.GetErr())
+	}
+}
+
+func TestFailingPrfSetCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	prfSetService := &services.MacService{}
+	ctx := context.Background()
+
+	// We use signature keys -- then we cannot create a hybrid encrypt
+	template, err := proto.Marshal(aead.AES128GCMKeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(aead.AES128GCMKeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := prfSetService.Create(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}})
+	if err != nil {
+		t.Fatalf("prfSetService.Create with bad keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() == "" {
+		t.Fatalf("prfSetService.Create with bad keyset succeeded")
+	}
+}
+
 func prfSetKeyIds(ctx context.Context, prfSetService *services.PrfSetService, keyset []byte) (uint32, []uint32, error) {
 	request := &pb.PrfSetKeyIdsRequest{
-		Keyset: keyset,
+		AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset},
 	}
 	response, err := prfSetService.KeyIds(ctx, request)
 	if err != nil {
@@ -818,10 +1249,10 @@ func prfSetKeyIds(ctx context.Context, prfSetService *services.PrfSetService, ke
 
 func prfSetCompute(ctx context.Context, prfSetService *services.PrfSetService, keyset []byte, keyID uint32, inputData []byte, outputLength int) ([]byte, error) {
 	request := &pb.PrfSetComputeRequest{
-		Keyset:       keyset,
-		KeyId:        keyID,
-		InputData:    inputData,
-		OutputLength: int32(outputLength),
+		AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset},
+		KeyId:           keyID,
+		InputData:       inputData,
+		OutputLength:    int32(outputLength),
 	}
 	response, err := prfSetService.Compute(ctx, request)
 	if err != nil {

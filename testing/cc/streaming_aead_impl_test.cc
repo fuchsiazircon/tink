@@ -16,6 +16,8 @@
 
 #include "streaming_aead_impl.h"
 
+#include <ostream>
+#include <sstream>
 #include <string>
 
 #include "gmock/gmock.h"
@@ -36,10 +38,12 @@ using ::crypto::tink::CleartextKeysetHandle;
 
 using ::testing::Eq;
 using ::testing::IsEmpty;
+using ::tink_testing_api::CreationRequest;
+using ::tink_testing_api::CreationResponse;
 using ::tink_testing_api::StreamingAeadDecryptRequest;
+using ::tink_testing_api::StreamingAeadDecryptResponse;
 using ::tink_testing_api::StreamingAeadEncryptRequest;
 using ::tink_testing_api::StreamingAeadEncryptResponse;
-using ::tink_testing_api::StreamingAeadDecryptResponse;
 
 using crypto::tink::KeysetHandle;
 using google::crypto::tink::KeyTemplate;
@@ -67,11 +71,33 @@ class StreamingAeadImplTest : public ::testing::Test {
   }
 };
 
+TEST_F(StreamingAeadImplTest, CreateSuccess) {
+  tink_testing_api::StreamingAeadImpl streaming_aead;
+  std::string keyset = ValidKeyset();
+  CreationRequest request;
+  request.mutable_annotated_keyset()->set_serialized_keyset(keyset);
+  CreationResponse response;
+
+  EXPECT_TRUE(streaming_aead.Create(nullptr, &request, &response).ok());
+  EXPECT_THAT(response.err(), IsEmpty());
+}
+
+TEST_F(StreamingAeadImplTest, CreateFails) {
+  tink_testing_api::StreamingAeadImpl streaming_aead;
+  CreationRequest request;
+  request.mutable_annotated_keyset()->set_serialized_keyset("bad keyset");
+  CreationResponse response;
+
+  EXPECT_TRUE(streaming_aead.Create(nullptr, &request, &response).ok());
+  EXPECT_THAT(response.err(), Not(IsEmpty()));
+}
+
+
 TEST_F(StreamingAeadImplTest, EncryptDecryptSuccess) {
   tink_testing_api::StreamingAeadImpl streaming_aead;
   std::string keyset = ValidKeyset();
   StreamingAeadEncryptRequest enc_request;
-  enc_request.set_keyset(keyset);
+  enc_request.mutable_annotated_keyset()->set_serialized_keyset(keyset);
   enc_request.set_plaintext("Plain text");
   enc_request.set_associated_data("ad");
   StreamingAeadEncryptResponse enc_response;
@@ -81,7 +107,7 @@ TEST_F(StreamingAeadImplTest, EncryptDecryptSuccess) {
   EXPECT_THAT(enc_response.err(), IsEmpty());
 
   StreamingAeadDecryptRequest dec_request;
-  dec_request.set_keyset(keyset);
+  dec_request.mutable_annotated_keyset()->set_serialized_keyset(keyset);
   dec_request.set_ciphertext(enc_response.ciphertext());
   dec_request.set_associated_data("ad");
   StreamingAeadDecryptResponse dec_response;
@@ -95,7 +121,7 @@ TEST_F(StreamingAeadImplTest, EncryptDecryptSuccess) {
 TEST_F(StreamingAeadImplTest, EncryptBadKeysetFail) {
   tink_testing_api::StreamingAeadImpl streaming_aead;
   StreamingAeadEncryptRequest enc_request;
-  enc_request.set_keyset("bad keyset");
+  enc_request.mutable_annotated_keyset()->set_serialized_keyset("bad keyset");
   enc_request.set_plaintext("Plain text");
   enc_request.set_associated_data("ad");
   StreamingAeadEncryptResponse enc_response;
@@ -109,7 +135,7 @@ TEST_F(StreamingAeadImplTest, DecryptBadCiphertextFail) {
   tink_testing_api::StreamingAeadImpl streaming_aead;
   std::string keyset = ValidKeyset();
   StreamingAeadDecryptRequest dec_request;
-  dec_request.set_keyset(keyset);
+  dec_request.mutable_annotated_keyset()->set_serialized_keyset(keyset);
   dec_request.set_ciphertext("bad ciphertext");
   dec_request.set_associated_data("ad");
   StreamingAeadDecryptResponse dec_response;

@@ -16,13 +16,13 @@
 
 package com.google.crypto.tink;
 
-
 import com.google.crypto.tink.annotations.Alpha;
-import com.google.crypto.tink.internal.LegacyProtoKey;
+import com.google.crypto.tink.internal.InternalConfiguration;
 import com.google.crypto.tink.internal.LegacyProtoParameters;
 import com.google.crypto.tink.internal.MutableSerializationRegistry;
 import com.google.crypto.tink.internal.ProtoKeySerialization;
 import com.google.crypto.tink.internal.ProtoParametersSerialization;
+import com.google.crypto.tink.internal.RegistryConfiguration;
 import com.google.crypto.tink.internal.TinkBugException;
 import com.google.crypto.tink.monitoring.MonitoringAnnotations;
 import com.google.crypto.tink.proto.EncryptedKeyset;
@@ -35,6 +35,7 @@ import com.google.crypto.tink.tinkkey.KeyAccess;
 import com.google.crypto.tink.tinkkey.KeyHandle;
 import com.google.crypto.tink.tinkkey.internal.InternalKeyHandle;
 import com.google.crypto.tink.tinkkey.internal.ProtoKey;
+import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import com.google.errorprone.annotations.Immutable;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
@@ -76,12 +77,10 @@ public final class KeysetHandle {
    *   <li>By importing an existing key, with {@link KeysetHandle#importKey}
    * </ul>
    *
-   * . 7
-   *
    * <p>All these functions return a {@code KeysetBuilder.Entry}. It is necessary to assign an ID to
-   * a new entry by calling one of {@link Entry#withNextId}, {@link Entry#withFixedId}, or {@link
-   * Entry#withRandomId}. The exception is when an existing key which has an id requirement is
-   * imported (in which case the required ID is used).
+   * a new entry by calling one of {@link Entry#withFixedId} or {@link Entry#withRandomId}. The
+   * exception is when an existing key which has an id requirement is imported (in which case the
+   * required ID is used).
    *
    * <p>It is possible to set the status of an entry by calling {@link Entry#setStatus}. The Status
    * defaults to {@code ENABLED}.
@@ -157,6 +156,7 @@ public final class KeysetHandle {
        * been added to a builder, otherwise they will marked as non-primary once this entry is added
        * to a builder.
        */
+      @CanIgnoreReturnValue
       public Entry makePrimary() {
         if (builder != null) {
           builder.clearPrimary();
@@ -171,6 +171,7 @@ public final class KeysetHandle {
       }
 
       /** Sets the status of this entry. */
+      @CanIgnoreReturnValue
       public Entry setStatus(KeyStatus status) {
         keyStatus = status;
         return this;
@@ -182,6 +183,7 @@ public final class KeysetHandle {
       }
 
       /** Tells Tink to assign a fixed id when this keyset is built. */
+      @CanIgnoreReturnValue
       public Entry withFixedId(int id) {
         this.strategy = KeyIdStrategy.fixedId(id);
         return this;
@@ -196,6 +198,7 @@ public final class KeysetHandle {
        * <p>If an entry is marked as {@code withRandomId}, all subsequent entries also need to be
        * marked with {@code withRandomId}, or else calling {@code build()} will fail.
        */
+      @CanIgnoreReturnValue
       public Entry withRandomId() {
         this.strategy = KeyIdStrategy.randomId();
         return this;
@@ -203,6 +206,10 @@ public final class KeysetHandle {
     }
 
     private final List<KeysetHandle.Builder.Entry> entries = new ArrayList<>();
+    // If set, throw this error on BUILD instead of actually building.
+    @Nullable private GeneralSecurityException errorToThrow = null;
+    private MonitoringAnnotations annotations = MonitoringAnnotations.EMPTY;
+    private boolean buildCalled = false;
 
     private void clearPrimary() {
       for (Builder.Entry entry : entries) {
@@ -211,6 +218,7 @@ public final class KeysetHandle {
     }
 
     /** Adds an entry to a keyset */
+    @CanIgnoreReturnValue
     public KeysetHandle.Builder addEntry(KeysetHandle.Builder.Entry entry) {
       if (entry.builder != null) {
         throw new IllegalStateException("Entry has already been added to a KeysetHandle.Builder");
@@ -220,6 +228,21 @@ public final class KeysetHandle {
       }
       entry.builder = this;
       entries.add(entry);
+      return this;
+    }
+
+    /**
+     * Sets MonitoringAnnotations. If not called, then the default value of {@link
+     * MonitoringAnnotations.EMPTY} is used.
+     *
+     * <p>When called twice, the last submitted annotations are used to create the keyset. This
+     * method is not thread-safe, and in case of multithreaded access it cannot be guaranteed which
+     * annotations get set.
+     */
+    @CanIgnoreReturnValue
+    @Alpha
+    public KeysetHandle.Builder setMonitoringAnnotations(MonitoringAnnotations annotations) {
+      this.annotations = annotations;
       return this;
     }
 
@@ -237,9 +260,26 @@ public final class KeysetHandle {
       return entries.get(i);
     }
 
-    /** Removes the entry at index {@code i}. */
+    /**
+     * Removes the entry at index {@code i} and returns that entry. Shifts any subsequent entries to
+     * the left (subtracts one from their indices).
+     *
+     * @deprecated Use {@link #deleteAt} or {@link #getAt} instead.
+     */
+    @CanIgnoreReturnValue
+    @Deprecated
     public Builder.Entry removeAt(int i) {
       return entries.remove(i);
+    }
+
+    /**
+     * Deletes the entry at index {@code i}. Shifts any subsequent entries to the left (subtracts
+     * one from their indices).
+     */
+    @CanIgnoreReturnValue
+    public KeysetHandle.Builder deleteAt(int i) {
+      entries.remove(i);
+      return this;
     }
 
     private static void checkIdAssignments(List<KeysetHandle.Builder.Entry> entries)
@@ -256,6 +296,10 @@ public final class KeysetHandle {
                   + " 'withRandomId()'.");
         }
       }
+    }
+
+    private void setErrorToThrow(GeneralSecurityException errorToThrow) {
+      this.errorToThrow = errorToThrow;
     }
 
     private static int randomIdNotInSet(Set<Integer> ids) {
@@ -307,16 +351,10 @@ public final class KeysetHandle {
         return createKeyFromParameters(
             builderEntry.parameters, id, serializeStatus(builderEntry.getStatus()));
       } else {
-        ProtoKeySerialization serializedKey;
-        if (builderEntry.key instanceof LegacyProtoKey) {
-          serializedKey =
-              ((LegacyProtoKey) builderEntry.key).getSerialization(InsecureSecretKeyAccess.get());
-        } else {
-          serializedKey =
-              MutableSerializationRegistry.globalInstance()
-                  .serializeKey(
-                      builderEntry.key, ProtoKeySerialization.class, InsecureSecretKeyAccess.get());
-        }
+        ProtoKeySerialization serializedKey =
+            MutableSerializationRegistry.globalInstance()
+                .serializeKey(
+                    builderEntry.key, ProtoKeySerialization.class, InsecureSecretKeyAccess.get());
         @Nullable Integer idRequirement = serializedKey.getIdRequirementOrNull();
         if (idRequirement != null && idRequirement != id) {
           throw new GeneralSecurityException("Wrong ID set for key with ID requirement");
@@ -338,11 +376,20 @@ public final class KeysetHandle {
      *       withRandomId}-entry
      *   <li>There are two entries with the same {@code withFixedId} (including pre-existing keys
      *       and imported keys which have an id requirement).
-     *   <li>There is a {@code withNextId} entry, but there previously was an entry which has an ID
-     *       of {@code MAX_INTEGER}.
+     *   <li>{@code build()} was previously called for {@code withRandomId} entries,
+     *       and hence calling {@code build()} twice would result in a keyset with different
+     *       key IDs.
      * </ul>
      */
     public KeysetHandle build() throws GeneralSecurityException {
+      if (errorToThrow != null) {
+        throw new GeneralSecurityException(
+            "Cannot build keyset due to error in original", errorToThrow);
+      }
+      if (buildCalled) {
+        throw new GeneralSecurityException("KeysetHandle.Builder#build must only be called once");
+      }
+      buildCalled = true;
       Keyset.Builder keysetBuilder = Keyset.newBuilder();
       Integer primaryId = null;
 
@@ -371,7 +418,7 @@ public final class KeysetHandle {
         throw new GeneralSecurityException("No primary was set");
       }
       keysetBuilder.setPrimaryKeyId(primaryId);
-      return new KeysetHandle(keysetBuilder.build());
+      return KeysetHandle.fromKeysetAndAnnotations(keysetBuilder.build(), annotations);
     }
   }
 
@@ -467,7 +514,32 @@ public final class KeysetHandle {
         .build();
   }
 
-  static ProtoKeySerialization toProtoKeySerialization(Keyset.Key protoKey) {
+  /**
+   * Returns an immutable list of key objects for this keyset.
+   *
+   * <p>If a status is unparseable or parsing of a key fails, there will be "null" in the
+   * corresponding entry.
+   */
+  private static List<Entry> getEntriesFromKeyset(Keyset keyset) {
+    List<Entry> result = new ArrayList<>(keyset.getKeyCount());
+    for (Keyset.Key protoKey : keyset.getKeyList()) {
+      int id = protoKey.getKeyId();
+      ProtoKeySerialization protoKeySerialization = toProtoKeySerialization(protoKey);
+      try {
+        Key key =
+            MutableSerializationRegistry.globalInstance()
+                .parseKeyWithLegacyFallback(protoKeySerialization, InsecureSecretKeyAccess.get());
+        result.add(
+            new KeysetHandle.Entry(
+                key, parseStatus(protoKey.getStatus()), id, id == keyset.getPrimaryKeyId()));
+      } catch (GeneralSecurityException e) {
+        result.add(null);
+      }
+    }
+    return Collections.unmodifiableList(result);
+  }
+
+  private static ProtoKeySerialization toProtoKeySerialization(Keyset.Key protoKey) {
     int id = protoKey.getKeyId();
     @Nullable
     Integer idRequirement = protoKey.getOutputPrefixType() == OutputPrefixType.RAW ? null : id;
@@ -485,29 +557,21 @@ public final class KeysetHandle {
   }
 
   private KeysetHandle.Entry entryByIndex(int i) {
-    Keyset.Key protoKey = keyset.getKey(i);
-    int id = protoKey.getKeyId();
-
-    ProtoKeySerialization protoKeySerialization = toProtoKeySerialization(protoKey);
-    Key key =
-        MutableSerializationRegistry.globalInstance()
-            .parseKeyWithLegacyFallback(protoKeySerialization, InsecureSecretKeyAccess.get());
-    try {
-      return new KeysetHandle.Entry(
-          key, parseStatus(protoKey.getStatus()), id, id == keyset.getPrimaryKeyId());
-    } catch (GeneralSecurityException e) {
-      // This may happen if a keyset without status makes it here; we should reject
-      // such keysets earlier instead.
-      throw new IllegalStateException("Creating an entry failed", e);
+    if (entries.get(i) == null) {
+      // This may happen if a keyset without status makes it here; or if a key has a parser
+      // registered but parsing fails. We should reject such keysets earlier instead.
+      throw new IllegalStateException(
+          "Keyset-Entry at position " + i + " has wrong status or key parsing failed");
     }
+    return entries.get(i);
   }
 
   /**
    * Creates a new entry with a fixed key.
    *
    * <p>If the Key has an IdRequirement, the default will be fixed to this ID. Otherwise, the user
-   * has to specify the ID to be used and call one of {@code withFixedId(i)}, {@code
-   * withRandomId()}, or {@code withNextId()} should on the returned entry.
+   * has to specify the ID to be used and call one of {@code withFixedId(i)} or {@code
+   * withRandomId()} on the returned entry.
    */
   public static KeysetHandle.Builder.Entry importKey(Key key) {
     KeysetHandle.Builder.Entry importedEntry = new KeysetHandle.Builder.Entry(key);
@@ -518,6 +582,13 @@ public final class KeysetHandle {
     return importedEntry;
   }
 
+  /**
+   * Creates a new entry with Status "ENABLED" and a new key created from the named parameters. No
+   * ID is set.
+   *
+   * <p>{@code namedParameters} is the key template name that fully specifies the parameters, e.g.
+   * "DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_128_GCM".
+   */
   public static KeysetHandle.Builder.Entry generateEntryFromParametersName(String namedParameters)
       throws GeneralSecurityException {
     if (!Registry.keyTemplateMap().containsKey(namedParameters)) {
@@ -532,20 +603,33 @@ public final class KeysetHandle {
     return new KeysetHandle.Builder.Entry(parameters);
   }
 
+  /**
+   * Creates a new entry with Status "ENABLED" and a new key created from the parameters. No ID is
+   * set.
+   */
   public static KeysetHandle.Builder.Entry generateEntryFromParameters(Parameters parameters) {
     return new KeysetHandle.Builder.Entry(parameters);
   }
 
   private final Keyset keyset;
+  /* Note: this should be List<@Nullable Entry>; but since we use the Nullable annotation from
+   * javax.annotation it is not possible to do this.
+   *
+   * Contains all entries; but if either parsing the status or the key failed, contains null.
+   */
+  private final List<Entry> entries;
   private final MonitoringAnnotations annotations;
 
-  private KeysetHandle(Keyset keyset) {
+  private KeysetHandle(Keyset keyset, List<Entry> entries) {
     this.keyset = keyset;
+    this.entries = entries;
     this.annotations = MonitoringAnnotations.EMPTY;
   }
 
-  private KeysetHandle(Keyset keyset, MonitoringAnnotations annotations) {
+  private KeysetHandle(
+      Keyset keyset, List<Entry> entries, MonitoringAnnotations annotations) {
     this.keyset = keyset;
+    this.entries = entries;
     this.annotations = annotations;
   }
 
@@ -555,7 +639,9 @@ public final class KeysetHandle {
    */
   static final KeysetHandle fromKeyset(Keyset keyset) throws GeneralSecurityException {
     assertEnoughKeyMaterial(keyset);
-    return new KeysetHandle(keyset);
+    List<Entry> entries = getEntriesFromKeyset(keyset);
+
+    return new KeysetHandle(keyset, entries);
   }
 
   /**
@@ -565,12 +651,11 @@ public final class KeysetHandle {
   static final KeysetHandle fromKeysetAndAnnotations(
       Keyset keyset, MonitoringAnnotations annotations) throws GeneralSecurityException {
     assertEnoughKeyMaterial(keyset);
-    return new KeysetHandle(keyset, annotations);
+    List<Entry> entries = getEntriesFromKeyset(keyset);
+    return new KeysetHandle(keyset, entries, annotations);
   }
 
-  /**
-   * @return the actual keyset data.
-   */
+  /** Returns the actual keyset data. */
   Keyset getKeyset() {
     return keyset;
   }
@@ -584,7 +669,17 @@ public final class KeysetHandle {
   public static Builder newBuilder(KeysetHandle handle) {
     Builder builder = new Builder();
     for (int i = 0; i < handle.size(); ++i) {
-      KeysetHandle.Entry entry = handle.entryByIndex(i);
+      // Currently, this can be null (as old APIs do not check validity e.g. in {@link #fromKeyset})
+      @Nullable KeysetHandle.Entry entry = handle.entries.get(i);
+      if (entry == null) {
+        builder.setErrorToThrow(
+            new GeneralSecurityException(
+                "Keyset-Entry in original keyset at position "
+                    + i
+                    + " has wrong status or key parsing failed"));
+        break;
+      }
+
       KeysetHandle.Builder.Entry builderEntry =
           importKey(entry.getKey()).withFixedId(entry.getId());
       builderEntry.setStatus(entry.getStatus());
@@ -626,7 +721,13 @@ public final class KeysetHandle {
    * entries were inserted when the KeysetHandle was built.
    *
    * <p>Currently, this may throw "IllegalStateException" in case the status entry of the Key in the
-   * keyset was wrongly set. In the future, Tink will throw at parsing time in this case.
+   * keyset was wrongly set. In this case, we call this KeysetHandle invalid. In the future, Tink
+   * will throw at parsing time in this case, and we will not have invalid KeysetHandles.
+   *
+   * <p>If you want to ensure that this does not throw an IllegalStateException, please first
+   * re-parse the KeysetHandle: {@code KeysetHandle guaranteedValid =
+   * KeysetHandle.newBuilder(maybeInvalidHandle).build();} (This would throw a {@code
+   * GeneralSecurityException} if the {@code maybeInvalidHandle} handle is invalid).
    *
    * @throws IndexOutOfBoundsException if i < 0 or i >= size();
    */
@@ -637,7 +738,11 @@ public final class KeysetHandle {
     return entryByIndex(i);
   }
 
-  /** Returns the keyset data as a list of {@link KeyHandle}s. */
+  /**
+   * Returns the keyset data as a list of {@link KeyHandle}s.
+   *
+   * Please do not use this function in new code. Instead, use {@link #getAt}.
+   */
   public List<KeyHandle> getKeys() {
     ArrayList<KeyHandle> result = new ArrayList<>();
     for (Keyset.Key key : keyset.getKeyList()) {
@@ -652,43 +757,65 @@ public final class KeysetHandle {
   }
 
   /**
-   * @return the {@link com.google.crypto.tink.proto.KeysetInfo} that doesn't contain actual key
-   *     material.
+   * Returns the {@link com.google.crypto.tink.proto.KeysetInfo} that doesn't contain actual key
+   * material.
    */
   public KeysetInfo getKeysetInfo() {
     return Util.getKeysetInfo(keyset);
   }
 
   /**
-   * Generates a new {@link KeysetHandle} that contains a single fresh key generated according to
-   * {@code keyTemplate}.
+   * Generates a new {@link KeysetHandle} that contains a single fresh key generated key with the
+   * given {@code Parameters} object.
    *
-   * @throws GeneralSecurityException if the key template is invalid.
-   * @deprecated This method takes a KeyTemplate proto, which is an internal implementation detail.
-   *     Please use the generateNew method that takes a {@link KeyTemplate} POJO.
+   * @throws GeneralSecurityException if no generation method for the given {@code parameters} has
+   *     been registered.
    */
-  @Deprecated
-  public static final KeysetHandle generateNew(com.google.crypto.tink.proto.KeyTemplate keyTemplate)
+  public static final KeysetHandle generateNew(Parameters parameters)
       throws GeneralSecurityException {
-    return KeysetManager.withEmptyKeyset().rotate(keyTemplate).getKeysetHandle();
+    return KeysetHandle.newBuilder()
+        .addEntry(KeysetHandle.generateEntryFromParameters(parameters).withRandomId().makePrimary())
+        .build();
   }
 
   /**
    * Generates a new {@link KeysetHandle} that contains a single fresh key generated according to
    * {@code keyTemplate}.
+   *
+   * <p>Please do not use this function. Instead, use {@link #generateNew(Parameters)}.
+   *
+   * <p>For existing usage, try to use refaster
+   * https://github.com/tink-crypto/tink-java/tree/main/tools/refaster to replace usage
+   * automatically. This will replaces calls {@code KeysetHandle.generateNew(XYZKeyTemplates.ABC);}
+   * with {@code KeysetHandle.generateNew(PredefinedXYZParameters.ABC);} which is a NO-OP.
+   *
+   * <p>If this is not possible, please inline the function in your code.
+   *
+   * @throws GeneralSecurityException if the key template is invalid.
+   */
+  public static final KeysetHandle generateNew(com.google.crypto.tink.proto.KeyTemplate keyTemplate)
+      throws GeneralSecurityException {
+    return generateNew(TinkProtoParametersFormat.parse(keyTemplate.toByteArray()));
+  }
+
+  /**
+   * Generates a new {@link KeysetHandle} that contains a single fresh key generated according to
+   * {@code keyTemplate}.
+   *
+   * <p>Please do not use this function. Instead, inline it: replace calls with {@code
+   * generateNew(t)} with {@code generateNew(t.toParameters())}.
    *
    * @throws GeneralSecurityException if the key template is invalid.
    */
   public static final KeysetHandle generateNew(KeyTemplate keyTemplate)
       throws GeneralSecurityException {
-    return KeysetManager.withEmptyKeyset().rotate(keyTemplate.getProto()).getKeysetHandle();
+    return generateNew(keyTemplate.toParameters());
   }
 
   /**
    * Returns a {@code KeysetHandle} that contains the single {@code KeyHandle} passed as input.
    *
-   * @deprecated Use {@code KeysetManager.withEmptyKeyset().add(keyHandle)
-   *     .setPrimary(keyHandle.getId()).getKeysetHandle()} instead.
+   * @deprecated Use {@link KeysetHandle.Builder.addEntry} instead.
    */
   @Deprecated
   public static final KeysetHandle createFromKey(KeyHandle keyHandle, KeyAccess access)
@@ -729,7 +856,7 @@ public final class KeysetHandle {
       throws GeneralSecurityException, IOException {
     EncryptedKeyset encryptedKeyset = reader.readEncrypted();
     assertEnoughEncryptedKeyMaterial(encryptedKeyset);
-    return new KeysetHandle(decrypt(encryptedKeyset, masterKey, associatedData));
+    return KeysetHandle.fromKeyset(decrypt(encryptedKeyset, masterKey, associatedData));
   }
 
   /**
@@ -745,14 +872,14 @@ public final class KeysetHandle {
   @SuppressWarnings("UnusedException")
   public static final KeysetHandle readNoSecret(KeysetReader reader)
       throws GeneralSecurityException, IOException {
+    byte[] serializedKeyset;
     try {
-      Keyset keyset = reader.read();
-      assertNoSecretKeyMaterial(keyset);
-      return KeysetHandle.fromKeyset(keyset);
+      serializedKeyset = reader.read().toByteArray();
     } catch (InvalidProtocolBufferException e) {
       // Do not propagate InvalidProtocolBufferException to guarantee no key material is leaked
       throw new GeneralSecurityException("invalid keyset");
     }
+    return readNoSecret(serializedKeyset);
   }
 
   /**
@@ -761,6 +888,8 @@ public final class KeysetHandle {
    *
    * <p>This can be used to load public keysets or envelope encryption keysets. Users that need to
    * load cleartext keysets can use {@link CleartextKeysetHandle}.
+   *
+   * <p>Note: new code should call {@code TinkProtoKeysetFormat(serialized)} instead.
    *
    * @return a new {@link KeysetHandle} from {@code serialized} that is a serialized {@link Keyset}
    * @throws GeneralSecurityException if the keyset is invalid
@@ -847,8 +976,7 @@ public final class KeysetHandle {
       // check emptiness here too, in case the encrypted keys unwrapped to nothing?
       assertEnoughKeyMaterial(keyset);
       return keyset;
-    } catch (
-        InvalidProtocolBufferException e) {
+    } catch (InvalidProtocolBufferException e) {
       // Do not propagate InvalidProtocolBufferException to guarantee no key material is leaked
       throw new GeneralSecurityException("invalid keyset, corrupted key material");
     }
@@ -857,7 +985,7 @@ public final class KeysetHandle {
   /**
    * If the managed keyset contains private keys, returns a {@link KeysetHandle} of the public keys.
    *
-   * @throws GenernalSecurityException if the managed keyset is null or if it contains any
+   * @throws GeneralSecurityException if the managed keyset is null or if it contains any
    *     non-private keys.
    */
   public KeysetHandle getPublicKeysetHandle() throws GeneralSecurityException {
@@ -870,7 +998,7 @@ public final class KeysetHandle {
       keysetBuilder.addKey(key.toBuilder().setKeyData(keyData).build());
     }
     keysetBuilder.setPrimaryKeyId(keyset.getPrimaryKeyId());
-    return new KeysetHandle(keysetBuilder.build());
+    return KeysetHandle.fromKeyset(keysetBuilder.build());
   }
 
   private static KeyData createPublicKeyData(KeyData privateKeyData)
@@ -887,7 +1015,16 @@ public final class KeysetHandle {
   @SuppressWarnings("deprecation")
   private static void validate(KeyData keyData) throws GeneralSecurityException {
     // This will throw GeneralSecurityException if the keyData is invalid.
-    Registry.getPrimitive(keyData);
+    // Note: this calls a deprecated function to validate the "KeyData" proto. The usage of this
+    // deprecated function is unfortunate. However, in the end we simply want to remove this call.
+    // The only usage of this is in "getPublicKeysetHandle". This should go away, in principle
+    // the code of getPublicKeysetHandle should simply look at each entry, cast each key to
+    // {@link PrivateKey} (throw a GeneralSecurityException if this fails), call getPublicKey()
+    // and insert the result into a new keyset with the same ID and status, then return the result.
+    // If done like this, there is no reason to validate the returned Key object.
+    // (However, also note that this particular call here isn't very problematic; the problematic
+    // part of Registry.getPrimitive is that it misuses generics, but here we just want any Object).
+    Object unused = Registry.getPrimitive(keyData);
   }
 
   /**
@@ -941,23 +1078,58 @@ public final class KeysetHandle {
     }
   }
 
-  /** Helper function to allow us to have a a name {@code B} for the base primitive. */
+  /** Allows us to have a name {@code B} for the base primitive. */
   private <B, P> P getPrimitiveWithKnownInputPrimitive(
-      Class<P> classObject, Class<B> inputPrimitiveClassObject) throws GeneralSecurityException {
+      InternalConfiguration config, Class<P> classObject, Class<B> inputPrimitiveClassObject)
+      throws GeneralSecurityException {
     Util.validateKeyset(keyset);
     PrimitiveSet.Builder<B> builder = PrimitiveSet.newBuilder(inputPrimitiveClassObject);
     builder.setAnnotations(annotations);
-    for (Keyset.Key key : keyset.getKeyList()) {
-      if (key.getStatus() == KeyStatusType.ENABLED) {
-        B primitive = Registry.getPrimitive(key.getKeyData(), inputPrimitiveClassObject);
-        if (key.getKeyId() == keyset.getPrimaryKeyId()) {
-          builder.addPrimaryPrimitive(primitive, key);
+    for (int i = 0; i < size(); ++i) {
+      Keyset.Key protoKey = keyset.getKey(i);
+      if (protoKey.getStatus().equals(KeyStatusType.ENABLED)) {
+        @Nullable
+        B primitive = getLegacyPrimitiveOrNull(config, protoKey, inputPrimitiveClassObject);
+        @Nullable B fullPrimitive = null;
+        // Entries.get(i) may be null (if the status is invalid in the proto, or parsing failed).
+        if (entries.get(i) != null) {
+          fullPrimitive =
+              getFullPrimitiveOrNull(config, entries.get(i).getKey(), inputPrimitiveClassObject);
+        }
+        if (fullPrimitive == null && primitive == null) {
+          throw new GeneralSecurityException(
+              "Unable to get primitive "
+                  + inputPrimitiveClassObject
+                  + " for key of type "
+                  + protoKey.getKeyData().getTypeUrl());
+        }
+        if (protoKey.getKeyId() == keyset.getPrimaryKeyId()) {
+          builder.addPrimaryFullPrimitiveAndOptionalPrimitive(fullPrimitive, primitive, protoKey);
         } else {
-          builder.addPrimitive(primitive, key);
+          builder.addFullPrimitiveAndOptionalPrimitive(fullPrimitive, primitive, protoKey);
         }
       }
     }
-    return Registry.wrap(builder.build(), classObject);
+    return config.wrap(builder.build(), classObject);
+  }
+
+  /**
+   * Returns a primitive from this keyset using the provided {@link Configuration} to create
+   * resources used in creating the primitive.
+   */
+  public <P> P getPrimitive(Configuration configuration, Class<P> targetClassObject)
+      throws GeneralSecurityException {
+    if (!(configuration instanceof InternalConfiguration)) {
+      throw new GeneralSecurityException(
+          "Currently only subclasses of InternalConfiguration are accepted");
+    }
+    InternalConfiguration internalConfig = (InternalConfiguration) configuration;
+    Class<?> inputPrimitiveClassObject = internalConfig.getInputPrimitiveClass(targetClassObject);
+    if (inputPrimitiveClassObject == null) {
+      throw new GeneralSecurityException("No wrapper found for " + targetClassObject.getName());
+    }
+    return getPrimitiveWithKnownInputPrimitive(
+        internalConfig, targetClassObject, inputPrimitiveClassObject);
   }
 
   /**
@@ -965,16 +1137,14 @@ public final class KeysetHandle {
    * the primitive.
    */
   public <P> P getPrimitive(Class<P> targetClassObject) throws GeneralSecurityException {
-    Class<?> inputPrimitiveClassObject = Registry.getInputPrimitive(targetClassObject);
-    if (inputPrimitiveClassObject == null) {
-      throw new GeneralSecurityException("No wrapper found for " + targetClassObject.getName());
-    }
-    return getPrimitiveWithKnownInputPrimitive(targetClassObject, inputPrimitiveClassObject);
+    return getPrimitive(RegistryConfiguration.get(), targetClassObject);
   }
 
   /**
    * Searches the keyset to find the primary key of this {@code KeysetHandle}, and returns the key
    * wrapped in a {@code KeyHandle}.
+   *
+   * Please do not use this function in new code. Instead, use {@link #getPrimary}.
    */
   public KeyHandle primaryKey() throws GeneralSecurityException {
     int primaryKeyId = keyset.getPrimaryKeyId();
@@ -987,5 +1157,38 @@ public final class KeysetHandle {
       }
     }
     throw new GeneralSecurityException("No primary key found in keyset.");
+  }
+
+  @Nullable
+  private static <B> B getLegacyPrimitiveOrNull(
+      InternalConfiguration config, Keyset.Key key, Class<B> inputPrimitiveClassObject)
+      throws GeneralSecurityException {
+    try {
+      return config.getLegacyPrimitive(key.getKeyData(), inputPrimitiveClassObject);
+    } catch (GeneralSecurityException e) {
+      if (e.getMessage().contains("No key manager found for key type ")
+          || e.getMessage().contains(" not supported by key manager of type ")) {
+        // Ignoring because the key may not have a corresponding legacy key manager.
+        return null;
+      }
+      // Otherwise the error is likely legit. Do not swallow.
+      throw e;
+    } catch (UnsupportedOperationException e) {
+      // We are using the new configuration that doesn't work with proto keys.
+      return null;
+    }
+  }
+
+  @Nullable
+  private <B> B getFullPrimitiveOrNull(
+      InternalConfiguration config, Key key, Class<B> inputPrimitiveClassObject)
+      throws GeneralSecurityException {
+    try {
+      return config.getPrimitive(key, inputPrimitiveClassObject);
+    } catch (GeneralSecurityException e) {
+      // Ignoring because the key may not yet have a corresponding class.
+      // TODO(lizatretyakova): stop ignoring when all key classes are migrated from protos.
+      return null;
+    }
   }
 }

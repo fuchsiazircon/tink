@@ -54,8 +54,8 @@ java_library(
         ":hpke_kem_private_key",
         ":hpke_util",
         "//proto:hpke_java_proto",
+        "//src/main/java/com/google/crypto/tink/internal:big_integer_encoding",
         "//src/main/java/com/google/crypto/tink/subtle:bytes",
-        "//src/main/java/com/google/crypto/tink/subtle:subtle_util_cluster",
         "@maven//:com_google_code_findbugs_jsr305",
     ],
 )
@@ -119,10 +119,10 @@ java_library(
     srcs = ["HpkeKemKeyFactory.java"],
     deps = [
         ":hpke_kem_private_key",
+        ":hpke_util",
         ":nist_curves_hpke_kem_private_key",
         ":x25519_hpke_kem_private_key",
         "//proto:hpke_java_proto",
-        "//src/main/java/com/google/crypto/tink/subtle:elliptic_curves",
     ],
 )
 
@@ -168,9 +168,10 @@ java_library(
         "//src/main/java/com/google/crypto/tink/internal:key_type_manager",
         "//src/main/java/com/google/crypto/tink/internal:primitive_factory",
         "//src/main/java/com/google/crypto/tink/internal:private_key_type_manager",
+        "//src/main/java/com/google/crypto/tink/subtle:elliptic_curves",
         "//src/main/java/com/google/crypto/tink/subtle:validators",
         "//src/main/java/com/google/crypto/tink/subtle:x25519",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -186,7 +187,7 @@ java_library(
         "//src/main/java/com/google/crypto/tink/internal:key_type_manager",
         "//src/main/java/com/google/crypto/tink/internal:primitive_factory",
         "//src/main/java/com/google/crypto/tink/subtle:validators",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -195,7 +196,9 @@ java_library(
     srcs = ["HpkeUtil.java"],
     deps = [
         "//proto:hpke_java_proto",
+        "//src/main/java/com/google/crypto/tink/internal:util",
         "//src/main/java/com/google/crypto/tink/subtle:bytes",
+        "//src/main/java/com/google/crypto/tink/subtle:elliptic_curves",
     ],
 )
 
@@ -303,8 +306,8 @@ android_library(
         ":hpke_kem_private_key-android",
         ":hpke_util-android",
         "//proto:hpke_java_proto_lite",
+        "//src/main/java/com/google/crypto/tink/internal:big_integer_encoding-android",
         "//src/main/java/com/google/crypto/tink/subtle:bytes-android",
-        "//src/main/java/com/google/crypto/tink/subtle:subtle_util_cluster-android",
         "@maven//:com_google_code_findbugs_jsr305",
     ],
 )
@@ -368,10 +371,10 @@ android_library(
     srcs = ["HpkeKemKeyFactory.java"],
     deps = [
         ":hpke_kem_private_key-android",
+        ":hpke_util-android",
         ":nist_curves_hpke_kem_private_key-android",
         ":x25519_hpke_kem_private_key-android",
         "//proto:hpke_java_proto_lite",
-        "//src/main/java/com/google/crypto/tink/subtle:elliptic_curves-android",
     ],
 )
 
@@ -417,9 +420,10 @@ android_library(
         "//src/main/java/com/google/crypto/tink/internal:key_type_manager-android",
         "//src/main/java/com/google/crypto/tink/internal:primitive_factory-android",
         "//src/main/java/com/google/crypto/tink/internal:private_key_type_manager-android",
+        "//src/main/java/com/google/crypto/tink/subtle:elliptic_curves-android",
         "//src/main/java/com/google/crypto/tink/subtle:validators-android",
         "//src/main/java/com/google/crypto/tink/subtle:x25519-android",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -435,7 +439,7 @@ android_library(
         "//src/main/java/com/google/crypto/tink/internal:key_type_manager-android",
         "//src/main/java/com/google/crypto/tink/internal:primitive_factory-android",
         "//src/main/java/com/google/crypto/tink/subtle:validators-android",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -444,7 +448,9 @@ android_library(
     srcs = ["HpkeUtil.java"],
     deps = [
         "//proto:hpke_java_proto_lite",
+        "//src/main/java/com/google/crypto/tink/internal:util-android",
         "//src/main/java/com/google/crypto/tink/subtle:bytes-android",
+        "//src/main/java/com/google/crypto/tink/subtle:elliptic_curves-android",
     ],
 )
 

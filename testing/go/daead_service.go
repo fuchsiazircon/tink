@@ -17,13 +17,10 @@
 package services
 
 import (
-	"bytes"
 	"context"
 
 	"github.com/google/tink/go/daead"
-	"github.com/google/tink/go/keyset"
-	"github.com/google/tink/go/testkeyset"
-	pb "github.com/google/tink/testing/go/proto/testing_api_go_grpc"
+	pb "github.com/google/tink/testing/go/protos/testing_api_go_grpc"
 )
 
 // DeterministicAEADService implements the DeterministicAead testing service.
@@ -31,17 +28,26 @@ type DeterministicAEADService struct {
 	pb.DeterministicAeadServer
 }
 
-func (s *DeterministicAEADService) EncryptDeterministically(ctx context.Context, req *pb.DeterministicAeadEncryptRequest) (*pb.DeterministicAeadEncryptResponse, error) {
-	reader := keyset.NewBinaryReader(bytes.NewReader(req.Keyset))
-	handle, err := testkeyset.Read(reader)
+func (s *DeterministicAEADService) Create(ctx context.Context, req *pb.CreationRequest) (*pb.CreationResponse, error) {
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
 	if err != nil {
-		return &pb.DeterministicAeadEncryptResponse{
-			Result: &pb.DeterministicAeadEncryptResponse_Err{err.Error()}}, nil
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	_, err = daead.New(handle)
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	return &pb.CreationResponse{}, nil
+}
+
+func (s *DeterministicAEADService) EncryptDeterministically(ctx context.Context, req *pb.DeterministicAeadEncryptRequest) (*pb.DeterministicAeadEncryptResponse, error) {
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
+	if err != nil {
+		return nil, err
 	}
 	cipher, err := daead.New(handle)
 	if err != nil {
-		return &pb.DeterministicAeadEncryptResponse{
-			Result: &pb.DeterministicAeadEncryptResponse_Err{err.Error()}}, nil
+		return nil, err
 	}
 	ciphertext, err := cipher.EncryptDeterministically(req.Plaintext, req.AssociatedData)
 	if err != nil {
@@ -53,16 +59,13 @@ func (s *DeterministicAEADService) EncryptDeterministically(ctx context.Context,
 }
 
 func (s *DeterministicAEADService) DecryptDeterministically(ctx context.Context, req *pb.DeterministicAeadDecryptRequest) (*pb.DeterministicAeadDecryptResponse, error) {
-	reader := keyset.NewBinaryReader(bytes.NewReader(req.Keyset))
-	handle, err := testkeyset.Read(reader)
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
 	if err != nil {
-		return &pb.DeterministicAeadDecryptResponse{
-			Result: &pb.DeterministicAeadDecryptResponse_Err{err.Error()}}, nil
+		return nil, err
 	}
 	cipher, err := daead.New(handle)
 	if err != nil {
-		return &pb.DeterministicAeadDecryptResponse{
-			Result: &pb.DeterministicAeadDecryptResponse_Err{err.Error()}}, nil
+		return nil, err
 	}
 	plaintext, err := cipher.DecryptDeterministically(req.Ciphertext, req.AssociatedData)
 	if err != nil {
