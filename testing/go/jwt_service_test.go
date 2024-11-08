@@ -31,8 +31,9 @@ import (
 	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/google/tink/go/aead"
 	"github.com/google/tink/go/jwt"
+	"github.com/google/tink/go/signature"
 	"github.com/google/tink/testing/go/services"
-	pb "github.com/google/tink/testing/go/proto/testing_api_go_grpc"
+	pb "github.com/google/tink/testing/go/protos/testing_api_go_grpc"
 )
 
 func verifiedJWTFromResponse(response *pb.JwtVerifyResponse) (*pb.JwtToken, error) {
@@ -120,7 +121,7 @@ func TestJWTComputeInvalidJWT(t *testing.T) {
 			if err != nil {
 				t.Fatalf("genKeyset failed: %v", err)
 			}
-			signResponse, err := jwtService.ComputeMacAndEncode(ctx, &pb.JwtSignRequest{Keyset: keyset, RawJwt: tc.rawJWT})
+			signResponse, err := jwtService.ComputeMacAndEncode(ctx, &pb.JwtSignRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset}, RawJwt: tc.rawJWT})
 			if err != nil {
 				t.Fatalf("jwtService.ComputeMacAndEncode() err = %v, want nil", err)
 			}
@@ -128,6 +129,55 @@ func TestJWTComputeInvalidJWT(t *testing.T) {
 				t.Fatalf("JwtSignResponse: error = nil, want error")
 			}
 		})
+	}
+}
+
+func TestSuccessfulJwtMacCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	jwtService := &services.JWTService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(jwt.HS256Template())
+	if err != nil {
+		t.Fatalf("proto.Marshal(jwt.HS256Template()) failed: %v, want nil", err)
+	}
+
+	keyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := jwtService.CreateJwtMac(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset}})
+	if err != nil {
+		t.Fatalf("CreateJwtMac with good keyset failed with gRPC error: %v, want nil", err)
+	}
+	if result.GetErr() != "" {
+		t.Fatalf("CreateJwtMac with good keyset failed with result.GetErr() = %q, want empty string", result.GetErr())
+	}
+}
+
+func TestFailingJwtMacCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	jwtService := &services.JWTService{}
+	ctx := context.Background()
+
+	// We use signature keys -- then we cannot create a JwtMac
+	template, err := proto.Marshal(aead.AES128GCMKeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(signature.ECDSAP256KeyTemplate()) failed: %v", err)
+	}
+
+	badKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := jwtService.CreateJwtMac(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: badKeyset}})
+	if err != nil {
+		t.Fatalf("CreateJwtMac with bad keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() == "" {
+		t.Fatalf("result.GetErr() of bad keyset after CreateJwtMac is empty, want not empty")
 	}
 }
 
@@ -147,7 +197,7 @@ func TestJWTComputeMACWithInvalidKeysetFails(t *testing.T) {
 		TypeHeader: &wpb.StringValue{Value: "JWT"},
 		Issuer:     &wpb.StringValue{Value: "issuer"},
 	}
-	signResponse, err := jwtService.ComputeMacAndEncode(ctx, &pb.JwtSignRequest{Keyset: keyset, RawJwt: rawJWT})
+	signResponse, err := jwtService.ComputeMacAndEncode(ctx, &pb.JwtSignRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset}, RawJwt: rawJWT})
 	if err != nil {
 		t.Fatalf("jwtService.ComputeMacAndEncode() err = %v, want nil", err)
 	}
@@ -234,7 +284,7 @@ func TestJWTComputeAndVerifyMac(t *testing.T) {
 				t.Fatalf("genKeyset failed: %v", err)
 			}
 
-			signResponse, err := jwtService.ComputeMacAndEncode(ctx, &pb.JwtSignRequest{Keyset: keyset, RawJwt: tc.rawJWT})
+			signResponse, err := jwtService.ComputeMacAndEncode(ctx, &pb.JwtSignRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset}, RawJwt: tc.rawJWT})
 			if err != nil {
 				t.Fatalf("jwtService.ComputeMacAndEncode() err = %v, want nil", err)
 			}
@@ -242,7 +292,7 @@ func TestJWTComputeAndVerifyMac(t *testing.T) {
 			if err != nil {
 				t.Fatalf("JwtSignResponse_Err: %v", err)
 			}
-			verifyResponse, err := jwtService.VerifyMacAndDecode(ctx, &pb.JwtVerifyRequest{Keyset: keyset, SignedCompactJwt: compact, Validator: tc.validator})
+			verifyResponse, err := jwtService.VerifyMacAndDecode(ctx, &pb.JwtVerifyRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset}, SignedCompactJwt: compact, Validator: tc.validator})
 			if err != nil {
 				t.Fatalf("jwtService.VerifyMacAndDecode() err = %v, want nil", err)
 			}
@@ -275,7 +325,7 @@ func TestJWTVerifyMACFailures(t *testing.T) {
 		NotBefore:  &tpb.Timestamp{Seconds: 12345},
 		IssuedAt:   &tpb.Timestamp{Seconds: 1234},
 	}
-	signResponse, err := jwtService.ComputeMacAndEncode(ctx, &pb.JwtSignRequest{Keyset: keyset, RawJwt: rawJWT})
+	signResponse, err := jwtService.ComputeMacAndEncode(ctx, &pb.JwtSignRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset}, RawJwt: rawJWT})
 	if err != nil {
 		t.Fatalf("jwtService.ComputeMacAndEncode() err = %v, want nil", err)
 	}
@@ -287,7 +337,7 @@ func TestJWTVerifyMACFailures(t *testing.T) {
 		ExpectedTypeHeader: &wpb.StringValue{Value: "JWT"},
 		Now:                &tpb.Timestamp{Seconds: 12345},
 	}
-	verifyResponse, err := jwtService.VerifyMacAndDecode(ctx, &pb.JwtVerifyRequest{Keyset: keyset, SignedCompactJwt: compact, Validator: validator})
+	verifyResponse, err := jwtService.VerifyMacAndDecode(ctx, &pb.JwtVerifyRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset}, SignedCompactJwt: compact, Validator: validator})
 	if err != nil {
 		t.Fatalf("jwtService.VerifyMacAndDecode() err = %v, want nil", err)
 	}
@@ -319,7 +369,7 @@ func TestJWTVerifyMACFailures(t *testing.T) {
 		},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
-			verifyResponse, err := jwtService.VerifyMacAndDecode(ctx, &pb.JwtVerifyRequest{Keyset: keyset, SignedCompactJwt: compact, Validator: tc.validator})
+			verifyResponse, err := jwtService.VerifyMacAndDecode(ctx, &pb.JwtVerifyRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: keyset}, SignedCompactJwt: compact, Validator: tc.validator})
 			if err != nil {
 				t.Fatalf("jwtService.VerifyMacAndDecode() err = %v, want nil", err)
 			}
@@ -327,6 +377,112 @@ func TestJWTVerifyMACFailures(t *testing.T) {
 				t.Fatalf("JwtVerifyResponse_Err: nil, want error")
 			}
 		})
+	}
+}
+
+func TestSuccessfulJwtSignVerifyCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	jwtService := &services.JWTService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(jwt.ES256Template())
+	if err != nil {
+		t.Fatalf("proto.Marshal(hybrid.ES256Template()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := jwtService.CreateJwtPublicKeySign(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}})
+	if err != nil {
+		t.Fatalf("CreateJwtPublicKeySign with good keyset failed with gRPC error: %v, want nil", err)
+	}
+	if result.GetErr() != "" {
+		t.Fatalf("CreateJwtPublicKeySign with good keyset failed with result.GetErr() = %q, want empty string", result.GetErr())
+	}
+}
+
+func TestSuccessfulJwtVerifyCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	jwtService := &services.JWTService{}
+	ctx := context.Background()
+
+	template, err := proto.Marshal(jwt.ES256Template())
+	if err != nil {
+		t.Fatalf("proto.Marshal(hybrid.ES256Template()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+	publicKeyset, err := pubKeyset(ctx, keysetService, privateKeyset)
+	if err != nil {
+		t.Fatalf("pubKeyset failed: %v", err)
+	}
+
+	result, err := jwtService.CreateJwtPublicKeyVerify(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: publicKeyset}})
+	if err != nil {
+		t.Fatalf("CreateJwtPublicKeyVerify with good keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() != "" {
+		t.Fatalf("CreateJwtPublicKeyVerify with good keyset failed with result.GetErr() = %q, want empty string", result.GetErr())
+	}
+}
+
+func TestFailingJwtSignCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	jwtService := &services.JWTService{}
+	ctx := context.Background()
+
+	// We use signature keys -- then we cannot create a hybrid encrypt
+	template, err := proto.Marshal(signature.ECDSAP256KeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(signature.ECDSAP256KeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+
+	result, err := jwtService.CreateJwtPublicKeySign(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}})
+	if err != nil {
+		t.Fatalf("CreateJwtPublicKeySign with bad keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() == "" {
+		t.Fatalf("CreateJwtPublicKeySign with bad keyset succeeded")
+	}
+}
+
+func TestFailingJwtVerifyCreation(t *testing.T) {
+	keysetService := &services.KeysetService{}
+	jwtService := &services.JWTService{}
+	ctx := context.Background()
+
+	// We use signature keys -- then we cannot create a hybrid encrypt
+	template, err := proto.Marshal(signature.ECDSAP256KeyTemplate())
+	if err != nil {
+		t.Fatalf("proto.Marshal(signature.ECDSAP256KeyTemplate()) failed: %v", err)
+	}
+
+	privateKeyset, err := genKeyset(ctx, keysetService, template)
+	if err != nil {
+		t.Fatalf("genKeyset failed: %v", err)
+	}
+	publicKeyset, err := pubKeyset(ctx, keysetService, privateKeyset)
+	if err != nil {
+		t.Fatalf("pubKeyset failed: %v", err)
+	}
+
+	result, err := jwtService.CreateJwtPublicKeyVerify(ctx, &pb.CreationRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: publicKeyset}})
+	if err != nil {
+		t.Fatalf("CreateJwtPublicKeyVerify with good keyset failed with gRPC error: %v", err)
+	}
+	if result.GetErr() == "" {
+		t.Fatalf("CreateJwtPublicKeyVerify with bad keyset succeeded")
 	}
 }
 
@@ -346,7 +502,7 @@ func TestJWTPublicKeySignWithInvalidKeysetFails(t *testing.T) {
 	rawJWT := &pb.JwtToken{
 		Subject: &wpb.StringValue{Value: "tink-subject"},
 	}
-	signResponse, err := jwtService.PublicKeySignAndEncode(ctx, &pb.JwtSignRequest{Keyset: privateKeyset, RawJwt: rawJWT})
+	signResponse, err := jwtService.PublicKeySignAndEncode(ctx, &pb.JwtSignRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}, RawJwt: rawJWT})
 	if err != nil {
 		t.Fatalf("jwtService.PublicKeySignAndEncode() err = %v", err)
 	}
@@ -391,7 +547,7 @@ func TestJWTPublicKeySignInvalidTokenFails(t *testing.T) {
 		},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
-			signResponse, err := jwtService.PublicKeySignAndEncode(ctx, &pb.JwtSignRequest{Keyset: privateKeyset, RawJwt: tc.rawJWT})
+			signResponse, err := jwtService.PublicKeySignAndEncode(ctx, &pb.JwtSignRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}, RawJwt: tc.rawJWT})
 			if err != nil {
 				t.Fatalf("jwtService.PublicKeySignAndEncode() err = %v", err)
 			}
@@ -422,7 +578,7 @@ func TestJWTPublicKeyVerifyFails(t *testing.T) {
 	rawJWT := &pb.JwtToken{
 		Subject: &wpb.StringValue{Value: "tink-subject"},
 	}
-	signResponse, err := jwtService.PublicKeySignAndEncode(ctx, &pb.JwtSignRequest{Keyset: privateKeyset, RawJwt: rawJWT})
+	signResponse, err := jwtService.PublicKeySignAndEncode(ctx, &pb.JwtSignRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}, RawJwt: rawJWT})
 	if err != nil {
 		t.Fatalf("jwtService.PublicKeySignAndEncode() err = %v", err)
 	}
@@ -433,7 +589,7 @@ func TestJWTPublicKeyVerifyFails(t *testing.T) {
 	validator := &pb.JwtValidator{
 		ExpectedTypeHeader: &wpb.StringValue{Value: "JWT"},
 	}
-	verifyResponse, err := jwtService.PublicKeyVerifyAndDecode(ctx, &pb.JwtVerifyRequest{Keyset: publicKeyset, SignedCompactJwt: compact, Validator: validator})
+	verifyResponse, err := jwtService.PublicKeyVerifyAndDecode(ctx, &pb.JwtVerifyRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: publicKeyset}, SignedCompactJwt: compact, Validator: validator})
 	if err != nil {
 		t.Fatalf("jwtVerifySignature failed: %v", err)
 	}
@@ -462,7 +618,7 @@ func TestJWTPublicKeySignAndEncodeVerifyAndDecode(t *testing.T) {
 	rawJWT := &pb.JwtToken{
 		Subject: &wpb.StringValue{Value: "tink-subject"},
 	}
-	signResponse, err := jwtService.PublicKeySignAndEncode(ctx, &pb.JwtSignRequest{Keyset: privateKeyset, RawJwt: rawJWT})
+	signResponse, err := jwtService.PublicKeySignAndEncode(ctx, &pb.JwtSignRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: privateKeyset}, RawJwt: rawJWT})
 	if err != nil {
 		t.Fatalf("jwtService.PublicKeySignAndEncode() err = %v", err)
 	}
@@ -473,7 +629,7 @@ func TestJWTPublicKeySignAndEncodeVerifyAndDecode(t *testing.T) {
 	validator := &pb.JwtValidator{
 		AllowMissingExpiration: true,
 	}
-	verifyResponse, err := jwtService.PublicKeyVerifyAndDecode(ctx, &pb.JwtVerifyRequest{Keyset: publicKeyset, SignedCompactJwt: compact, Validator: validator})
+	verifyResponse, err := jwtService.PublicKeyVerifyAndDecode(ctx, &pb.JwtVerifyRequest{AnnotatedKeyset: &pb.AnnotatedKeyset{SerializedKeyset: publicKeyset}, SignedCompactJwt: compact, Validator: validator})
 	if err != nil {
 		t.Fatalf("jwtVerifySignature failed: %v", err)
 	}

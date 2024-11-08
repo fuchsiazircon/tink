@@ -40,6 +40,8 @@ import com.google.crypto.tink.subtle.Validators;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
 import com.google.protobuf.InvalidProtocolBufferException;
+import java.io.IOException;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
 import java.util.Collections;
 import java.util.HashMap;
@@ -125,6 +127,40 @@ public final class AesCtrHmacAeadKeyManager extends KeyTypeManager<AesCtrHmacAea
             .build();
       }
 
+      // To ensure that the derived key can provide key commitment, the AES-CTR key must be derived
+      // before the HMAC key.
+      // Consider the following malicious scenario using a brute-forced key InputStream with a 0 as
+      // its 32nd byte:
+      //     31 bytes || 1 byte of 0s || 16 bytes
+      // We give this stream to party A, saying that it is 32-byte HMAC key || 16-byte AES key. We
+      // also give this stream to party B, saying that it is 31-byte HMAC key || 16-byte AES key.
+      // Since HMAC pads the key with zeroes, this same stream will lead to both parties using the
+      // same HMAC key but different AES keys.
+      @Override
+      public AesCtrHmacAeadKey deriveKey(AesCtrHmacAeadKeyFormat format, InputStream inputStream)
+          throws GeneralSecurityException {
+        validateKeyFormat(format);
+        byte[] aesCtrKeyBytes = new byte[format.getAesCtrKeyFormat().getKeySize()];
+        try {
+          readFully(inputStream, aesCtrKeyBytes);
+        } catch (IOException e) {
+          throw new GeneralSecurityException("Reading pseudorandomness failed", e);
+        }
+        HmacKey hmacKey =
+            new HmacKeyManager().keyFactory().deriveKey(format.getHmacKeyFormat(), inputStream);
+        AesCtrKey aesCtrKey =
+            AesCtrKey.newBuilder()
+                .setParams(format.getAesCtrKeyFormat().getParams())
+                .setVersion(getVersion())
+                .setKeyValue(ByteString.copyFrom(aesCtrKeyBytes))
+                .build();
+        return AesCtrHmacAeadKey.newBuilder()
+            .setVersion(getVersion())
+            .setAesCtrKey(aesCtrKey)
+            .setHmacKey(hmacKey)
+            .build();
+      }
+
       @Override
       public Map<String, KeyFactory.KeyFormat<AesCtrHmacAeadKeyFormat>> keyFormats()
           throws GeneralSecurityException {
@@ -151,6 +187,7 @@ public final class AesCtrHmacAeadKeyManager extends KeyTypeManager<AesCtrHmacAea
 
   public static void register(boolean newKeyAllowed) throws GeneralSecurityException {
     Registry.registerKeyManager(new AesCtrHmacAeadKeyManager(), newKeyAllowed);
+    AesCtrHmacAeadProtoSerialization.register();
   }
 
   /**
@@ -163,10 +200,7 @@ public final class AesCtrHmacAeadKeyManager extends KeyTypeManager<AesCtrHmacAea
    *       <li>HMAC tag size: 16 bytes
    *       <li>HMAC hash function: SHA256
    *     </ul>
-   *
-   * @deprecated use {@code KeyTemplates.get("AES128_CTR_HMAC_SHA256")}
    */
-  @Deprecated
   public static final KeyTemplate aes128CtrHmacSha256Template() {
     return createKeyTemplate(16, 16, 32, 16, HashType.SHA256);
   }
@@ -181,10 +215,7 @@ public final class AesCtrHmacAeadKeyManager extends KeyTypeManager<AesCtrHmacAea
    *       <li>HMAC tag size: 32 bytes
    *       <li>HMAC hash function: SHA256
    *     </ul>
-   *
-   * @deprecated use {@code KeyTemplates.get("AES256_CTR_HMAC_SHA256")}
    */
-  @Deprecated
   public static final KeyTemplate aes256CtrHmacSha256Template() {
     return createKeyTemplate(32, 16, 32, 32, HashType.SHA256);
   }

@@ -18,19 +18,46 @@
 package jwt
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/google/tink/go/core/registry"
 )
 
+// A generic error returned when something went wrong before validation
+var errJwtVerification = errors.New("verification failed")
+var errJwtExpired = errors.New("token has expired")
+
+// IsExpirationErr returns true if err was returned by a JWT verification for a token
+// with a valid signature that is expired.
+//
+// Note that if the corresponding verification key has been removed from the keyset,
+// verification will not return an expiration error even if the token is expired, because
+// the expiration is only verified if the signature is valid.
+func IsExpirationErr(err error) bool {
+	return err == errJwtExpired
+}
+
 func init() {
 	if err := registry.RegisterKeyManager(new(jwtHMACKeyManager)); err != nil {
-		panic(fmt.Sprintf("jwt.init() failed registering JWT HMAC key manger: %v", err))
+		panic(fmt.Sprintf("jwt.init() failed registering JWT HMAC key manager: %v", err))
 	}
 	if err := registry.RegisterKeyManager(new(jwtECDSAVerifierKeyManager)); err != nil {
-		panic(fmt.Sprintf("jwt.init() failed registering JWT ECDSA verifier key manger: %v", err))
+		panic(fmt.Sprintf("jwt.init() failed registering JWT ECDSA verifier key manager: %v", err))
 	}
 	if err := registry.RegisterKeyManager(new(jwtECDSASignerKeyManager)); err != nil {
-		panic(fmt.Sprintf("jwt.init() failed registering JWT ECDSA signer key manger: %v", err))
+		panic(fmt.Sprintf("jwt.init() failed registering JWT ECDSA signer key manager: %v", err))
+	}
+	if err := registry.RegisterKeyManager(new(jwtRSSignerKeyManager)); err != nil {
+		panic(fmt.Sprintf("jwt.init() failed registering JWT RSA SSA PKCS1 signer key manager: %v", err))
+	}
+	if err := registry.RegisterKeyManager(new(jwtRSVerifierKeyManager)); err != nil {
+		panic(fmt.Sprintf("jwt.init() failed registering JWT RSA SSA PKCS1 verifier key manager: %v", err))
+	}
+	if err := registry.RegisterKeyManager(new(jwtPSSignerKeyManager)); err != nil {
+		panic(fmt.Sprintf("jwt.init() failed registering JWT RSA SSA PSS signer key manager: %v", err))
+	}
+	if err := registry.RegisterKeyManager(new(jwtPSVerifierKeyManager)); err != nil {
+		panic(fmt.Sprintf("jwt.init() failed registering JWT RSA SSA PSS verifier key manager: %v", err))
 	}
 }

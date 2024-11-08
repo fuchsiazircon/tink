@@ -30,7 +30,9 @@ tink_cc_library(
     mac_config.h
   DEPS
     tink::mac::aes_cmac_key_manager
+    tink::mac::aes_cmac_proto_serialization
     tink::mac::hmac_key_manager
+    tink::mac::hmac_proto_serialization
     tink::mac::mac_wrapper
     absl::core_headers
     absl::memory
@@ -151,6 +153,7 @@ tink_cc_library(
   DEPS
     absl::strings
     tink::core::mac
+  TESTONLY
 )
 
 tink_cc_library(
@@ -160,9 +163,117 @@ tink_cc_library(
     aes_cmac_parameters.h
   DEPS
     tink::mac::mac_parameters
+    absl::log
     tink::core::crypto_format
+    tink::internal::util
     tink::util::status
     tink::util::statusor
+)
+
+tink_cc_library(
+  NAME aes_cmac_key
+  SRCS
+    aes_cmac_key.cc
+    aes_cmac_key.h
+  DEPS
+    tink::mac::aes_cmac_parameters
+    tink::mac::mac_key
+    absl::core_headers
+    absl::strings
+    absl::str_format
+    absl::optional
+    crypto
+    tink::core::partial_key_access_token
+    tink::core::restricted_data
+    tink::subtle::subtle_util
+    tink::util::status
+    tink::util::statusor
+)
+
+tink_cc_library(
+  NAME aes_cmac_proto_serialization
+  SRCS
+    aes_cmac_proto_serialization.cc
+    aes_cmac_proto_serialization.h
+  DEPS
+    tink::mac::aes_cmac_key
+    tink::mac::aes_cmac_parameters
+    absl::status
+    absl::optional
+    tink::core::partial_key_access
+    tink::core::restricted_data
+    tink::core::secret_key_access_token
+    tink::internal::key_parser
+    tink::internal::key_serializer
+    tink::internal::mutable_serialization_registry
+    tink::internal::parameters_parser
+    tink::internal::parameters_serializer
+    tink::internal::proto_key_serialization
+    tink::internal::proto_parameters_serialization
+    tink::util::status
+    tink::util::statusor
+    tink::proto::aes_cmac_cc_proto
+    tink::proto::tink_cc_proto
+)
+
+tink_cc_library(
+  NAME hmac_parameters
+  SRCS
+    hmac_parameters.cc
+    hmac_parameters.h
+  DEPS
+    tink::mac::mac_parameters
+    absl::log
+    tink::core::crypto_format
+    tink::internal::util
+    tink::util::status
+    tink::util::statusor
+)
+
+tink_cc_library(
+  NAME hmac_key
+  SRCS
+    hmac_key.cc
+    hmac_key.h
+  DEPS
+    tink::mac::hmac_parameters
+    tink::mac::mac_key
+    absl::core_headers
+    absl::strings
+    absl::str_format
+    absl::optional
+    tink::core::partial_key_access_token
+    tink::core::restricted_data
+    tink::subtle::subtle_util
+    tink::util::status
+    tink::util::statusor
+)
+
+tink_cc_library(
+  NAME hmac_proto_serialization
+  SRCS
+    hmac_proto_serialization.cc
+    hmac_proto_serialization.h
+  DEPS
+    tink::mac::hmac_key
+    tink::mac::hmac_parameters
+    absl::status
+    absl::optional
+    tink::core::partial_key_access
+    tink::core::restricted_data
+    tink::core::secret_key_access_token
+    tink::internal::key_parser
+    tink::internal::key_serializer
+    tink::internal::mutable_serialization_registry
+    tink::internal::parameters_parser
+    tink::internal::parameters_serializer
+    tink::internal::proto_key_serialization
+    tink::internal::proto_parameters_serialization
+    tink::util::status
+    tink::util::statusor
+    tink::proto::common_cc_proto
+    tink::proto::hmac_cc_proto
+    tink::proto::tink_cc_proto
 )
 
 # tests
@@ -193,22 +304,32 @@ tink_cc_test(
   SRCS
     mac_config_test.cc
   DEPS
+    tink::mac::aes_cmac_key
     tink::mac::aes_cmac_key_manager
+    tink::mac::aes_cmac_parameters
+    tink::mac::hmac_key
     tink::mac::hmac_key_manager
+    tink::mac::hmac_parameters
     tink::mac::mac_config
     tink::mac::mac_key_templates
     gmock
     absl::status
     crypto
     tink::core::chunked_mac
-    tink::core::config
+    tink::core::insecure_secret_key_access
     tink::core::keyset_handle
     tink::core::mac
+    tink::core::partial_key_access
     tink::core::registry
-    tink::config::tink_fips
+    tink::internal::fips_utils
+    tink::internal::mutable_serialization_registry
+    tink::internal::proto_key_serialization
+    tink::internal::proto_parameters_serialization
     tink::util::status
     tink::util::test_matchers
     tink::util::test_util
+    tink::proto::common_cc_proto
+    tink::proto::tink_cc_proto
 )
 
 tink_cc_test(
@@ -303,4 +424,88 @@ tink_cc_test(
     gmock
     tink::util::statusor
     tink::util::test_matchers
+)
+
+tink_cc_test(
+  NAME aes_cmac_key_test
+  SRCS
+    aes_cmac_key_test.cc
+  DEPS
+    tink::mac::aes_cmac_key
+    tink::mac::aes_cmac_parameters
+    gmock
+    absl::optional
+    tink::core::partial_key_access
+    tink::core::restricted_data
+    tink::util::statusor
+    tink::util::test_matchers
+)
+
+tink_cc_test(
+  NAME aes_cmac_proto_serialization_test
+  SRCS
+    aes_cmac_proto_serialization_test.cc
+  DEPS
+    tink::mac::aes_cmac_key
+    tink::mac::aes_cmac_parameters
+    tink::mac::aes_cmac_proto_serialization
+    gmock
+    tink::core::insecure_secret_key_access
+    tink::core::partial_key_access
+    tink::core::restricted_data
+    tink::internal::mutable_serialization_registry
+    tink::internal::proto_key_serialization
+    tink::internal::proto_parameters_serialization
+    tink::subtle::random
+    tink::util::test_matchers
+    tink::proto::aes_cmac_cc_proto
+    tink::proto::tink_cc_proto
+)
+
+tink_cc_test(
+  NAME hmac_parameters_test
+  SRCS
+    hmac_parameters_test.cc
+  DEPS
+    tink::mac::hmac_parameters
+    gmock
+    tink::util::statusor
+    tink::util::test_matchers
+)
+
+tink_cc_test(
+  NAME hmac_key_test
+  SRCS
+    hmac_key_test.cc
+  DEPS
+    tink::mac::hmac_key
+    tink::mac::hmac_parameters
+    gmock
+    absl::optional
+    tink::core::partial_key_access
+    tink::core::restricted_data
+    tink::util::statusor
+    tink::util::test_matchers
+)
+
+tink_cc_test(
+  NAME hmac_proto_serialization_test
+  SRCS
+    hmac_proto_serialization_test.cc
+  DEPS
+    tink::mac::hmac_key
+    tink::mac::hmac_parameters
+    tink::mac::hmac_proto_serialization
+    gmock
+    tink::core::insecure_secret_key_access
+    tink::core::partial_key_access
+    tink::core::restricted_data
+    tink::internal::mutable_serialization_registry
+    tink::internal::proto_key_serialization
+    tink::internal::proto_parameters_serialization
+    tink::subtle::random
+    tink::util::test_matchers
+    tink::proto::common_cc_proto
+    tink::proto::hmac_cc_proto
+    tink::proto::tink_cc_proto
 )

@@ -16,6 +16,7 @@
 
 #include "tink/jwt/internal/jwt_public_key_sign_wrapper.h"
 
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -44,7 +45,7 @@ class JwtPublicKeySignSetWrapper : public JwtPublicKeySign {
   crypto::tink::util::StatusOr<std::string> SignAndEncode(
       const crypto::tink::RawJwt& token) const override;
 
-  ~JwtPublicKeySignSetWrapper() override {}
+  ~JwtPublicKeySignSetWrapper() override = default;
 
  private:
   std::unique_ptr<PrimitiveSet<JwtPublicKeySignInternal>> jwt_sign_set_;

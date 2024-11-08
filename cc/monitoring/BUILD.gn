@@ -12,6 +12,8 @@ source_set("monitoring") {
   sources = [ "monitoring.h" ]
   public_deps = [
     "//third_party/abseil-cpp/absl/container:flat_hash_map",
+    "//third_party/tink/cc:key_status",
+    "//third_party/tink/cc/internal:key_status_util",
     "//third_party/tink/cc/util:statusor",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]

@@ -16,10 +16,9 @@
 
 package com.google.crypto.tink.testing;
 
-import com.google.crypto.tink.BinaryKeysetReader;
-import com.google.crypto.tink.BinaryKeysetWriter;
-import com.google.crypto.tink.CleartextKeysetHandle;
+import com.google.crypto.tink.InsecureSecretKeyAccess;
 import com.google.crypto.tink.KeysetHandle;
+import com.google.crypto.tink.TinkProtoKeysetFormat;
 import com.google.crypto.tink.jwt.JwkSetConverter;
 import com.google.crypto.tink.jwt.JwtInvalidException;
 import com.google.crypto.tink.jwt.JwtMac;
@@ -30,7 +29,8 @@ import com.google.crypto.tink.jwt.JwtSignatureConfig;
 import com.google.crypto.tink.jwt.JwtValidator;
 import com.google.crypto.tink.jwt.RawJwt;
 import com.google.crypto.tink.jwt.VerifiedJwt;
-import com.google.crypto.tink.proto.Keyset;
+import com.google.crypto.tink.testing.proto.CreationRequest;
+import com.google.crypto.tink.testing.proto.CreationResponse;
 import com.google.crypto.tink.testing.proto.JwtClaimValue;
 import com.google.crypto.tink.testing.proto.JwtFromJwkSetRequest;
 import com.google.crypto.tink.testing.proto.JwtFromJwkSetResponse;
@@ -44,12 +44,9 @@ import com.google.crypto.tink.testing.proto.JwtVerifyRequest;
 import com.google.crypto.tink.testing.proto.JwtVerifyResponse;
 import com.google.crypto.tink.testing.proto.NullValue;
 import com.google.protobuf.ByteString;
-import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.StringValue;
 import com.google.protobuf.Timestamp;
-import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
@@ -64,6 +61,24 @@ public final class JwtServiceImpl extends JwtImplBase {
   public JwtServiceImpl() throws GeneralSecurityException {
     JwtMacConfig.register();
     JwtSignatureConfig.register();
+  }
+
+  @Override
+  public void createJwtMac(
+      CreationRequest request, StreamObserver<CreationResponse> responseObserver) {
+    Util.createPrimitiveForRpc(request, responseObserver, JwtMac.class);
+  }
+
+  @Override
+  public void createJwtPublicKeySign(
+      CreationRequest request, StreamObserver<CreationResponse> responseObserver) {
+    Util.createPrimitiveForRpc(request, responseObserver, JwtPublicKeySign.class);
+  }
+
+  @Override
+  public void createJwtPublicKeyVerify(
+      CreationRequest request, StreamObserver<CreationResponse> responseObserver) {
+    Util.createPrimitiveForRpc(request, responseObserver, JwtPublicKeyVerify.class);
   }
 
   private Instant timestampToInstant(Timestamp t) {
@@ -134,50 +149,56 @@ public final class JwtServiceImpl extends JwtImplBase {
     return rawJwtBuilder.build();
   }
 
-  /** Creates a signed compact JWT. */
+  private JwtSignResponse computeMacAndEncode(JwtSignRequest request)
+      throws GeneralSecurityException {
+    JwtMac jwtMac =
+        Util.parseBinaryProtoKeyset(request.getAnnotatedKeyset())
+            .getPrimitive(JwtMac.class);
+    try {
+      RawJwt rawJwt = convertJwtTokenToRawJwt(request.getRawJwt());
+      String signedCompactJwt = jwtMac.computeMacAndEncode(rawJwt);
+      return JwtSignResponse.newBuilder().setSignedCompactJwt(signedCompactJwt).build();
+    } catch (GeneralSecurityException e)  {
+      return JwtSignResponse.newBuilder().setErr(e.toString()).build();
+    }
+  }
+
   @Override
   public void computeMacAndEncode(
       JwtSignRequest request, StreamObserver<JwtSignResponse> responseObserver) {
-    JwtSignResponse response;
     try {
-      KeysetHandle keysetHandle =
-          CleartextKeysetHandle.read(
-              BinaryKeysetReader.withBytes(request.getKeyset().toByteArray()));
-      RawJwt rawJwt = convertJwtTokenToRawJwt(request.getRawJwt());
-      JwtMac jwtMac = keysetHandle.getPrimitive(JwtMac.class);
-      String signedCompactJwt = jwtMac.computeMacAndEncode(rawJwt);
-      response = JwtSignResponse.newBuilder().setSignedCompactJwt(signedCompactJwt).build();
-    } catch (GeneralSecurityException | InvalidProtocolBufferException e)  {
-      response = JwtSignResponse.newBuilder().setErr(e.toString()).build();
-    } catch (IOException e) {
-      responseObserver.onError(Status.UNKNOWN.withDescription(e.getMessage()).asException());
-      return;
+      JwtSignResponse response = computeMacAndEncode(request);
+      responseObserver.onNext(response);
+      responseObserver.onCompleted();
+    } catch (Exception e) {
+      responseObserver.onError(e);
     }
-    responseObserver.onNext(response);
-    responseObserver.onCompleted();
   }
 
-  /** Creates a signed compact JWT. */
+  private JwtSignResponse publicKeySignAndEncode(JwtSignRequest request)
+      throws GeneralSecurityException {
+    JwtPublicKeySign signer =
+        Util.parseBinaryProtoKeyset(request.getAnnotatedKeyset())
+            .getPrimitive(JwtPublicKeySign.class);
+    try {
+      RawJwt rawJwt = convertJwtTokenToRawJwt(request.getRawJwt());
+      String signedCompactJwt = signer.signAndEncode(rawJwt);
+      return JwtSignResponse.newBuilder().setSignedCompactJwt(signedCompactJwt).build();
+    } catch (GeneralSecurityException e)  {
+      return JwtSignResponse.newBuilder().setErr(e.toString()).build();
+    }
+  }
+
   @Override
   public void publicKeySignAndEncode(
       JwtSignRequest request, StreamObserver<JwtSignResponse> responseObserver) {
-    JwtSignResponse response;
     try {
-      KeysetHandle keysetHandle =
-          CleartextKeysetHandle.read(
-              BinaryKeysetReader.withBytes(request.getKeyset().toByteArray()));
-      RawJwt rawJwt = convertJwtTokenToRawJwt(request.getRawJwt());
-      JwtPublicKeySign signer = keysetHandle.getPrimitive(JwtPublicKeySign.class);
-      String signedCompactJwt = signer.signAndEncode(rawJwt);
-      response = JwtSignResponse.newBuilder().setSignedCompactJwt(signedCompactJwt).build();
-    } catch (GeneralSecurityException | InvalidProtocolBufferException e)  {
-      response = JwtSignResponse.newBuilder().setErr(e.toString()).build();
-    } catch (IOException e) {
-      responseObserver.onError(Status.UNKNOWN.withDescription(e.getMessage()).asException());
-      return;
+      JwtSignResponse response = publicKeySignAndEncode(request);
+      responseObserver.onNext(response);
+      responseObserver.onCompleted();
+    } catch (Exception e) {
+      responseObserver.onError(e);
     }
-    responseObserver.onNext(response);
-    responseObserver.onCompleted();
   }
 
   private void addCustomClaimToBuilder(VerifiedJwt token, String name, JwtToken.Builder builder)
@@ -288,54 +309,60 @@ public final class JwtServiceImpl extends JwtImplBase {
     return validatorBuilder.build();
   }
 
-  /** Decodes and verifies a signed, compact JWT. */
+  private JwtVerifyResponse verifyMacAndDecode(JwtVerifyRequest request)
+      throws GeneralSecurityException {
+    JwtMac jwtMac =
+        Util.parseBinaryProtoKeyset(request.getAnnotatedKeyset())
+            .getPrimitive(JwtMac.class);
+    try {
+      JwtValidator validator = convertProtoValidatorToValidator(request.getValidator());
+      VerifiedJwt verifiedJwt = jwtMac.verifyMacAndDecode(request.getSignedCompactJwt(), validator);
+      JwtToken token = convertVerifiedJwtToJwtToken(verifiedJwt);
+      return JwtVerifyResponse.newBuilder().setVerifiedJwt(token).build();
+    } catch (GeneralSecurityException e) {
+      return JwtVerifyResponse.newBuilder().setErr(e.toString()).build();
+    }
+  }
+
   @Override
   public void verifyMacAndDecode(
       JwtVerifyRequest request,
       StreamObserver<JwtVerifyResponse> responseObserver) {
-    JwtVerifyResponse response;
     try {
-      KeysetHandle keysetHandle =
-          CleartextKeysetHandle.read(
-              BinaryKeysetReader.withBytes(request.getKeyset().toByteArray()));
-      JwtValidator validator = convertProtoValidatorToValidator(request.getValidator());
-      JwtMac jwtMac = keysetHandle.getPrimitive(JwtMac.class);
-      VerifiedJwt verifiedJwt = jwtMac.verifyMacAndDecode(request.getSignedCompactJwt(), validator);
-      JwtToken token = convertVerifiedJwtToJwtToken(verifiedJwt);
-      response = JwtVerifyResponse.newBuilder().setVerifiedJwt(token).build();
-    } catch (GeneralSecurityException | InvalidProtocolBufferException e) {
-      response = JwtVerifyResponse.newBuilder().setErr(e.toString()).build();
-    } catch (IOException e) {
-      responseObserver.onError(Status.UNKNOWN.withDescription(e.getMessage()).asException());
-      return;
+      JwtVerifyResponse response = verifyMacAndDecode(request);
+      responseObserver.onNext(response);
+      responseObserver.onCompleted();
+    } catch (Exception e) {
+      responseObserver.onError(e);
     }
-    responseObserver.onNext(response);
-    responseObserver.onCompleted();
   }
 
-  /** Decodes and verifies a signed, compact JWT. */
+  private JwtVerifyResponse publicKeyVerifyAndDecode(JwtVerifyRequest request)
+      throws GeneralSecurityException {
+    JwtPublicKeyVerify verifier =
+        Util.parseBinaryProtoKeyset(request.getAnnotatedKeyset())
+            .getPrimitive(JwtPublicKeyVerify.class);
+    try {
+      JwtValidator validator = convertProtoValidatorToValidator(request.getValidator());
+      VerifiedJwt verifiedJwt = verifier.verifyAndDecode(request.getSignedCompactJwt(), validator);
+      JwtToken token = convertVerifiedJwtToJwtToken(verifiedJwt);
+      return JwtVerifyResponse.newBuilder().setVerifiedJwt(token).build();
+    } catch (GeneralSecurityException e) {
+      return JwtVerifyResponse.newBuilder().setErr(e.toString()).build();
+    }
+  }
+
   @Override
   public void publicKeyVerifyAndDecode(
       JwtVerifyRequest request,
       StreamObserver<JwtVerifyResponse> responseObserver) {
-    JwtVerifyResponse response;
     try {
-      KeysetHandle keysetHandle =
-          CleartextKeysetHandle.read(
-              BinaryKeysetReader.withBytes(request.getKeyset().toByteArray()));
-      JwtValidator validator = convertProtoValidatorToValidator(request.getValidator());
-      JwtPublicKeyVerify verifier = keysetHandle.getPrimitive(JwtPublicKeyVerify.class);
-      VerifiedJwt verifiedJwt = verifier.verifyAndDecode(request.getSignedCompactJwt(), validator);
-      JwtToken token = convertVerifiedJwtToJwtToken(verifiedJwt);
-      response = JwtVerifyResponse.newBuilder().setVerifiedJwt(token).build();
-    } catch (GeneralSecurityException | InvalidProtocolBufferException e) {
-      response = JwtVerifyResponse.newBuilder().setErr(e.toString()).build();
-    } catch (IOException e) {
-      responseObserver.onError(Status.UNKNOWN.withDescription(e.getMessage()).asException());
-      return;
+      JwtVerifyResponse response = publicKeyVerifyAndDecode(request);
+      responseObserver.onNext(response);
+      responseObserver.onCompleted();
+    } catch (GeneralSecurityException e) {
+      responseObserver.onError(e);
     }
-    responseObserver.onNext(response);
-    responseObserver.onCompleted();
   }
 
   /** Converts a Tink JWT Keyset to a JWK set. */
@@ -345,15 +372,12 @@ public final class JwtServiceImpl extends JwtImplBase {
     JwtToJwkSetResponse response;
     try {
       KeysetHandle keysetHandle =
-          CleartextKeysetHandle.read(
-              BinaryKeysetReader.withBytes(request.getKeyset().toByteArray()));
+          TinkProtoKeysetFormat.parseKeyset(
+              request.getKeyset().toByteArray(), InsecureSecretKeyAccess.get());
       String jwkSet = JwkSetConverter.fromPublicKeysetHandle(keysetHandle);
       response = JwtToJwkSetResponse.newBuilder().setJwkSet(jwkSet).build();
-    } catch (GeneralSecurityException | InvalidProtocolBufferException e) {
+    } catch (GeneralSecurityException | IOException e) {
       response = JwtToJwkSetResponse.newBuilder().setErr(e.toString()).build();
-    } catch (IOException e) {
-      responseObserver.onError(Status.UNKNOWN.withDescription(e.getMessage()).asException());
-      return;
     }
     responseObserver.onNext(response);
     responseObserver.onCompleted();
@@ -366,19 +390,14 @@ public final class JwtServiceImpl extends JwtImplBase {
     JwtFromJwkSetResponse response;
     try {
       KeysetHandle keysetHandle = JwkSetConverter.toPublicKeysetHandle(request.getJwkSet());
-
-      Keyset keyset = CleartextKeysetHandle.getKeyset(keysetHandle);
-      ByteArrayOutputStream keysetStream = new ByteArrayOutputStream();
-      BinaryKeysetWriter.withOutputStream(keysetStream).write(keyset);
-      keysetStream.close();
+      byte[] serializedKeyset =
+          TinkProtoKeysetFormat.serializeKeyset(keysetHandle, InsecureSecretKeyAccess.get());
       response =
           JwtFromJwkSetResponse.newBuilder()
-              .setKeyset(ByteString.copyFrom(keysetStream.toByteArray()))
+              .setKeyset(ByteString.copyFrom(serializedKeyset))
               .build();
-    } catch (GeneralSecurityException | InvalidProtocolBufferException e) {
+    } catch (GeneralSecurityException | IOException e) {
       response = JwtFromJwkSetResponse.newBuilder().setErr(e.toString()).build();
-    } catch (IOException e) {
-      responseObserver.onError(Status.UNKNOWN.withDescription(e.getMessage()).asException());
       return;
     }
     responseObserver.onNext(response);

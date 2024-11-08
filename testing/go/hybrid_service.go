@@ -17,13 +17,10 @@
 package services
 
 import (
-	"bytes"
 	"context"
 
 	"github.com/google/tink/go/hybrid"
-	"github.com/google/tink/go/keyset"
-	"github.com/google/tink/go/testkeyset"
-	pb "github.com/google/tink/testing/go/proto/testing_api_go_grpc"
+	pb "github.com/google/tink/testing/go/protos/testing_api_go_grpc"
 )
 
 // HybridService implements the Hybrid encryption and decryption testing service.
@@ -31,9 +28,32 @@ type HybridService struct {
 	pb.HybridServer
 }
 
+func (s *HybridService) CreateHybridEncrypt(ctx context.Context, req *pb.CreationRequest) (*pb.CreationResponse, error) {
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	_, err = hybrid.NewHybridEncrypt(handle)
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	return &pb.CreationResponse{}, nil
+}
+
+func (s *HybridService) CreateHybridDecrypt(ctx context.Context, req *pb.CreationRequest) (*pb.CreationResponse, error) {
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	_, err = hybrid.NewHybridDecrypt(handle)
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	return &pb.CreationResponse{}, nil
+}
+
 func (s *HybridService) Encrypt(ctx context.Context, req *pb.HybridEncryptRequest) (*pb.HybridEncryptResponse, error) {
-	reader := keyset.NewBinaryReader(bytes.NewReader(req.PublicKeyset))
-	handle, err := testkeyset.Read(reader)
+	handle, err := toKeysetHandle(req.GetPublicAnnotatedKeyset())
 	if err != nil {
 		return &pb.HybridEncryptResponse{
 			Result: &pb.HybridEncryptResponse_Err{err.Error()}}, nil
@@ -53,8 +73,7 @@ func (s *HybridService) Encrypt(ctx context.Context, req *pb.HybridEncryptReques
 }
 
 func (s *HybridService) Decrypt(ctx context.Context, req *pb.HybridDecryptRequest) (*pb.HybridDecryptResponse, error) {
-	reader := keyset.NewBinaryReader(bytes.NewReader(req.PrivateKeyset))
-	handle, err := testkeyset.Read(reader)
+	handle, err := toKeysetHandle(req.GetPrivateAnnotatedKeyset())
 	if err != nil {
 		return &pb.HybridDecryptResponse{
 			Result: &pb.HybridDecryptResponse_Err{err.Error()}}, nil

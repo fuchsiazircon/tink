@@ -23,7 +23,6 @@ import static org.junit.Assert.fail;
 import com.google.crypto.tink.config.TinkFips;
 import com.google.crypto.tink.testing.StreamingTestUtil;
 import com.google.crypto.tink.testing.StreamingTestUtil.SeekableByteBufferChannel;
-import com.google.crypto.tink.testing.TestUtil;
 import java.nio.ByteBuffer;
 import java.nio.channels.WritableByteChannel;
 import java.security.GeneralSecurityException;
@@ -46,7 +45,7 @@ public class AesCtrHmacStreamingTest {
   @Rule public TemporaryFolder tmpFolder = new TemporaryFolder();
 
   private AesCtrHmacStreaming createAesCtrHmacStreaming() throws Exception {
-    byte[] ikm = TestUtil.hexDecode("000102030405060708090a0b0c0d0e0f");
+    byte[] ikm = Hex.decode("000102030405060708090a0b0c0d0e0f");
     String hkdfAlgo = "HmacSha256";
     int keySize = 16;
     String tagAlgo = "HmacSha256";
@@ -75,11 +74,7 @@ public class AesCtrHmacStreamingTest {
       int plaintextSize,
       int chunkSize)
       throws Exception {
-    if (TestUtil.shouldSkipTestWithAesKeySize(keySizeInBytes)) {
-      return;
-    }
-    byte[] ikm =
-        TestUtil.hexDecode("000102030405060708090a0b0c0d0e0f00112233445566778899aabbccddeeff");
+    byte[] ikm = Hex.decode("000102030405060708090a0b0c0d0e0f00112233445566778899aabbccddeeff");
     AesCtrHmacStreaming ags =
         new AesCtrHmacStreaming(ikm, "HmacSha256", keySizeInBytes, "HmacSha256",
             tagSizeInBytes, segmentSize, firstSegmentOffset);
@@ -180,11 +175,7 @@ public class AesCtrHmacStreamingTest {
       int firstSegmentOffset,
       int plaintextSize)
       throws Exception {
-    if (TestUtil.shouldSkipTestWithAesKeySize(keySizeInBytes)) {
-      return;
-    }
-    byte[] ikm =
-        TestUtil.hexDecode("000102030405060708090a0b0c0d0e0f00112233445566778899aabbccddeeff");
+    byte[] ikm = Hex.decode("000102030405060708090a0b0c0d0e0f00112233445566778899aabbccddeeff");
     AesCtrHmacStreaming ags =
         new AesCtrHmacStreaming(ikm, "HmacSha256", keySizeInBytes, "HmacSha256",
             tagSizeInBytes, segmentSize, firstSegmentOffset);
@@ -265,15 +256,10 @@ public class AesCtrHmacStreamingTest {
    * this stream.
    */
   public void testEncryptSingleBytes(int keySizeInBytes, int plaintextSize) throws Exception {
-    if (TestUtil.shouldSkipTestWithAesKeySize(keySizeInBytes)) {
-      return;
-    }
-
     int firstSegmentOffset = 0;
     int segmentSize = 512;
     int tagSizeInBytes = 12;
-    byte[] ikm =
-        TestUtil.hexDecode("000102030405060708090a0b0c0d0e0f00112233445566778899aabbccddeeff");
+    byte[] ikm = Hex.decode("000102030405060708090a0b0c0d0e0f00112233445566778899aabbccddeeff");
     AesCtrHmacStreaming ags = new AesCtrHmacStreaming(ikm, "HmacSha256", keySizeInBytes,
         "HmacSha256", tagSizeInBytes, segmentSize, firstSegmentOffset);
     StreamingTestUtil.testEncryptSingleBytes(ags, plaintextSize);
@@ -308,14 +294,13 @@ public class AesCtrHmacStreamingTest {
     int firstSegmentOffset = 0;
     int keySizeInBytes = 16;
     int tagSizeInBytes = 12;
-    byte[] ikm =
-        TestUtil.hexDecode("000102030405060708090a0b0c0d0e0f00112233445566778899aabbccddeeff");
+    byte[] ikm = Hex.decode("000102030405060708090a0b0c0d0e0f00112233445566778899aabbccddeeff");
     AesCtrHmacStreaming ags = new AesCtrHmacStreaming(ikm, "HmacSha256", keySizeInBytes,
         "HmacSha256", tagSizeInBytes, segmentSize, firstSegmentOffset);
 
     int plaintextSize = 1 << 15;
     int maxChunkSize = 100;
-    byte[] aad = TestUtil.hexDecode("aabbccddeeff");
+    byte[] aad = Hex.decode("aabbccddeeff");
     byte[] plaintext = StreamingTestUtil.generatePlaintext(plaintextSize);
     int ciphertextLength = (int) ags.expectedCiphertextSize(plaintextSize);
     ByteBuffer ciphertext = ByteBuffer.allocate(ciphertextLength);
@@ -349,7 +334,7 @@ public class AesCtrHmacStreamingTest {
   public void testModifiedCiphertext() throws Exception {
     Assume.assumeFalse(TinkFips.useOnlyFips());
 
-    byte[] ikm = TestUtil.hexDecode("000102030405060708090a0b0c0d0e0f");
+    byte[] ikm = Hex.decode("000102030405060708090a0b0c0d0e0f");
     int keySize = 16;
     int tagSize = 12;
     int segmentSize = 256;
@@ -363,7 +348,7 @@ public class AesCtrHmacStreamingTest {
   public void testSkipWithStream() throws Exception {
     Assume.assumeFalse(TinkFips.useOnlyFips());
 
-    byte[] ikm = TestUtil.hexDecode("000102030405060708090a0b0c0d0e0f");
+    byte[] ikm = Hex.decode("000102030405060708090a0b0c0d0e0f");
     int keySize = 16;
     int tagSize = 12;
     int segmentSize = 256;
@@ -386,7 +371,7 @@ public class AesCtrHmacStreamingTest {
   public void testModifiedCiphertextWithSeekableByteChannel() throws Exception {
     Assume.assumeFalse(TinkFips.useOnlyFips());
 
-    byte[] ikm = TestUtil.hexDecode("000102030405060708090a0b0c0d0e0f");
+    byte[] ikm = Hex.decode("000102030405060708090a0b0c0d0e0f");
     int keySize = 16;
     int tagSize = 12;
     int segmentSize = 256;
@@ -397,7 +382,7 @@ public class AesCtrHmacStreamingTest {
   }
 
   @Test
-  /**
+  /*
    * Encrypts a plaintext consisting of 0's and checks that the ciphertext has no repeating blocks.
    * This is a simple test to catch basic errors that violate semantic security. The probability of
    * false positives is smaller than 2^{-100}.
@@ -406,8 +391,8 @@ public class AesCtrHmacStreamingTest {
     Assume.assumeFalse(TinkFips.useOnlyFips());
 
     HashSet<String> ciphertextBlocks = new HashSet<String>();
-    byte[] ikm = TestUtil.hexDecode("000102030405060708090a0b0c0d0e0f");
-    byte[] aad = TestUtil.hexDecode("aabbccddeeff");
+    byte[] ikm = Hex.decode("000102030405060708090a0b0c0d0e0f");
+    byte[] aad = Hex.decode("aabbccddeeff");
     int keySize = 16;
     int tagSize = 12;
     int segmentSize = 256;
@@ -422,7 +407,7 @@ public class AesCtrHmacStreamingTest {
       byte[] ciphertext =
           StreamingTestUtil.encryptWithChannel(ags, plaintext, aad, ags.getFirstSegmentOffset());
       for (int pos = ags.getHeaderLength(); pos + blocksize <= ciphertext.length; pos++) {
-        String block = TestUtil.hexEncode(Arrays.copyOfRange(ciphertext, pos, pos + blocksize));
+        String block = Hex.encode(Arrays.copyOfRange(ciphertext, pos, pos + blocksize));
         if (!ciphertextBlocks.add(block)) {
           fail("Ciphertext contains a repeating block " + block + " at position " + pos);
         }

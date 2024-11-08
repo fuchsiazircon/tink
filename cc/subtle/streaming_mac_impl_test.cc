@@ -16,8 +16,10 @@
 
 #include "tink/subtle/streaming_mac_impl.h"
 
+#include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "absl/status/status.h"
@@ -40,8 +42,8 @@ using ::testing::HasSubstr;
 
 class DummyStatefulMacFactory : public StatefulMacFactory {
  public:
-  DummyStatefulMacFactory() {}
-  ~DummyStatefulMacFactory() override {}
+  DummyStatefulMacFactory() = default;
+  ~DummyStatefulMacFactory() override = default;
 
   // Constructs a StatefulMac using the DummyStatefulMac, which creates
   // returns a MAC of the header concatenated with the plaintext.
