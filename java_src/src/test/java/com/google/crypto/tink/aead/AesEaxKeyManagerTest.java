@@ -22,7 +22,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.google.crypto.tink.Aead;
@@ -34,13 +33,13 @@ import com.google.crypto.tink.proto.AesEaxParams;
 import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
 import com.google.crypto.tink.subtle.AesEaxJce;
 import com.google.crypto.tink.subtle.Bytes;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.Random;
-import com.google.crypto.tink.testing.TestUtil;
 import com.google.protobuf.ByteString;
-import com.google.protobuf.ExtensionRegistryLite;
 import java.security.GeneralSecurityException;
 import java.util.Set;
 import java.util.TreeSet;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -51,6 +50,11 @@ public class AesEaxKeyManagerTest {
   private final AesEaxKeyManager manager = new AesEaxKeyManager();
   private final KeyTypeManager.KeyFactory<AesEaxKeyFormat, AesEaxKey> factory =
       manager.keyFactory();
+
+  @Before
+  public void register() throws Exception {
+    AeadConfig.register();
+  }
 
   @Test
   public void basics() throws Exception {
@@ -128,7 +132,7 @@ public class AesEaxKeyManagerTest {
     // Calls newKey multiple times and make sure that they generate different keys.
     int numTests = 50;
     for (int i = 0; i < numTests; i++) {
-      keys.add(TestUtil.hexEncode(factory.createKey(format).getKeyValue().toByteArray()));
+      keys.add(Hex.encode(factory.createKey(format).getKeyValue().toByteArray()));
     }
     assertThat(keys).hasSize(numTests);
   }
@@ -164,12 +168,12 @@ public class AesEaxKeyManagerTest {
         String tag) {
       try {
         this.name = name;
-        this.keyValue = TestUtil.hexDecode(keyValue);
-        this.plaintext = TestUtil.hexDecode(plaintext);
-        this.aad = TestUtil.hexDecode(aad);
-        this.iv = TestUtil.hexDecode(iv);
-        this.ciphertext = TestUtil.hexDecode(ciphertext);
-        this.tag = TestUtil.hexDecode(tag);
+        this.keyValue = Hex.decode(keyValue);
+        this.plaintext = Hex.decode(plaintext);
+        this.aad = Hex.decode(aad);
+        this.iv = Hex.decode(iv);
+        this.ciphertext = Hex.decode(ciphertext);
+        this.tag = Hex.decode(tag);
       } catch (Exception ignored) {
         // Ignored
       }
@@ -264,9 +268,6 @@ public class AesEaxKeyManagerTest {
   @Test
   public void testPublicTestVectors() throws Exception {
     for (PublicTestVector t : publicTestVectors) {
-      if (TestUtil.shouldSkipTestWithAesKeySize(t.keyValue.length)) {
-        continue;
-      }
       AesEaxKey key =
           AesEaxKey.newBuilder()
               .setKeyValue(ByteString.copyFrom(t.keyValue))
@@ -296,53 +297,52 @@ public class AesEaxKeyManagerTest {
   @Test
   public void testAes128EaxTemplate() throws Exception {
     KeyTemplate template = AesEaxKeyManager.aes128EaxTemplate();
-    assertEquals(new AesEaxKeyManager().getKeyType(), template.getTypeUrl());
-    assertEquals(KeyTemplate.OutputPrefixType.TINK, template.getOutputPrefixType());
-    AesEaxKeyFormat format =
-        AesEaxKeyFormat.parseFrom(
-            ByteString.copyFrom(template.getValue()), ExtensionRegistryLite.getEmptyRegistry());
-    assertEquals(16, format.getKeySize());
-    assertTrue(format.hasParams());
-    assertEquals(16, format.getParams().getIvSize());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesEaxParameters.builder()
+                .setKeySizeBytes(16)
+                .setIvSizeBytes(16)
+                .setTagSizeBytes(16)
+                .setVariant(AesEaxParameters.Variant.TINK)
+                .build());
   }
 
   @Test
   public void testRawAes128EaxTemplate() throws Exception {
     KeyTemplate template = AesEaxKeyManager.rawAes128EaxTemplate();
-    assertEquals(new AesEaxKeyManager().getKeyType(), template.getTypeUrl());
-    assertEquals(KeyTemplate.OutputPrefixType.RAW, template.getOutputPrefixType());
-    AesEaxKeyFormat format =
-        AesEaxKeyFormat.parseFrom(
-            ByteString.copyFrom(template.getValue()), ExtensionRegistryLite.getEmptyRegistry());
-    assertEquals(16, format.getKeySize());
-    assertTrue(format.hasParams());
-    assertEquals(16, format.getParams().getIvSize());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesEaxParameters.builder()
+                .setKeySizeBytes(16)
+                .setIvSizeBytes(16)
+                .setTagSizeBytes(16)
+                .setVariant(AesEaxParameters.Variant.NO_PREFIX)
+                .build());
   }
 
   @Test
   public void testAes256EaxTemplate() throws Exception {
     KeyTemplate template = AesEaxKeyManager.aes256EaxTemplate();
-    assertEquals(new AesEaxKeyManager().getKeyType(), template.getTypeUrl());
-    assertEquals(KeyTemplate.OutputPrefixType.TINK, template.getOutputPrefixType());
-    AesEaxKeyFormat format =
-        AesEaxKeyFormat.parseFrom(
-            ByteString.copyFrom(template.getValue()), ExtensionRegistryLite.getEmptyRegistry());
-    assertEquals(32, format.getKeySize());
-    assertTrue(format.hasParams());
-    assertEquals(16, format.getParams().getIvSize());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesEaxParameters.builder()
+                .setKeySizeBytes(32)
+                .setIvSizeBytes(16)
+                .setTagSizeBytes(16)
+                .setVariant(AesEaxParameters.Variant.TINK)
+                .build());
   }
 
   @Test
   public void testRawAes256EaxTemplate() throws Exception {
     KeyTemplate template = AesEaxKeyManager.rawAes256EaxTemplate();
-    assertEquals(new AesEaxKeyManager().getKeyType(), template.getTypeUrl());
-    assertEquals(KeyTemplate.OutputPrefixType.RAW, template.getOutputPrefixType());
-    AesEaxKeyFormat format =
-        AesEaxKeyFormat.parseFrom(
-            ByteString.copyFrom(template.getValue()), ExtensionRegistryLite.getEmptyRegistry());
-    assertEquals(32, format.getKeySize());
-    assertTrue(format.hasParams());
-    assertEquals(16, format.getParams().getIvSize());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesEaxParameters.builder()
+                .setIvSizeBytes(16)
+                .setKeySizeBytes(32)
+                .setTagSizeBytes(16)
+                .build());
   }
 
   @Test

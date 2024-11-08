@@ -21,18 +21,21 @@ import (
 	"fmt"
 
 	"github.com/google/tink/go/core/registry"
+	"github.com/google/tink/go/internal/internalregistry"
+	"github.com/google/tink/go/monitoring"
 )
 
 // The PRF interface is an abstraction for an element of a pseudo random
 // function family, selected by a key. It has the following property:
-//   * It is deterministic. PRF.compute(input, length) will always return the
+//   - It is deterministic. PRF.compute(input, length) will always return the
 //     same output if the same key is used. PRF.compute(input, length1) will be
 //     a prefix of PRF.compute(input, length2) if length1 < length2 and the same
 //     key is used.
-//   * It is indistinguishable from a random function:
+//   - It is indistinguishable from a random function:
 //     Given the evaluation of n different inputs, an attacker cannot
 //     distinguish between the PRF and random bytes on an input different from
 //     the n that are known.
+//
 // Use cases for PRF are deterministic redaction of PII, keyed hash functions,
 // creating sub IDs that do not allow joining with the original dataset without
 // knowing the key.
@@ -53,6 +56,24 @@ type PRF interface {
 	// Returns a non ok status if the algorithm fails or if the output of
 	// algorithm is less than outputLength.
 	ComputePRF(input []byte, outputLength uint32) ([]byte, error)
+}
+
+type monitoredPRF struct {
+	prf    PRF
+	keyID  uint32
+	logger monitoring.Logger
+}
+
+var _ PRF = (*monitoredPRF)(nil)
+
+func (w *monitoredPRF) ComputePRF(input []byte, outputLength uint32) ([]byte, error) {
+	p, err := w.prf.ComputePRF(input, outputLength)
+	if err != nil {
+		w.logger.LogFailure()
+		return nil, err
+	}
+	w.logger.Log(w.keyID, len(input))
+	return p, nil
 }
 
 // Set is a set of PRFs. A Tink Keyset can be converted into a set of PRFs using this primitive. Every
@@ -79,7 +100,13 @@ func init() {
 	if err := registry.RegisterKeyManager(new(hmacprfKeyManager)); err != nil {
 		panic(fmt.Sprintf("prf.init() failed: %v", err))
 	}
+	if err := internalregistry.AllowKeyDerivation(hmacprfTypeURL); err != nil {
+		panic(fmt.Sprintf("prf.init() failed: %v", err))
+	}
 	if err := registry.RegisterKeyManager(new(hkdfprfKeyManager)); err != nil {
+		panic(fmt.Sprintf("prf.init() failed: %v", err))
+	}
+	if err := internalregistry.AllowKeyDerivation(hkdfprfTypeURL); err != nil {
 		panic(fmt.Sprintf("prf.init() failed: %v", err))
 	}
 	if err := registry.RegisterKeyManager(new(aescmacprfKeyManager)); err != nil {

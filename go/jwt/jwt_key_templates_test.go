@@ -18,6 +18,7 @@ package jwt_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/tink/go/jwt"
 	"github.com/google/tink/go/keyset"
@@ -31,7 +32,10 @@ type templateTestCase struct {
 }
 
 func TestJWTComputeVerifyMAC(t *testing.T) {
-	rawJWT, err := jwt.NewRawJWT(&jwt.RawJWTOptions{WithoutExpiration: true})
+	expiresAt := time.Now().Add(time.Hour)
+	rawJWT, err := jwt.NewRawJWT(&jwt.RawJWTOptions{
+		ExpiresAt: &expiresAt,
+	})
 	if err != nil {
 		t.Errorf("NewRawJWT() err = %v, want nil", err)
 	}
@@ -56,19 +60,36 @@ func TestJWTComputeVerifyMAC(t *testing.T) {
 			if err != nil {
 				t.Errorf("m.ComputeMACAndEncode() err = %v, want nil", err)
 			}
-			verifier, err := jwt.NewValidator(&jwt.ValidatorOpts{AllowMissingExpiration: true})
+			validator, err := jwt.NewValidator(&jwt.ValidatorOpts{})
 			if err != nil {
 				t.Errorf("jwt.NewValidator() err = %v, want nil", err)
 			}
-			if _, err := m.VerifyMACAndDecode(compact, verifier); err != nil {
+			if _, err := m.VerifyMACAndDecode(compact, validator); err != nil {
 				t.Errorf("m.VerifyMACAndDecode() err = %v, want nil", err)
+			}
+
+			// In two hours, VerifyMACAndDecode should fail with an expiration error.
+			inTwoHours := time.Now().Add(time.Hour * 2)
+			futureValidator, err := jwt.NewValidator(&jwt.ValidatorOpts{FixedNow: inTwoHours})
+			if err != nil {
+				t.Errorf("jwt.NewValidator() err = %v, want nil", err)
+			}
+			_, futureError := m.VerifyMACAndDecode(compact, futureValidator)
+			if futureError == nil {
+				t.Errorf("m.VerifyMACAndDecode(compact, futureValidator) err = nil, want error")
+			}
+			if !jwt.IsExpirationErr(futureError) {
+				t.Errorf("jwt.IsExpirationErr(futureError) = false, want true")
 			}
 		})
 	}
 }
 
-func TestJWTSignVerifyECDSA(t *testing.T) {
-	rawJWT, err := jwt.NewRawJWT(&jwt.RawJWTOptions{WithoutExpiration: true})
+func TestJWTSignVerify(t *testing.T) {
+	expiresAt := time.Now().Add(time.Hour)
+	rawJWT, err := jwt.NewRawJWT(&jwt.RawJWTOptions{
+		ExpiresAt: &expiresAt,
+	})
 	if err != nil {
 		t.Errorf("jwt.NewRawJWT() err = %v, want nil", err)
 	}
@@ -79,6 +100,22 @@ func TestJWTSignVerifyECDSA(t *testing.T) {
 		{tag: "JWT_ES256_RAW", template: jwt.RawES256Template()},
 		{tag: "JWT_ES384_RAW", template: jwt.RawES384Template()},
 		{tag: "JWT_ES512_RAW", template: jwt.RawES512Template()},
+		{tag: "JWT_RS256_2048_R4", template: jwt.RS256_2048_F4_Key_Template()},
+		{tag: "JWT_RS256_2048_R4_RAW", template: jwt.RawRS256_2048_F4_Key_Template()},
+		{tag: "JWT_RS256_3072_R4", template: jwt.RS256_3072_F4_Key_Template()},
+		{tag: "JWT_RS256_3072_R4_RAW", template: jwt.RawRS256_3072_F4_Key_Template()},
+		{tag: "JWT_RS384_3072_R4", template: jwt.RS384_3072_F4_Key_Template()},
+		{tag: "JWT_RS384_3072_R4_RAW", template: jwt.RawRS384_3072_F4_Key_Template()},
+		{tag: "JWT_RS512_4096_R4", template: jwt.RS512_4096_F4_Key_Template()},
+		{tag: "JWT_RS512_4096_R4_RAW", template: jwt.RawRS384_3072_F4_Key_Template()},
+		{tag: "JWT_PS256_2048_R4", template: jwt.PS256_2048_F4_Key_Template()},
+		{tag: "JWT_PS256_2048_R4_RAW", template: jwt.RawPS256_2048_F4_Key_Template()},
+		{tag: "JWT_PS256_3072_R4", template: jwt.PS256_3072_F4_Key_Template()},
+		{tag: "JWT_PS256_3072_R4_RAW", template: jwt.RawPS256_3072_F4_Key_Template()},
+		{tag: "JWT_PS384_3072_R4", template: jwt.PS384_3072_F4_Key_Template()},
+		{tag: "JWT_PS384_3072_R4_RAW", template: jwt.RawPS384_3072_F4_Key_Template()},
+		{tag: "JWT_PS512_4096_R4", template: jwt.PS512_4096_F4_Key_Template()},
+		{tag: "JWT_PS512_4096_R4_RAW", template: jwt.RawPS384_3072_F4_Key_Template()},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
 			kh, err := keyset.NewHandle(tc.template)
@@ -101,12 +138,26 @@ func TestJWTSignVerifyECDSA(t *testing.T) {
 			if err != nil {
 				t.Fatalf("jwt.NewVerifier() err = %v, want nil", err)
 			}
-			validator, err := jwt.NewValidator(&jwt.ValidatorOpts{AllowMissingExpiration: true})
+			validator, err := jwt.NewValidator(&jwt.ValidatorOpts{})
 			if err != nil {
 				t.Fatalf("jwt.NewValidator() err = %v, want nil", err)
 			}
 			if _, err := verifier.VerifyAndDecode(compact, validator); err != nil {
 				t.Errorf("verifier.VerifyAndDecode() err = %v, want nil", err)
+			}
+
+			// In two hours, VerifyAndDecode should fail with an expiration error.
+			inTwoHours := time.Now().Add(time.Hour * 2)
+			futureValidator, err := jwt.NewValidator(&jwt.ValidatorOpts{FixedNow: inTwoHours})
+			if err != nil {
+				t.Errorf("jwt.NewValidator() err = %v, want nil", err)
+			}
+			_, futureError := verifier.VerifyAndDecode(compact, futureValidator)
+			if futureError == nil {
+				t.Errorf("verifier.VerifyAndDecode(compact, futureValidator) err = nil, want error")
+			}
+			if !jwt.IsExpirationErr(futureError) {
+				t.Errorf("jwt.IsExpirationErr(expirationError) = false, want true")
 			}
 		})
 	}

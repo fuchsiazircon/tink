@@ -18,6 +18,7 @@ package com.google.crypto.tink.hybrid;
 
 import com.google.crypto.tink.aead.AeadConfig;
 import com.google.crypto.tink.config.TinkFips;
+import com.google.crypto.tink.daead.DeterministicAeadConfig;
 import com.google.crypto.tink.hybrid.internal.HpkePrivateKeyManager;
 import com.google.crypto.tink.proto.RegistryConfig;
 import java.security.GeneralSecurityException;
@@ -45,19 +46,24 @@ public final class HybridConfig {
   public static final String ECIES_AEAD_HKDF_PRIVATE_KEY_TYPE_URL =
       new EciesAeadHkdfPrivateKeyManager().getKeyType();
 
-  /** @deprecated */
-  @Deprecated public static final RegistryConfig TINK_1_0_0 = RegistryConfig.getDefaultInstance();
+  /**
+   * @deprecated
+   */
+  @Deprecated
+  public static final RegistryConfig TINK_1_0_0 = RegistryConfig.getDefaultInstance();
   /**
    * @deprecated
    * @since 1.1.0
    */
-  @Deprecated public static final RegistryConfig TINK_1_1_0 = RegistryConfig.getDefaultInstance();
+  @Deprecated
+  public static final RegistryConfig TINK_1_1_0 = RegistryConfig.getDefaultInstance();
 
   /**
    * @deprecated
    * @since 1.2.0
    */
-  @Deprecated public static final RegistryConfig LATEST = RegistryConfig.getDefaultInstance();
+  @Deprecated
+  public static final RegistryConfig LATEST = RegistryConfig.getDefaultInstance();
 
   static {
     try {
@@ -99,6 +105,7 @@ public final class HybridConfig {
     HybridEncryptWrapper.register();
 
     AeadConfig.register();
+    DeterministicAeadConfig.register();
 
     if (TinkFips.useOnlyFips()) {
       // If Tink is built in FIPS-mode do not register algorithms which are not compatible.

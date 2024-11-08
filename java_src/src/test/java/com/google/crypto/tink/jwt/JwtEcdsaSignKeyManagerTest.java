@@ -38,6 +38,7 @@ import com.google.crypto.tink.subtle.EcdsaSignJce;
 import com.google.crypto.tink.subtle.EllipticCurves;
 import com.google.crypto.tink.subtle.EllipticCurves.EcdsaEncoding;
 import com.google.crypto.tink.subtle.Enums;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.Random;
 import com.google.crypto.tink.testing.TestUtil;
 import com.google.gson.JsonObject;
@@ -135,7 +136,7 @@ public class JwtEcdsaSignKeyManagerTest {
     int numTests = 5;
     for (int i = 0; i < numTests; i++) {
       JwtEcdsaPrivateKey key = factory.createKey(format);
-      keys.add(TestUtil.hexEncode(key.getKeyValue().toByteArray()));
+      keys.add(Hex.encode(key.getKeyValue().toByteArray()));
     }
     assertThat(keys).hasSize(numTests);
   }
@@ -189,31 +190,70 @@ public class JwtEcdsaSignKeyManagerTest {
                 new ByteArrayInputStream(Random.randBytes(100))));
   }
 
-  private static void checkTemplate(KeyTemplate template, JwtEcdsaAlgorithm algorithm)
-      throws Exception {
-    assertThat(template.getTypeUrl()).isEqualTo(new JwtEcdsaSignKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    JwtEcdsaKeyFormat format =
-        JwtEcdsaKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-    assertThat(format.getAlgorithm()).isEqualTo(algorithm);
+  @Test
+  public void testJwtES256RawTemplate_ok() throws Exception {
+    KeyTemplate template = KeyTemplates.get("JWT_ES256_RAW");
+    assertThat(template.toParameters())
+        .isEqualTo(
+            JwtEcdsaParameters.builder()
+                .setKidStrategy(JwtEcdsaParameters.KidStrategy.IGNORED)
+                .setAlgorithm(JwtEcdsaParameters.Algorithm.ES256)
+                .build());
+  }
+
+  @Test
+  public void testJwtES384RawTemplate_ok() throws Exception {
+    KeyTemplate template = KeyTemplates.get("JWT_ES384_RAW");
+    assertThat(template.toParameters())
+        .isEqualTo(
+            JwtEcdsaParameters.builder()
+                .setKidStrategy(JwtEcdsaParameters.KidStrategy.IGNORED)
+                .setAlgorithm(JwtEcdsaParameters.Algorithm.ES384)
+                .build());
+  }
+
+  @Test
+  public void testJwtES512RawTemplate_ok() throws Exception {
+    KeyTemplate template = KeyTemplates.get("JWT_ES512_RAW");
+    assertThat(template.toParameters())
+        .isEqualTo(
+            JwtEcdsaParameters.builder()
+                .setKidStrategy(JwtEcdsaParameters.KidStrategy.IGNORED)
+                .setAlgorithm(JwtEcdsaParameters.Algorithm.ES512)
+                .build());
   }
 
   @Test
   public void testJwtES256Template_ok() throws Exception {
-    KeyTemplate template = KeyTemplates.get("JWT_ES256_RAW");
-    checkTemplate(template, JwtEcdsaAlgorithm.ES256);
+    KeyTemplate template = KeyTemplates.get("JWT_ES256");
+    assertThat(template.toParameters())
+        .isEqualTo(
+            JwtEcdsaParameters.builder()
+                .setKidStrategy(JwtEcdsaParameters.KidStrategy.BASE64_ENCODED_KEY_ID)
+                .setAlgorithm(JwtEcdsaParameters.Algorithm.ES256)
+                .build());
   }
 
   @Test
   public void testJwtES384Template_ok() throws Exception {
-    KeyTemplate template = KeyTemplates.get("JWT_ES384_RAW");
-    checkTemplate(template, JwtEcdsaAlgorithm.ES384);
+    KeyTemplate template = KeyTemplates.get("JWT_ES384");
+    assertThat(template.toParameters())
+        .isEqualTo(
+            JwtEcdsaParameters.builder()
+                .setKidStrategy(JwtEcdsaParameters.KidStrategy.BASE64_ENCODED_KEY_ID)
+                .setAlgorithm(JwtEcdsaParameters.Algorithm.ES384)
+                .build());
   }
 
   @Test
   public void testJwtES512Template_ok() throws Exception {
-    KeyTemplate template = KeyTemplates.get("JWT_ES512_RAW");
-    checkTemplate(template, JwtEcdsaAlgorithm.ES512);
+    KeyTemplate template = KeyTemplates.get("JWT_ES512");
+    assertThat(template.toParameters())
+        .isEqualTo(
+            JwtEcdsaParameters.builder()
+                .setKidStrategy(JwtEcdsaParameters.KidStrategy.BASE64_ENCODED_KEY_ID)
+                .setAlgorithm(JwtEcdsaParameters.Algorithm.ES512)
+                .build());
   }
 
   @Test
@@ -407,16 +447,20 @@ public class JwtEcdsaSignKeyManagerTest {
     JsonObject normalHeader = new JsonObject();
     normalHeader.addProperty("alg", "ES256");
     String normalSignedCompact = generateSignedCompact(rawSigner, normalHeader, payload);
-    verifier.verifyAndDecode(normalSignedCompact, validator);
+    Object unused = verifier.verifyAndDecode(normalSignedCompact, validator);
 
     // valid token, with "typ" set in the header
     JsonObject goodHeader = new JsonObject();
     goodHeader.addProperty("alg", "ES256");
     goodHeader.addProperty("typ", "typeHeader");
     String goodSignedCompact = generateSignedCompact(rawSigner, goodHeader, payload);
-    verifier.verifyAndDecode(
-        goodSignedCompact,
-        JwtValidator.newBuilder().expectTypeHeader("typeHeader").allowMissingExpiration().build());
+    unused =
+        verifier.verifyAndDecode(
+            goodSignedCompact,
+            JwtValidator.newBuilder()
+                .expectTypeHeader("typeHeader")
+                .allowMissingExpiration()
+                .build());
 
     // invalid token with an empty header
     JsonObject emptyHeader = new JsonObject();
@@ -438,7 +482,7 @@ public class JwtEcdsaSignKeyManagerTest {
     unknownKidHeader.addProperty("alg", "ES256");
     unknownKidHeader.addProperty("kid", "unknown");
     String unknownKidSignedCompact = generateSignedCompact(rawSigner, unknownKidHeader, payload);
-    verifier.verifyAndDecode(unknownKidSignedCompact, validator);
+    unused = verifier.verifyAndDecode(unknownKidSignedCompact, validator);
   }
 
   @Test
@@ -471,7 +515,7 @@ public class JwtEcdsaSignKeyManagerTest {
     normalHeader.addProperty("alg", "ES256");
     normalHeader.addProperty("kid", kid);
     String normalToken = generateSignedCompact(rawSigner, normalHeader, payload);
-    verifier.verifyAndDecode(normalToken, validator);
+    Object unused = verifier.verifyAndDecode(normalToken, validator);
 
     // token without kid are rejected, even if they are valid.
     JsonObject headerWithoutKid = new JsonObject();
@@ -585,18 +629,5 @@ public class JwtEcdsaSignKeyManagerTest {
     assertThrows(
         JwtInvalidException.class,
         () -> verifierWithWrongKid.verifyAndDecode(signedCompactWithKid, validator));
-  }
-
-  @Test
-  public void signWithTinkKeyAndCustomKid_fails() throws Exception {
-    assumeFalse(TestUtil.isTsan()); // KeysetHandle.generateNew is too slow in Tsan.
-    KeyTemplate template = KeyTemplates.get("JWT_ES256");
-    KeysetHandle handleWithoutKid = KeysetHandle.generateNew(template);
-    KeysetHandle handleWithKid =
-        withCustomKid(handleWithoutKid, "Lorem ipsum dolor sit amet, consectetur adipiscing elit");
-
-    JwtPublicKeySign signerWithKid = handleWithKid.getPrimitive(JwtPublicKeySign.class);
-    RawJwt rawToken = RawJwt.newBuilder().setJwtId("jwtId").withoutExpiration().build();
-    assertThrows(JwtInvalidException.class, () -> signerWithKid.signAndEncode(rawToken));
   }
 }

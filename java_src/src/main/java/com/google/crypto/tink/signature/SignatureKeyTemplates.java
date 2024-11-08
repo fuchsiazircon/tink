@@ -35,6 +35,21 @@ import java.security.spec.RSAKeyGenParameterSpec;
  * Pre-generated {@link KeyTemplate} for {@link com.google.crypto.tink.PublicKeySign} and {@link
  * com.google.crypto.tink.PublicKeyVerify}.
  *
+ * <p>We recommend to avoid this class in order to keep dependencies small.
+ *
+ * <ul>
+ *   <li>Using this class adds a dependency on protobuf. We hope that eventually it is possible to
+ *       use Tink without a dependency on protobuf.
+ *   <li>Using this class adds a dependency on classes for all involved key types.
+ * </ul>
+ *
+ * These dependencies all come from static class member variables, which are initialized when the
+ * class is loaded. This implies that static analysis and code minimization tools (such as proguard)
+ * cannot remove the usages either.
+ *
+ * <p>Instead, we recommend to use {@code KeysetHandle.generateEntryFromParametersName} or {@code
+ * KeysetHandle.generateEntryFromParameters}.
+ *
  * <p>One can use these templates to generate new {@link com.google.crypto.tink.proto.Keyset} with
  * {@link com.google.crypto.tink.KeysetHandle}. To generate a new keyset that contains a single
  * {@code EcdsaPrivateKey}, one can do:
@@ -47,10 +62,7 @@ import java.security.spec.RSAKeyGenParameterSpec;
  * }</pre>
  *
  * @since 1.0.0
- * @deprecated use {@link com.google.crypto.tink.KeyTemplates#get}, e.g.,
- *     KeyTemplates.get("ECDSA_P256")
  */
-@Deprecated
 public final class SignatureKeyTemplates {
   /**
    * A {@link KeyTemplate} that generates new instances of {@link
@@ -211,7 +223,9 @@ public final class SignatureKeyTemplates {
   /**
    * @return a {@link KeyTemplate} containing a {@link EcdsaKeyFormat} with some specified
    *     parameters.
+   * @deprecated Use a corresponding {@link EcdsaParameters} object instead.
    */
+  @Deprecated
   public static KeyTemplate createEcdsaKeyTemplate(
       HashType hashType,
       EllipticCurveType curve,
@@ -279,7 +293,9 @@ public final class SignatureKeyTemplates {
   /**
    * @return a {@link KeyTemplate} containing a {@link RsaSsaPkcs1KeyFormat} with some specified
    *     parameters.
+   * @deprecated Use a corresponding {@link RsaSsaPkcs1Parameters} object instead
    */
+  @Deprecated
   public static KeyTemplate createRsaSsaPkcs1KeyTemplate(
       HashType hashType, int modulusSize, BigInteger publicExponent, OutputPrefixType prefixType) {
     RsaSsaPkcs1Params params = RsaSsaPkcs1Params.newBuilder().setHashType(hashType).build();
@@ -331,7 +347,9 @@ public final class SignatureKeyTemplates {
   /**
    * @return a {@link KeyTemplate} containing a {@link RsaSsaPssKeyFormat} with some specified
    *     parameters.
+   * @deprecated Use a corresponding {@link RsaSsaPssParameters} object instead.
    */
+  @Deprecated
   public static KeyTemplate createRsaSsaPssKeyTemplate(
       HashType sigHash,
       HashType mgf1Hash,

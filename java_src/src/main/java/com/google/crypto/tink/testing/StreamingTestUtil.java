@@ -22,7 +22,9 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.google.crypto.tink.StreamingAead;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.Random;
+import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -77,6 +79,7 @@ public final class StreamingTestUtil {
       return buffer.position();
     }
 
+    @CanIgnoreReturnValue
     @Override
     public synchronized SeekableByteBufferChannel position(long newPosition)
         throws ClosedChannelException {
@@ -136,7 +139,7 @@ public final class StreamingTestUtil {
     private boolean isopen;
 
     public ByteBufferChannel(ByteBuffer buffer) {
-      this(buffer, java.lang.Integer.MAX_VALUE);
+      this(buffer, Integer.MAX_VALUE);
     }
 
     public ByteBufferChannel(ByteBuffer buffer, int maxChunkSize) {
@@ -215,10 +218,10 @@ public final class StreamingTestUtil {
    * read()-operation is repeated until the specified size of the channel.
    */
   public static class PseudorandomReadableByteChannel implements ReadableByteChannel {
-    private long size;
+    private final long size;
     private long position;
     private boolean open;
-    private byte[] repeatedBlock;
+    private final byte[] repeatedBlock;
     public static final int BLOCK_SIZE = 1024;
 
     /** Returns a plaintext of a given size. */
@@ -246,7 +249,7 @@ public final class StreamingTestUtil {
         return -1;
       }
       long start = position;
-      long end = java.lang.Math.min(size, start + dst.remaining());
+      long end = Math.min(size, start + dst.remaining());
       long firstBlock = start / BLOCK_SIZE;
       long lastBlock = end / BLOCK_SIZE;
       int startOffset = (int) (start % BLOCK_SIZE);
@@ -313,8 +316,8 @@ public final class StreamingTestUtil {
 
   public static byte[] concatBytes(byte[] first, byte[] last) {
     byte[] res = new byte[first.length + last.length];
-    java.lang.System.arraycopy(first, 0, res, 0, first.length);
-    java.lang.System.arraycopy(last, 0, res, first.length, last.length);
+    System.arraycopy(first, 0, res, 0, first.length);
+    System.arraycopy(last, 0, res, first.length, last.length);
     return res;
   }
 
@@ -367,11 +370,11 @@ public final class StreamingTestUtil {
 
     // Encrypt plaintext.
     ByteArrayOutputStream ciphertext = new ByteArrayOutputStream();
-    WritableByteChannel encChannel =
+    try (WritableByteChannel encChannel =
         encryptionStreamingAead.newEncryptingChannel(
-            Channels.newChannel(ciphertext), associatedData);
-    encChannel.write(ByteBuffer.wrap(plaintext));
-    encChannel.close();
+            Channels.newChannel(ciphertext), associatedData)) {
+      encChannel.write(ByteBuffer.wrap(plaintext));
+    }
 
     // Decrypt ciphertext via ReadableByteChannel.
     {
@@ -473,9 +476,10 @@ public final class StreamingTestUtil {
 
     // Encrypt with an OutputStream.
     ByteArrayOutputStream bos = new ByteArrayOutputStream();
-    OutputStream encStream = encryptionStreamingAead.newEncryptingStream(bos, associatedData);
-    encStream.write(plaintext);
-    encStream.close();
+    try (OutputStream encStream =
+        encryptionStreamingAead.newEncryptingStream(bos, associatedData)) {
+      encStream.write(plaintext);
+    }
     byte[] ciphertext2 = bos.toByteArray();
 
     // Check that the stream encrypted ciphertext is correct.
@@ -509,11 +513,10 @@ public final class StreamingTestUtil {
     ByteArrayOutputStream bos = new ByteArrayOutputStream();
     WritableByteChannel ctChannel = Channels.newChannel(bos);
     ctChannel.write(ByteBuffer.allocate(firstSegmentOffset));
-    WritableByteChannel encChannel = ags.newEncryptingChannel(ctChannel, associatedData);
-    encChannel.write(ByteBuffer.wrap(plaintext));
-    encChannel.close();
-    byte[] ciphertext = bos.toByteArray();
-    return ciphertext;
+    try (WritableByteChannel encChannel = ags.newEncryptingChannel(ctChannel, associatedData)) {
+      encChannel.write(ByteBuffer.wrap(plaintext));
+    }
+    return bos.toByteArray();
   }
 
   // Methods for testEncryptDecryptLong.
@@ -558,9 +561,9 @@ public final class StreamingTestUtil {
       throws Exception {
     ByteArrayOutputStream bos = new ByteArrayOutputStream();
     bos.write(new byte[firstSegmentOffset]);
-    OutputStream encChannel = ags.newEncryptingStream(bos, associatedData);
-    encChannel.write(plaintext);
-    encChannel.close();
+    try (OutputStream encChannel = ags.newEncryptingStream(bos, associatedData)) {
+      encChannel.write(plaintext);
+    }
     byte[] ciphertext = bos.toByteArray();
     return ciphertext;
   }
@@ -572,7 +575,7 @@ public final class StreamingTestUtil {
   private static void testEncryptDecryptWithChannel(
       StreamingAead ags, int firstSegmentOffset, int plaintextSize, int chunkSize)
       throws Exception {
-    byte[] associatedData = TestUtil.hexDecode("aabbccddeeff");
+    byte[] associatedData = Hex.decode("aabbccddeeff");
     byte[] plaintext = generatePlaintext(plaintextSize);
     byte[] ciphertext = encryptWithChannel(ags, plaintext, associatedData, firstSegmentOffset);
 
@@ -617,7 +620,7 @@ public final class StreamingTestUtil {
   private static void testEncryptDecryptWithStream(
       StreamingAead ags, int firstSegmentOffset, int plaintextSize, int chunkSize)
       throws Exception {
-    byte[] associatedData = TestUtil.hexDecode("aabbccddeeff");
+    byte[] associatedData = Hex.decode("aabbccddeeff");
     byte[] plaintext = generatePlaintext(plaintextSize);
     byte[] ciphertext = encryptWithStream(ags, plaintext, associatedData, firstSegmentOffset);
 
@@ -659,7 +662,7 @@ public final class StreamingTestUtil {
   /** Encrypt and then decrypt partially, and check that the result is the same. */
   public static void testEncryptDecryptRandomAccess(
       StreamingAead ags, int firstSegmentOffset, int plaintextSize) throws Exception {
-    byte[] associatedData = TestUtil.hexDecode("aabbccddeeff");
+    byte[] associatedData = Hex.decode("aabbccddeeff");
     byte[] plaintext = generatePlaintext(plaintextSize);
     byte[] ciphertext = encryptWithChannel(ags, plaintext, associatedData, firstSegmentOffset);
 
@@ -676,9 +679,8 @@ public final class StreamingTestUtil {
         assertTrue(
             "start:" + start + " read:" + read + " length:" + length,
             pt.remaining() == 0 || start + pt.position() == plaintext.length);
-        String expected =
-            TestUtil.hexEncode(Arrays.copyOfRange(plaintext, start, start + pt.position()));
-        String actual = TestUtil.hexEncode(Arrays.copyOf(pt.array(), pt.position()));
+        String expected = Hex.encode(Arrays.copyOfRange(plaintext, start, start + pt.position()));
+        String actual = Hex.encode(Arrays.copyOf(pt.array(), pt.position()));
         assertEquals("start: " + start, expected, actual);
       }
     }
@@ -696,7 +698,7 @@ public final class StreamingTestUtil {
   public static void testSkipWithStream(
       StreamingAead ags, int firstSegmentOffset, int plaintextSize, int chunkSize)
       throws Exception {
-    byte[] associatedData = TestUtil.hexDecode("aabbccddeeff");
+    byte[] associatedData = Hex.decode("aabbccddeeff");
     byte[] plaintext = generatePlaintext(plaintextSize);
     byte[] ciphertext = encryptWithStream(ags, plaintext, associatedData, firstSegmentOffset);
 
@@ -767,31 +769,31 @@ public final class StreamingTestUtil {
 
   private static void testEncryptSingleBytesWithChannel(StreamingAead ags, int plaintextSize)
       throws Exception {
-    byte[] associatedData = TestUtil.hexDecode("aabbccddeeff");
+    byte[] associatedData = Hex.decode("aabbccddeeff");
     byte[] plaintext = generatePlaintext(plaintextSize);
     ByteArrayOutputStream bos = new ByteArrayOutputStream();
     WritableByteChannel ctChannel = Channels.newChannel(bos);
     WritableByteChannel encChannel = ags.newEncryptingChannel(ctChannel, associatedData);
-    OutputStream encStream = Channels.newOutputStream(encChannel);
-    for (int i = 0; i < plaintext.length; i++) {
-      encStream.write(plaintext[i]);
+    try (OutputStream encStream = Channels.newOutputStream(encChannel)) {
+      for (int i = 0; i < plaintext.length; i++) {
+        encStream.write(plaintext[i]);
+      }
     }
-    encStream.close();
     isValidCiphertext(ags, plaintext, associatedData, bos.toByteArray());
   }
 
   private static void testEncryptSingleBytesWithStream(StreamingAead ags, int plaintextSize)
       throws Exception {
-    byte[] associatedData = TestUtil.hexDecode("aabbccddeeff");
+    byte[] associatedData = Hex.decode("aabbccddeeff");
     byte[] plaintext = generatePlaintext(plaintextSize);
     ByteArrayOutputStream bos = new ByteArrayOutputStream();
     WritableByteChannel ctChannel = Channels.newChannel(bos);
     WritableByteChannel encChannel = ags.newEncryptingChannel(ctChannel, associatedData);
-    OutputStream encStream = Channels.newOutputStream(encChannel);
-    for (int i = 0; i < plaintext.length; i++) {
-      encStream.write(plaintext[i]);
+    try (OutputStream encStream = Channels.newOutputStream(encChannel)) {
+      for (int i = 0; i < plaintext.length; i++) {
+        encStream.write(plaintext[i]);
+      }
     }
-    encStream.close();
     isValidCiphertext(ags, plaintext, associatedData, bos.toByteArray());
   }
 
@@ -806,19 +808,19 @@ public final class StreamingTestUtil {
    * Encrypts and decrypts a with non-ASCII characters using CharsetEncoders and CharsetDecoders.
    */
   public static void testEncryptDecryptString(StreamingAead ags) throws Exception {
-    byte[] associatedData = TestUtil.hexDecode("aabbccddeeff");
+    byte[] associatedData = Hex.decode("aabbccddeeff");
     String stringWithNonAsciiChars = "αβγδ áéíóúý ∀∑∊∫≅⊕⊄";
     int repetitions = 1000;
 
     // Encrypts a sequence of strings.
     ByteArrayOutputStream bos = new ByteArrayOutputStream();
     WritableByteChannel ctChannel = Channels.newChannel(bos);
-    Writer writer =
-        Channels.newWriter(ags.newEncryptingChannel(ctChannel, associatedData), "UTF-8");
-    for (int i = 0; i < repetitions; i++) {
-      writer.write(stringWithNonAsciiChars);
+    try (Writer writer =
+        Channels.newWriter(ags.newEncryptingChannel(ctChannel, associatedData), "UTF-8")) {
+      for (int i = 0; i < repetitions; i++) {
+        writer.write(stringWithNonAsciiChars);
+      }
     }
-    writer.close();
     byte[] ciphertext = bos.toByteArray();
 
     // Decrypts a sequence of strings.
@@ -895,7 +897,7 @@ public final class StreamingTestUtil {
 
   public static void testModifiedCiphertext(
       StreamingAead ags, int segmentSize, int firstSegmentOffset) throws Exception {
-    byte[] associatedData = TestUtil.hexDecode("aabbccddeeff");
+    byte[] associatedData = Hex.decode("aabbccddeeff");
     int plaintextSize = 512;
     byte[] plaintext = generatePlaintext(plaintextSize);
     byte[] ciphertext = encryptWithChannel(ags, plaintext, associatedData, firstSegmentOffset);
@@ -996,9 +998,8 @@ public final class StreamingTestUtil {
               "start:" + start + " read:" + read + " length:" + length,
               start + read <= plaintext.length);
           // Check that the decrypted plaintext matches the original plaintext.
-          String expected =
-              TestUtil.hexEncode(Arrays.copyOfRange(plaintext, start, start + pt.position()));
-          String actual = TestUtil.hexEncode(Arrays.copyOf(pt.array(), pt.position()));
+          String expected = Hex.encode(Arrays.copyOfRange(plaintext, start, start + pt.position()));
+          String actual = Hex.encode(Arrays.copyOf(pt.array(), pt.position()));
           assertEquals("start: " + start, expected, actual);
         }
       }
@@ -1007,7 +1008,7 @@ public final class StreamingTestUtil {
 
   public static void testModifiedCiphertextWithSeekableByteChannel(
       StreamingAead ags, int segmentSize, int firstSegmentOffset) throws Exception {
-    byte[] associatedData = TestUtil.hexDecode("aabbccddeeff");
+    byte[] associatedData = Hex.decode("aabbccddeeff");
     int plaintextSize = 2000;
     byte[] plaintext = generatePlaintext(plaintextSize);
     byte[] ciphertext = encryptWithChannel(ags, plaintext, associatedData, firstSegmentOffset);
@@ -1093,7 +1094,7 @@ public final class StreamingTestUtil {
   /** Encrypt and decrypt a long ciphertext. */
   public static void testEncryptDecryptLong(StreamingAead ags, long plaintextSize)
       throws Exception {
-    byte[] associatedData = TestUtil.hexDecode("aabbccddeeff");
+    byte[] associatedData = Hex.decode("aabbccddeeff");
     ReadableByteChannel plaintext = new PseudorandomReadableByteChannel(plaintextSize);
     ReadableByteChannel copy = new PseudorandomReadableByteChannel(plaintextSize);
     ReadableByteChannel ciphertext =
@@ -1119,7 +1120,7 @@ public final class StreamingTestUtil {
   /** Encrypt some plaintext to a file, then decrypt from the file */
   private static void testFileEncryptionWithChannel(
       StreamingAead ags, File tmpFile, int plaintextSize) throws Exception {
-    byte[] associatedData = TestUtil.hexDecode("aabbccddeeff");
+    byte[] associatedData = Hex.decode("aabbccddeeff");
     SeekableByteBufferChannel plaintext =
         new SeekableByteBufferChannel(generatePlaintext(plaintextSize));
 
@@ -1149,7 +1150,7 @@ public final class StreamingTestUtil {
       read = ptStream.read(decrypted);
       if (read > 0) {
         ByteBuffer expected = ByteBuffer.allocate(read);
-        plaintext.read(expected);
+        assertEquals(plaintext.read(expected), read);
         decrypted.flip();
         TestUtil.assertByteBufferContains(expected.array(), decrypted);
         decryptedSize += read;
@@ -1181,7 +1182,7 @@ public final class StreamingTestUtil {
       }
       byte[] expected = new byte[read];
       plaintext.position(start);
-      plaintext.read(ByteBuffer.wrap(expected));
+      assertEquals(plaintext.read(ByteBuffer.wrap(expected)), read);
       decrypted.flip();
       TestUtil.assertByteBufferContains(expected, decrypted);
     }
@@ -1193,7 +1194,7 @@ public final class StreamingTestUtil {
    */
   private static void testFileEncryptionWithStream(
       StreamingAead ags, File tmpFile, int plaintextSize) throws Exception {
-    byte[] associatedData = TestUtil.hexDecode("aabbccddeeff");
+    byte[] associatedData = Hex.decode("aabbccddeeff");
     byte[] pt = generatePlaintext(plaintextSize);
     FileOutputStream ctStream = new FileOutputStream(tmpFile);
     WritableByteChannel channel = Channels.newChannel(ctStream);

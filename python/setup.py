@@ -17,7 +17,6 @@ from __future__ import absolute_import
 from __future__ import division
 from __future__ import print_function
 
-from distutils import spawn
 import glob
 import os
 import posixpath
@@ -28,6 +27,7 @@ import textwrap
 
 import setuptools
 from setuptools.command import build_ext
+from setuptools.command import sdist
 
 
 _PROJECT_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -51,9 +51,9 @@ _TINK_VERSION = _get_tink_version()
 
 def _get_bazel_command():
   """Finds the bazel command."""
-  if spawn.find_executable('bazelisk'):
+  if shutil.which('bazelisk'):
     return 'bazelisk'
-  elif spawn.find_executable('bazel'):
+  elif shutil.which('bazel'):
     return 'bazel'
   raise FileNotFoundError('Could not find bazel executable. Please install '
                           'bazel to compile the Tink Python package.')
@@ -63,10 +63,11 @@ def _get_protoc_command():
   """Finds the protoc command."""
   if 'PROTOC' in os.environ and os.path.exists(os.environ['PROTOC']):
     return os.environ['PROTOC']
-  else:
-    return spawn.find_executable('protoc')
-  raise FileNotFoundError('Could not find protoc executable. Please install '
-                          'protoc to compile the Tink Python package.')
+  protoc_path = shutil.which('protoc')
+  if protoc_path is None:
+    raise FileNotFoundError('Could not find protoc executable. Please install '
+                            'protoc to compile the Tink Python package.')
+  return protoc_path
 
 
 def _generate_proto(protoc, source):
@@ -96,14 +97,19 @@ def _parse_requirements(filename):
     ]
 
 
-def _patch_workspace(workspace_content):
+def _patch_workspace(workspace_file):
   """Update the Bazel workspace with valid repository references.
 
-  setuptools builds in a temporary folder which breaks the relative paths
-  defined in the Bazel workspace.  By default, the local_repository() rules will
-  be replaced with http_archive() rules which contain URLs that point to an
-  archive of the Tink GitHub repository as of the latest commit as of the master
-  branch.
+  When installing the sdist, e.g., with `pip install tink --no-binary` or
+  `python3 -m pip install -v path/to/sdist.tar.gz`, setuptools unpacks the
+  sdist in a temporary folder that contains only the python/ folder, and then
+  builds it. As a consequence, relative local_repository paths that are set by
+  default in python/WORKSPACE don't exist (or worst, they may exist by
+  chance!).
+
+  By default, the local_repository() rules will be replaced with http_archive()
+  rules which contain URLs that point to an archive of the Tink GitHub
+  repository as of the latest commit as of the master branch.
 
   This behavior can be modified via the following environment variables, in
   order of precedence:
@@ -119,72 +125,56 @@ def _patch_workspace(workspace_content):
         for creating release artifacts).
 
   Args:
-    workspace_content: The original tink/python WORKSPACE.
-  Returns:
-    The workspace_content using http_archive for tink_cc.
+    workspace_file: The tink/python WORKSPACE.
   """
+
+  with open(workspace_file, 'r') as f:
+    workspace_content = f.read()
 
   if 'TINK_PYTHON_SETUPTOOLS_OVERRIDE_BASE_PATH' in os.environ:
     base_path = os.environ['TINK_PYTHON_SETUPTOOLS_OVERRIDE_BASE_PATH']
-    return _patch_with_local_path(workspace_content, base_path)
+    workspace_content = _patch_with_local_path(workspace_content, base_path)
 
-  if 'TINK_PYTHON_SETUPTOOLS_TAGGED_VERSION' in os.environ:
-    archive_filename = 'v{}.zip'.format(_TINK_VERSION)
-    archive_prefix = 'tink-{}'.format(_TINK_VERSION)
-    return _patch_with_http_archive(workspace_content,
-                                    archive_filename, archive_prefix)
+  elif 'TINK_PYTHON_SETUPTOOLS_TAGGED_VERSION' in os.environ:
+    tagged_version = os.environ['TINK_PYTHON_SETUPTOOLS_TAGGED_VERSION']
+    archive_filename = 'v{}.zip'.format(tagged_version)
+    archive_prefix = 'tink-{}'.format(tagged_version)
+    workspace_content = _patch_with_http_archive(workspace_content,
+                                                 archive_filename,
+                                                 archive_prefix)
+  else:
+    workspace_content = _patch_with_http_archive(workspace_content,
+                                                 'master.zip', 'tink-master')
 
-  return _patch_with_http_archive(workspace_content,
-                                  'master.zip', 'tink-master')
+  with open(workspace_file, 'w') as f:
+    f.write(workspace_content)
 
 
 def _patch_with_local_path(workspace_content, base_path):
   """Replaces the base paths in the local_repository() rules."""
-
-  workspace_content = re.sub(r'(?<="tink_cc",\n    path = ").*(?=\n)',
-                             base_path + '/cc",  # Modified by setup.py',
-                             workspace_content)
-  workspace_content = re.sub(
-      r'(?<="tink_cc_awskms",\n    path = ").*(?=\n)',
-      base_path + '/cc/integration/awskms",  # Modified by setup.py',
-      workspace_content)
-  workspace_content = re.sub(
-      r'(?<="tink_cc_gcpkms",\n    path = ").*(?=\n)',
-      base_path + '/cc/integration/gcpkms",  # Modified by setup.py',
-      workspace_content)
-  return workspace_content
+  return re.sub(
+      r'(?<="tink_cc",\n    path = ").*(?=\n)',
+      base_path + '/cc",  # Modified by setup.py',
+      workspace_content,
+  )
 
 
 def _patch_with_http_archive(workspace_content, filename, prefix):
   """Replaces local_repository() rules with http_archive() rules."""
 
   workspace_lines = workspace_content.split('\n')
-  http_archive_load = ('load("@bazel_tools//tools/build_defs/repo:http.bzl", '
-                       '"http_archive")')
-  workspace_content = '\n'.join([workspace_lines[0], http_archive_load] +
-                                workspace_lines[1:])
+  http_archive_load = (
+      'load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")')
+
+  if http_archive_load not in workspace_content:
+    workspace_content = '\n'.join([workspace_lines[0], http_archive_load] +
+                                  workspace_lines[1:])
 
   cc = textwrap.dedent(
       '''\
       local_repository(
           name = "tink_cc",
           path = "../cc",
-      )
-      ''')
-
-  cc_awskms = textwrap.dedent(
-      '''\
-      local_repository(
-          name = "tink_cc_awskms",
-          path = "../cc/integration/awskms",
-      )
-      ''')
-
-  cc_gcpkms = textwrap.dedent(
-      '''\
-      local_repository(
-          name = "tink_cc_gcpkms",
-          path = "../cc/integration/gcpkms",
       )
       ''')
 
@@ -198,30 +188,7 @@ def _patch_with_http_archive(workspace_content, filename, prefix):
       )
       '''.format(filename, prefix))
 
-  cc_awskms_patched = textwrap.dedent(
-      '''\
-      # Modified by setup.py
-      http_archive(
-          name = "tink_cc_awskms",
-          urls = ["https://github.com/google/tink/archive/{}"],
-          strip_prefix = "{}/cc/integration/awskms",
-      )
-      '''.format(filename, prefix))
-
-  cc_gcpkms_patched = textwrap.dedent(
-      '''\
-      # Modified by setup.py
-      http_archive(
-          name = "tink_cc_gcpkms",
-          urls = ["https://github.com/google/tink/archive/{}"],
-          strip_prefix = "{}/cc/integration/gcpkms",
-      )
-      '''.format(filename, prefix))
-
-  workspace_content = workspace_content.replace(cc, cc_patched)
-  workspace_content = workspace_content.replace(cc_awskms, cc_awskms_patched)
-  workspace_content = workspace_content.replace(cc_gcpkms, cc_gcpkms_patched)
-  return workspace_content
+  return workspace_content.replace(cc, cc_patched)
 
 
 class BazelExtension(setuptools.Extension):
@@ -252,10 +219,7 @@ class BuildBazelExtension(build_ext.build_ext):
 
   def bazel_build(self, ext):
     # Change WORKSPACE to include tink_cc from an archive
-    with open('WORKSPACE', 'r') as f:
-      workspace_contents = f.read()
-    with open('WORKSPACE', 'w') as f:
-      f.write(_patch_workspace(workspace_contents))
+    _patch_workspace('WORKSPACE')
 
     if not os.path.exists(self.build_temp):
       os.makedirs(self.build_temp)
@@ -267,10 +231,7 @@ class BuildBazelExtension(build_ext.build_ext):
 
     bazel_argv = [
         self.bazel_command, 'build', ext.bazel_target,
-        '--compilation_mode=' + ('dbg' if self.debug else 'opt'),
-        '--incompatible_linkopts_to_linklibs'
-        # TODO(https://github.com/bazelbuild/bazel/issues/9254): Remove linkopts
-        # flag when issue is fixed.
+        '--compilation_mode=' + ('dbg' if self.debug else 'opt')
     ]
     self.spawn(bazel_argv)
     ext_bazel_bin_path = os.path.join('bazel-bin', ext.relpath,
@@ -280,6 +241,14 @@ class BuildBazelExtension(build_ext.build_ext):
     if not os.path.exists(ext_dest_dir):
       os.makedirs(ext_dest_dir)
     shutil.copyfile(ext_bazel_bin_path, ext_dest_path)
+
+
+class SdistCmd(sdist.sdist):
+  """A command that patches the workspace before creating an sdist."""
+
+  def run(self):
+    _patch_workspace('WORKSPACE')
+    sdist.sdist.run(self)
 
 
 def main():
@@ -301,8 +270,11 @@ def main():
       long_description_content_type='text/markdown',
       # Contained modules and scripts.
       packages=setuptools.find_packages(),
-      install_requires=_parse_requirements('requirements.txt'),
-      cmdclass=dict(build_ext=BuildBazelExtension),
+      install_requires=_parse_requirements('requirements.in'),
+      cmdclass={
+          'build_ext': BuildBazelExtension,
+          'sdist': SdistCmd,
+      },
       ext_modules=[
           BazelExtension('//tink/cc/pybind:tink_bindings'),
       ],
@@ -312,6 +284,7 @@ def main():
           'Programming Language :: Python :: 3.7',
           'Programming Language :: Python :: 3.8',
           'Programming Language :: Python :: 3.9',
+          'Programming Language :: Python :: 3.10',
           'Topic :: Software Development :: Libraries',
       ],
       license='Apache 2.0',
