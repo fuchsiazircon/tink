@@ -43,7 +43,7 @@ if (NOT DEFINED TINK_GENFILE_DIR)
 endif()
 
 if (NOT DEFINED TINK_CXX_STANDARD)
-  set(TINK_CXX_STANDARD 11)
+  set(TINK_CXX_STANDARD 14)
   if (DEFINED CMAKE_CXX_STANDARD_REQUIRED AND CMAKE_CXX_STANDARD_REQUIRED AND DEFINED CMAKE_CXX_STANDARD)
     set(TINK_CXX_STANDARD ${CMAKE_CXX_STANDARD})
   endif()
@@ -54,6 +54,7 @@ list(APPEND TINK_INCLUDE_DIRS "${TINK_GENFILE_DIR}")
 set(TINK_IDE_FOLDER "Tink")
 
 set(TINK_TARGET_EXCLUDE_IF_OPENSSL "exclude_if_openssl")
+set(TINK_TARGET_EXCLUDE_IF_WINDOWS "exclude_if_windows")
 
 # Declare the beginning of a new Tink library namespace.
 #
@@ -74,10 +75,12 @@ endmacro()
 # a way to organise code and speed up compilation.
 #
 # Arguments:
-#   NAME base name of the target. See below for target naming conventions.
-#   SRCS list of source files, including headers.
-#   DEPS list of dependency targets.
-#   PUBLIC flag, signal that this target is intended for external use.
+#   NAME      base name of the target. See below for target naming conventions.
+#   SRCS      list of source files, including headers.
+#   DEPS      list of dependency targets.
+#   PUBLIC    flag, signals that this target is intended for external use.
+#   TESTONLY  flag, signals that this target should be ignored if
+#             TINK_BUILD_TESTS=OFF.
 #
 # If SRCS contains only headers, an INTERFACE rule is created. This rule carries
 # include path and link library information, but is not directly buildable.
@@ -94,20 +97,28 @@ endmacro()
 #
 function(tink_cc_library)
   cmake_parse_arguments(PARSE_ARGV 0 tink_cc_library
-    "PUBLIC"
+    "PUBLIC;TESTONLY"
     "NAME"
     "SRCS;DEPS;TAGS"
   )
+
+  if (tink_cc_library_TESTONLY AND NOT TINK_BUILD_TESTS)
+    return()
+  endif()
 
   if (NOT DEFINED TINK_MODULE)
     message(FATAL_ERROR
             "TINK_MODULE not defined, perhaps you are missing a tink_module() statement?")
   endif()
 
-  # Check if this target must be skipped. Currently the only reason for this to
-  # happen is incompatibility with OpenSSL, when used.
+  # Check if this target must be skipped.
   foreach(_tink_cc_library_tag ${tink_cc_library_TAGS})
+    # Exclude if we use OpenSSL.
     if (${_tink_cc_library_tag} STREQUAL ${TINK_TARGET_EXCLUDE_IF_OPENSSL} AND TINK_USE_SYSTEM_OPENSSL)
+      return()
+    endif()
+    # Exclude if building on Windows.
+    if (${_tink_cc_library_tag} STREQUAL ${TINK_TARGET_EXCLUDE_IF_WINDOWS} AND WIN32)
       return()
     endif()
   endforeach()
@@ -157,10 +168,10 @@ endfunction(tink_cc_library)
 # Declare a Tink test using googletest, with a syntax similar to Bazel.
 #
 # Parameters:
-#   NAME base name of the test.
-#   SRCS list of test source files, headers included.
-#   DEPS list of dependencies, see tink_cc_library above.
-#   DATA list of non-code dependencies, such as test vectors.
+#   NAME  base name of the test.
+#   SRCS  list of test source files, headers included.
+#   DEPS  list of dependencies, see tink_cc_library above.
+#   DATA  list of non-code dependencies, such as test vectors.
 #
 # Tests added with this macro are automatically registered.
 # Each test produces a build target named tink_test_<MODULE>_<NAME>.
@@ -180,10 +191,14 @@ function(tink_cc_test)
     message(FATAL_ERROR "TINK_MODULE not defined")
   endif()
 
-  # Check if this target must be skipped. Currently the only reason for this to
-  # happen is incompatibility with OpenSSL, when used.
+  # Check if this target must be skipped.
   foreach(_tink_cc_test_tag ${tink_cc_test_TAGS})
+    # Exclude if we use OpenSSL.
     if (${_tink_cc_test_tag} STREQUAL ${TINK_TARGET_EXCLUDE_IF_OPENSSL} AND TINK_USE_SYSTEM_OPENSSL)
+      return()
+    endif()
+    # Exclude if building on Windows.
+    if (${_tink_cc_test_tag} STREQUAL ${TINK_TARGET_EXCLUDE_IF_WINDOWS} AND WIN32)
       return()
     endif()
   endforeach()
@@ -276,8 +291,8 @@ endfunction()
 # to group dependencies that are logically related and give them a single name.
 #
 # Parameters:
-#   NAME base name of the target.
-#   DEPS list of dependencies to group.
+#   NAME  base name of the target.
+#   DEPS  list of dependencies to group.
 #
 # Each tink_target_group produces a target named tink_<MODULE>_<NAME>.
 function(tink_target_group)

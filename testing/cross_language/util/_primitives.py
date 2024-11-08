@@ -16,7 +16,7 @@
 import datetime
 import io
 import json
-from typing import BinaryIO, Optional, Mapping, Tuple
+from typing import BinaryIO, Dict, Optional, Mapping, Tuple
 
 import tink
 from tink import aead
@@ -29,8 +29,8 @@ from tink import signature as tink_signature
 from tink import streaming_aead
 
 from tink.proto import tink_pb2
-from proto import testing_api_pb2
-from proto import testing_api_pb2_grpc
+from protos import testing_api_pb2
+from protos import testing_api_pb2_grpc
 
 
 def key_template(stub: testing_api_pb2_grpc.KeysetStub,
@@ -139,14 +139,23 @@ class Aead(aead.Aead):
   """Wraps AEAD service stub into an Aead primitive."""
 
   def __init__(self, lang: str, stub: testing_api_pb2_grpc.AeadStub,
-               keyset: bytes) -> None:
+               keyset: bytes, annotations: Optional[Dict[str, str]]) -> None:
     self.lang = lang
     self._stub = stub
     self._keyset = keyset
+    self._annotations = annotations
+    creation_response = self._stub.Create(
+        testing_api_pb2.CreationRequest(
+            annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+                serialized_keyset=self._keyset,
+                annotations=self._annotations)))
+    if creation_response.err:
+      raise tink.TinkError(creation_response.err)
 
   def encrypt(self, plaintext: bytes, associated_data: bytes) -> bytes:
     enc_request = testing_api_pb2.AeadEncryptRequest(
-        keyset=self._keyset,
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset, annotations=self._annotations),
         plaintext=plaintext,
         associated_data=associated_data)
     enc_response = self._stub.Encrypt(enc_request)
@@ -156,7 +165,8 @@ class Aead(aead.Aead):
 
   def decrypt(self, ciphertext: bytes, associated_data: bytes) -> bytes:
     dec_request = testing_api_pb2.AeadDecryptRequest(
-        keyset=self._keyset,
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset, annotations=self._annotations),
         ciphertext=ciphertext,
         associated_data=associated_data)
     dec_response = self._stub.Decrypt(dec_request)
@@ -169,17 +179,25 @@ class DeterministicAead(daead.DeterministicAead):
   """Wraps DAEAD services stub into an DeterministicAead primitive."""
 
   def __init__(self, lang: str,
-               stub: testing_api_pb2_grpc.DeterministicAeadStub,
-               keyset: bytes) -> None:
+               stub: testing_api_pb2_grpc.DeterministicAeadStub, keyset: bytes,
+               annotations: Optional[Dict[str, str]]) -> None:
     self.lang = lang
     self._stub = stub
     self._keyset = keyset
+    self._annotations = annotations
+    creation_response = self._stub.Create(
+        testing_api_pb2.CreationRequest(
+            annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+                annotations=self._annotations, serialized_keyset=self._keyset)))
+    if creation_response.err:
+      raise tink.TinkError(creation_response.err)
 
   def encrypt_deterministically(self, plaintext: bytes,
                                 associated_data: bytes) -> bytes:
     """Encrypts."""
     enc_request = testing_api_pb2.DeterministicAeadEncryptRequest(
-        keyset=self._keyset,
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset, annotations=self._annotations),
         plaintext=plaintext,
         associated_data=associated_data)
     enc_response = self._stub.EncryptDeterministically(enc_request)
@@ -191,7 +209,8 @@ class DeterministicAead(daead.DeterministicAead):
                                 associated_data: bytes) -> bytes:
     """Decrypts."""
     dec_request = testing_api_pb2.DeterministicAeadDecryptRequest(
-        keyset=self._keyset,
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset, annotations=self._annotations),
         ciphertext=ciphertext,
         associated_data=associated_data)
     dec_response = self._stub.DecryptDeterministically(dec_request)
@@ -208,11 +227,18 @@ class StreamingAead(streaming_aead.StreamingAead):
     self.lang = lang
     self._stub = stub
     self._keyset = keyset
+    creation_response = self._stub.Create(
+        testing_api_pb2.CreationRequest(
+            annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+                serialized_keyset=self._keyset)))
+    if creation_response.err:
+      raise tink.TinkError(creation_response.err)
 
   def new_encrypting_stream(self, plaintext: BinaryIO,
                             associated_data: bytes) -> BinaryIO:
     enc_request = testing_api_pb2.StreamingAeadEncryptRequest(
-        keyset=self._keyset,
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset),
         plaintext=plaintext.read(),
         associated_data=associated_data)
     enc_response = self._stub.Encrypt(enc_request)
@@ -223,7 +249,8 @@ class StreamingAead(streaming_aead.StreamingAead):
   def new_decrypting_stream(self, ciphertext: BinaryIO,
                             associated_data: bytes) -> BinaryIO:
     dec_request = testing_api_pb2.StreamingAeadDecryptRequest(
-        keyset=self._keyset,
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset),
         ciphertext=ciphertext.read(),
         associated_data=associated_data)
     dec_response = self._stub.Decrypt(dec_request)
@@ -236,13 +263,23 @@ class Mac(mac.Mac):
   """Wraps MAC service stub into an Mac primitive."""
 
   def __init__(self, lang: str, stub: testing_api_pb2_grpc.MacStub,
-               keyset: bytes) -> None:
+               keyset: bytes, annotations: Optional[Dict[str, str]]) -> None:
     self.lang = lang
     self._stub = stub
     self._keyset = keyset
+    self._annotations = annotations
+    creation_response = self._stub.Create(
+        testing_api_pb2.CreationRequest(
+            annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+                serialized_keyset=self._keyset, annotations=self._annotations)))
+    if creation_response.err:
+      raise tink.TinkError(creation_response.err)
 
   def compute_mac(self, data: bytes) -> bytes:
-    request = testing_api_pb2.ComputeMacRequest(keyset=self._keyset, data=data)
+    request = testing_api_pb2.ComputeMacRequest(
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset, annotations=self._annotations),
+        data=data)
     response = self._stub.ComputeMac(request)
     if response.err:
       raise tink.TinkError(response.err)
@@ -250,7 +287,10 @@ class Mac(mac.Mac):
 
   def verify_mac(self, mac_value: bytes, data: bytes) -> None:
     request = testing_api_pb2.VerifyMacRequest(
-        keyset=self._keyset, mac_value=mac_value, data=data)
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset, annotations=self._annotations),
+        mac_value=mac_value,
+        data=data)
     response = self._stub.VerifyMac(request)
     if response.err:
       raise tink.TinkError(response.err)
@@ -260,14 +300,25 @@ class HybridEncrypt(hybrid.HybridEncrypt):
   """Implements the HybridEncrypt primitive using a hybrid service stub."""
 
   def __init__(self, lang: str, stub: testing_api_pb2_grpc.HybridStub,
-               public_handle: bytes) -> None:
+               public_handle: bytes, annotations: Optional[Dict[str,
+                                                                str]]) -> None:
     self.lang = lang
     self._stub = stub
     self._public_handle = public_handle
+    self._annotations = annotations
+    creation_response = self._stub.CreateHybridEncrypt(
+        testing_api_pb2.CreationRequest(
+            annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+                serialized_keyset=self._public_handle,
+                annotations=self._annotations)))
+    if creation_response.err:
+      raise tink.TinkError(creation_response.err)
 
   def encrypt(self, plaintext: bytes, context_info: bytes) -> bytes:
     enc_request = testing_api_pb2.HybridEncryptRequest(
-        public_keyset=self._public_handle,
+        public_annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._public_handle,
+            annotations=self._annotations),
         plaintext=plaintext,
         context_info=context_info)
     enc_response = self._stub.Encrypt(enc_request)
@@ -280,14 +331,25 @@ class HybridDecrypt(hybrid.HybridDecrypt):
   """Implements the HybridDecrypt primitive using a hybrid service stub."""
 
   def __init__(self, lang: str, stub: testing_api_pb2_grpc.HybridStub,
-               private_handle: bytes) -> None:
+               private_handle: bytes, annotations: Optional[Dict[str,
+                                                                 str]]) -> None:
     self.lang = lang
     self._stub = stub
     self._private_handle = private_handle
+    self._annotations = annotations
+    creation_response = self._stub.CreateHybridDecrypt(
+        testing_api_pb2.CreationRequest(
+            annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+                serialized_keyset=self._private_handle,
+                annotations=self._annotations)))
+    if creation_response.err:
+      raise tink.TinkError(creation_response.err)
 
   def decrypt(self, ciphertext: bytes, context_info: bytes) -> bytes:
     dec_request = testing_api_pb2.HybridDecryptRequest(
-        private_keyset=self._private_handle,
+        private_annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._private_handle,
+            annotations=self._annotations),
         ciphertext=ciphertext,
         context_info=context_info)
     dec_response = self._stub.Decrypt(dec_request)
@@ -300,14 +362,26 @@ class PublicKeySign(tink_signature.PublicKeySign):
   """Implements the PublicKeySign primitive using a signature service stub."""
 
   def __init__(self, lang: str, stub: testing_api_pb2_grpc.SignatureStub,
-               private_handle: bytes) -> None:
+               private_handle: bytes, annotations: Optional[Dict[str,
+                                                                 str]]) -> None:
     self.lang = lang
     self._stub = stub
     self._private_handle = private_handle
+    self._annotations = annotations
+    creation_response = self._stub.CreatePublicKeySign(
+        testing_api_pb2.CreationRequest(
+            annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+                serialized_keyset=self._private_handle,
+                annotations=self._annotations)))
+    if creation_response.err:
+      raise tink.TinkError(creation_response.err)
 
   def sign(self, data: bytes) -> bytes:
     request = testing_api_pb2.SignatureSignRequest(
-        private_keyset=self._private_handle, data=data)
+        private_annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._private_handle,
+            annotations=self._annotations),
+        data=data)
     response = self._stub.Sign(request)
     if response.err:
       raise tink.TinkError(response.err)
@@ -318,14 +392,27 @@ class PublicKeyVerify(tink_signature.PublicKeyVerify):
   """Implements the PublicKeyVerify primitive using a signature service stub."""
 
   def __init__(self, lang: str, stub: testing_api_pb2_grpc.SignatureStub,
-               public_handle: bytes) -> None:
+               public_handle: bytes, annotations: Optional[Dict[str,
+                                                                str]]) -> None:
     self.lang = lang
     self._stub = stub
     self._public_handle = public_handle
+    self._annotations = annotations
+    creation_response = self._stub.CreatePublicKeyVerify(
+        testing_api_pb2.CreationRequest(
+            annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+                serialized_keyset=self._public_handle,
+                annotations=self._annotations)))
+    if creation_response.err:
+      raise tink.TinkError(creation_response.err)
 
-  def verify(self, signature: bytes, data: bytes) -> None:
+  def verify(self, signature: bytes, data: bytes) -> None:  # pytype: disable=signature-mismatch  # overriding-return-type-checks
     request = testing_api_pb2.SignatureVerifyRequest(
-        public_keyset=self._public_handle, signature=signature, data=data)
+        public_annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._public_handle,
+            annotations=self._annotations),
+        signature=signature,
+        data=data)
     response = self._stub.Verify(request)
     if response.err:
       raise tink.TinkError(response.err)
@@ -335,15 +422,18 @@ class _Prf(prf.Prf):
   """Implements a Prf from a PrfSet service stub."""
 
   def __init__(self, lang: str, stub: testing_api_pb2_grpc.PrfSetStub,
-               keyset: bytes, key_id: int) -> None:
+               keyset: bytes, key_id: int,
+               annotations: Optional[Dict[str, str]]) -> None:
     self.lang = lang
     self._stub = stub
     self._keyset = keyset
     self._key_id = key_id
+    self._annotations = annotations
 
   def compute(self, input_data: bytes, output_length: int) -> bytes:
     request = testing_api_pb2.PrfSetComputeRequest(
-        keyset=self._keyset,
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset, annotations=self._annotations),
         key_id=self._key_id,
         input_data=input_data,
         output_length=output_length)
@@ -357,24 +447,34 @@ class PrfSet(prf.PrfSet):
   """Implements a PrfSet from a PrfSet service stub."""
 
   def __init__(self, lang: str, stub: testing_api_pb2_grpc.PrfSetStub,
-               keyset: bytes) -> None:
+               keyset: bytes, annotations: Optional[Dict[str, str]]) -> None:
     self.lang = lang
     self._stub = stub
     self._keyset = keyset
     self._key_ids_initialized = False
     self._primary_key_id = None
     self._prfs = None
+    self._annotations = annotations
+    creation_response = self._stub.Create(
+        testing_api_pb2.CreationRequest(
+            annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+                serialized_keyset=self._keyset, annotations=self._annotations)))
+    if creation_response.err:
+      raise tink.TinkError(creation_response.err)
 
   def _initialize_key_ids(self) -> None:
     if not self._key_ids_initialized:
-      request = testing_api_pb2.PrfSetKeyIdsRequest(keyset=self._keyset)
+      request = testing_api_pb2.PrfSetKeyIdsRequest(
+          annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+              serialized_keyset=self._keyset, annotations=self._annotations))
       response = self._stub.KeyIds(request)
       if response.err:
         raise tink.TinkError(response.err)
       self._primary_key_id = response.output.primary_key_id
       self._prfs = {}
       for key_id in response.output.key_id:
-        self._prfs[key_id] = _Prf(self.lang, self._stub, self._keyset, key_id)
+        self._prfs[key_id] = _Prf(self.lang, self._stub, self._keyset, key_id,
+                                  self._annotations)
       self._key_ids_initialized = True
 
   def primary_id(self) -> int:
@@ -537,10 +637,18 @@ class JwtMac():
     self.lang = lang
     self._stub = stub
     self._keyset = keyset
+    creation_response = self._stub.CreateJwtMac(
+        testing_api_pb2.CreationRequest(
+            annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+                serialized_keyset=self._keyset)))
+    if creation_response.err:
+      raise tink.TinkError(creation_response.err)
 
   def compute_mac_and_encode(self, raw_jwt: jwt.RawJwt) -> str:
     request = testing_api_pb2.JwtSignRequest(
-        keyset=self._keyset, raw_jwt=raw_jwt_to_proto(raw_jwt))
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset),
+        raw_jwt=raw_jwt_to_proto(raw_jwt))
     response = self._stub.ComputeMacAndEncode(request)
     if response.err:
       raise tink.TinkError(response.err)
@@ -548,8 +656,20 @@ class JwtMac():
 
   def verify_mac_and_decode(self, signed_compact_jwt: str,
                             validator: jwt.JwtValidator) -> jwt.VerifiedJwt:
+    """verifies and decodes a jwt in compact serialization using a mac.
+
+    Args:
+      signed_compact_jwt: the sign jwt in compact serialization form.
+      validator: validator to validate the jwt.
+
+    Returns:
+
+    Raises:
+      tink.TinkError: if verification or validation fails.
+    """
     request = testing_api_pb2.JwtVerifyRequest(
-        keyset=self._keyset,
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset),
         validator=jwt_validator_to_proto(validator),
         signed_compact_jwt=signed_compact_jwt)
     response = self._stub.VerifyMacAndDecode(request)
@@ -566,10 +686,18 @@ class JwtPublicKeySign():
     self.lang = lang
     self._stub = stub
     self._keyset = keyset
+    creation_response = self._stub.CreateJwtPublicKeySign(
+        testing_api_pb2.CreationRequest(
+            annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+                serialized_keyset=self._keyset)))
+    if creation_response.err:
+      raise tink.TinkError(creation_response.err)
 
   def sign_and_encode(self, raw_jwt: jwt.RawJwt) -> str:
     request = testing_api_pb2.JwtSignRequest(
-        keyset=self._keyset, raw_jwt=raw_jwt_to_proto(raw_jwt))
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset),
+        raw_jwt=raw_jwt_to_proto(raw_jwt))
     response = self._stub.PublicKeySignAndEncode(request)
     if response.err:
       raise tink.TinkError(response.err)
@@ -584,11 +712,29 @@ class JwtPublicKeyVerify():
     self.lang = lang
     self._stub = stub
     self._keyset = keyset
+    creation_response = self._stub.CreateJwtPublicKeyVerify(
+        testing_api_pb2.CreationRequest(
+            annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+                serialized_keyset=self._keyset)))
+    if creation_response.err:
+      raise tink.TinkError(creation_response.err)
 
   def verify_and_decode(self, signed_compact_jwt: str,
                         validator: jwt.JwtValidator) -> jwt.VerifiedJwt:
+    """verifies and decodes a jwt in compact serialization using a digital signature.
+
+    Args:
+      signed_compact_jwt: the sign jwt in compact serialization form.
+      validator: validator to validate the jwt.
+
+    Returns:
+
+    Raises:
+      tink.TinkError: if verification or validation fails.
+    """
     request = testing_api_pb2.JwtVerifyRequest(
-        keyset=self._keyset,
+        annotated_keyset=testing_api_pb2.AnnotatedKeyset(
+            serialized_keyset=self._keyset),
         validator=jwt_validator_to_proto(validator),
         signed_compact_jwt=signed_compact_jwt)
     response = self._stub.PublicKeyVerifyAndDecode(request)

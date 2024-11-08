@@ -289,6 +289,12 @@ class RawJwtTest(absltest.TestCase):
     token = jwt.RawJwt._from_json(None, json.dumps(payload))
     self.assertEqual(json.loads(token.json_payload()), payload)
 
+  def test_integer_is_encoded_as_integer(self):
+    token = jwt.new_raw_jwt(
+        without_expiration=True,
+        custom_claims={'num': 1})
+    self.assertEqual(token.json_payload(), '{"num":1}')
+
   def test_exp_to_payload(self):
     expiration = datetime.datetime.fromtimestamp(2218027244,
                                                  datetime.timezone.utc)
@@ -381,6 +387,14 @@ class RawJwtTest(absltest.TestCase):
       jwt.RawJwt._from_json(None, u'{"\\uD834":"issuer"}')
     with self.assertRaises(jwt.JwtInvalidError):
       jwt.RawJwt._from_json(None, u'{"a":{"a":{"a":"\\uD834"}}}')
+
+  def test_from_payload_with_duplicate_map_keys_fails(self):
+    with self.assertRaises(jwt.JwtInvalidError):
+      jwt.RawJwt._from_json(None, '{"claim": "claim1", "claim": "claim2"}')
+    with self.assertRaises(jwt.JwtInvalidError):
+      jwt.RawJwt._from_json(None, '{"nested": {"a: "a1", "a": "a2"}}')
+    # this is fine, since the two 'a' keys are not in the same map
+    _ = jwt.RawJwt._from_json(None, '{"a": "a1", "b": {"a": "a2"}}')
 
   def test_modification(self):
     audiences = ['alice', 'bob']

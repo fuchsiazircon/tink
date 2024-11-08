@@ -19,6 +19,7 @@ package com.google.crypto.tink;
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.crypto.tink.testing.TestUtil.assertExceptionContains;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -33,7 +34,7 @@ import com.google.crypto.tink.internal.KeyTypeManager;
 import com.google.crypto.tink.internal.PrimitiveFactory;
 import com.google.crypto.tink.internal.PrivateKeyTypeManager;
 import com.google.crypto.tink.mac.MacConfig;
-import com.google.crypto.tink.mac.MacKeyTemplates;
+import com.google.crypto.tink.mac.PredefinedMacParameters;
 import com.google.crypto.tink.proto.AesEaxKey;
 import com.google.crypto.tink.proto.AesGcmKey;
 import com.google.crypto.tink.proto.AesGcmKeyFormat;
@@ -136,6 +137,8 @@ public class RegistryTest {
   }
 
   private static class AeadToEncryptOnlyWrapper implements PrimitiveWrapper<Aead, EncryptOnly> {
+    public static final AeadToEncryptOnlyWrapper WRAPPER = new AeadToEncryptOnlyWrapper();
+
     @Override
     public EncryptOnly wrap(PrimitiveSet<Aead> set) throws GeneralSecurityException {
       return new EncryptOnly() {
@@ -168,7 +171,7 @@ public class RegistryTest {
     TinkFipsUtil.unsetFipsRestricted();
     Registry.reset();
     TinkConfig.register();
-    Registry.registerPrimitiveWrapper(new AeadToEncryptOnlyWrapper());
+    Registry.registerPrimitiveWrapper(AeadToEncryptOnlyWrapper.WRAPPER);
   }
 
   private void testGetKeyManagerShouldWork(String typeUrl, String className) throws Exception {
@@ -207,7 +210,13 @@ public class RegistryTest {
     Assume.assumeFalse(TinkFips.useOnlyFips());
 
     KeyManager<Aead> wrongType = Registry.getKeyManager(MacConfig.HMAC_TYPE_URL);
-    HmacKey hmacKey = (HmacKey) Registry.newKey(MacKeyTemplates.HMAC_SHA256_128BITTAG);
+    HmacKey hmacKey =
+        (HmacKey)
+            Registry.newKey(
+                com.google.crypto.tink.proto.KeyTemplate.parseFrom(
+                    TinkProtoParametersFormat.serialize(
+                        PredefinedMacParameters.HMAC_SHA256_128BITTAG),
+                    ExtensionRegistryLite.getEmptyRegistry()));
 
     ClassCastException e =
         assertThrows(
@@ -407,7 +416,11 @@ public class RegistryTest {
 
   @Test
   public void testGetPublicKeyData_shouldThrow() throws Exception {
-    KeyData keyData = Registry.newKeyData(MacKeyTemplates.HMAC_SHA256_128BITTAG);
+    KeyData keyData =
+        Registry.newKeyData(
+            com.google.crypto.tink.proto.KeyTemplate.parseFrom(
+                TinkProtoParametersFormat.serialize(PredefinedMacParameters.HMAC_SHA256_128BITTAG),
+                ExtensionRegistryLite.getEmptyRegistry()));
     GeneralSecurityException e =
         assertThrows(
             GeneralSecurityException.class,
@@ -458,7 +471,10 @@ public class RegistryTest {
     // Skip test if in FIPS mode, as no provider available to instantiate.
     Assume.assumeFalse(TinkFips.useOnlyFips());
 
-    com.google.crypto.tink.proto.KeyTemplate template = MacKeyTemplates.HMAC_SHA256_128BITTAG;
+    com.google.crypto.tink.proto.KeyTemplate template =
+        com.google.crypto.tink.proto.KeyTemplate.parseFrom(
+            TinkProtoParametersFormat.serialize(PredefinedMacParameters.HMAC_SHA256_128BITTAG),
+            ExtensionRegistryLite.getEmptyRegistry());
     HmacKey hmacKey = (HmacKey) Registry.newKey(template);
     KeyData hmacKeyData = Registry.newKeyData(template);
     Mac mac = Registry.getPrimitive(hmacKeyData);
@@ -476,7 +492,10 @@ public class RegistryTest {
     // Skip test if in FIPS mode, as no provider available to instantiate.
     Assume.assumeFalse(TinkFips.useOnlyFips());
 
-    com.google.crypto.tink.proto.KeyTemplate template = MacKeyTemplates.HMAC_SHA256_128BITTAG;
+    com.google.crypto.tink.proto.KeyTemplate template =
+        com.google.crypto.tink.proto.KeyTemplate.parseFrom(
+            TinkProtoParametersFormat.serialize(PredefinedMacParameters.HMAC_SHA256_128BITTAG),
+            ExtensionRegistryLite.getEmptyRegistry());
     HmacKey hmacKey = (HmacKey) Registry.newKey(template);
     KeyData hmacKeyData = Registry.newKeyData(template);
     Mac mac = Registry.getPrimitive(hmacKeyData, Mac.class);
@@ -708,7 +727,7 @@ public class RegistryTest {
             throws GeneralSecurityException {
           byte[] pseudorandomness = new byte[format.getKeySize()];
           try {
-            stream.read(pseudorandomness);
+            readFully(stream, pseudorandomness);
           } catch (IOException e) {
             throw new AssertionError("Unexpected IOException", e);
           }
@@ -911,22 +930,6 @@ public class RegistryTest {
         () ->
             Registry.registerKeyManager(
                 new CustomAeadKeyManager(new TestKeyTypeManager().getKeyType())));
-  }
-
-  @Test
-  public void testParseKeyData_succeeds() throws Exception {
-    Registry.reset();
-    Registry.registerKeyManager(new TestKeyTypeManager(), true);
-    AesGcmKey key =
-        AesGcmKey.newBuilder()
-            .setKeyValue(ByteString.copyFrom("0123456789abcdef".getBytes(UTF_8)))
-            .build();
-    KeyData keyData =
-        KeyData.newBuilder()
-            .setTypeUrl(new TestKeyTypeManager().getKeyType())
-            .setValue(key.toByteString())
-            .build();
-    assertThat(Registry.parseKeyData(keyData)).isEqualTo(key);
   }
 
   @Test
@@ -1699,7 +1702,6 @@ public class RegistryTest {
 
     assertThat(count).isEqualTo(2);
   }
-  // TODO(przydatek): Add more tests for creation of PrimitiveSets.
 
   private static PrimitiveSet<Aead> createAeadPrimitiveSet() throws Exception {
     return TestUtil.createPrimitiveSet(
@@ -1718,7 +1720,7 @@ public class RegistryTest {
     // Skip test if in FIPS mode, as EAX is not allowed in FipsMode.
     Assume.assumeFalse(TinkFips.useOnlyFips());
 
-    Registry.wrap(createAeadPrimitiveSet());
+    assertNotNull(Registry.wrap(createAeadPrimitiveSet()));
   }
 
   @Test
@@ -1777,7 +1779,24 @@ public class RegistryTest {
   }
 
   @Test
+  public void testFips_succeedsOnSuccessiveRestrictToFips() throws Exception {
+    Registry.reset();
+    Registry.restrictToFipsIfEmpty();
+    Registry.restrictToFipsIfEmpty();
+    Registry.restrictToFipsIfEmpty();
+    assertTrue(TinkFipsUtil.useOnlyFips());
+  }
+
+  @Test
+  public void testFips_succeedsOnRestrictToFipsWhenBuiltInFipsMode() throws Exception {
+    Assume.assumeTrue(TinkFipsUtil.useOnlyFips());
+    Registry.restrictToFipsIfEmpty();
+    assertTrue(TinkFipsUtil.useOnlyFips());
+  }
+
+  @Test
   public void testFips_failsOnNonEmptyRegistry() throws Exception {
+    Assume.assumeFalse(TinkFipsUtil.useOnlyFips());
     assertThrows(GeneralSecurityException.class, Registry::restrictToFipsIfEmpty);
   }
 

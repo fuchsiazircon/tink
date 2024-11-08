@@ -21,34 +21,31 @@ import (
 
 	"github.com/google/tink/go/core/cryptofmt"
 	"github.com/google/tink/go/core/primitiveset"
-	"github.com/google/tink/go/core/registry"
+	"github.com/google/tink/go/internal/internalregistry"
+	"github.com/google/tink/go/internal/monitoringutil"
 	"github.com/google/tink/go/keyset"
+	"github.com/google/tink/go/monitoring"
 	"github.com/google/tink/go/tink"
 )
 
 // NewHybridDecrypt returns an HybridDecrypt primitive from the given keyset handle.
-func NewHybridDecrypt(h *keyset.Handle) (tink.HybridDecrypt, error) {
-	return NewHybridDecryptWithKeyManager(h, nil /*keyManager*/)
-}
-
-// NewHybridDecryptWithKeyManager returns an HybridDecrypt primitive from the given keyset handle
-// and custom key manager.
-//
-// Deprecated: Use [NewHybridDecrypt].
-func NewHybridDecryptWithKeyManager(h *keyset.Handle, km registry.KeyManager) (tink.HybridDecrypt, error) {
-	ps, err := h.PrimitivesWithKeyManager(km)
+func NewHybridDecrypt(handle *keyset.Handle) (tink.HybridDecrypt, error) {
+	ps, err := handle.Primitives()
 	if err != nil {
 		return nil, fmt.Errorf("hybrid_factory: cannot obtain primitive set: %s", err)
 	}
-
 	return newWrappedHybridDecrypt(ps)
 }
 
 // wrappedHybridDecrypt is an HybridDecrypt implementation that uses the underlying primitive set
 // for decryption.
 type wrappedHybridDecrypt struct {
-	ps *primitiveset.PrimitiveSet
+	ps     *primitiveset.PrimitiveSet
+	logger monitoring.Logger
 }
+
+// compile time assertion that wrappedHybridDecrypt implements the HybridDecrypt interface.
+var _ tink.HybridDecrypt = (*wrappedHybridDecrypt)(nil)
 
 func newWrappedHybridDecrypt(ps *primitiveset.PrimitiveSet) (*wrappedHybridDecrypt, error) {
 	if _, ok := (ps.Primary.Primitive).(tink.HybridDecrypt); !ok {
@@ -62,11 +59,29 @@ func newWrappedHybridDecrypt(ps *primitiveset.PrimitiveSet) (*wrappedHybridDecry
 			}
 		}
 	}
+	logger, err := createDecryptLogger(ps)
+	if err != nil {
+		return nil, err
+	}
+	return &wrappedHybridDecrypt{
+		ps:     ps,
+		logger: logger,
+	}, nil
+}
 
-	ret := new(wrappedHybridDecrypt)
-	ret.ps = ps
-
-	return ret, nil
+func createDecryptLogger(ps *primitiveset.PrimitiveSet) (monitoring.Logger, error) {
+	if len(ps.Annotations) == 0 {
+		return &monitoringutil.DoNothingLogger{}, nil
+	}
+	keysetInfo, err := monitoringutil.KeysetInfoFromPrimitiveSet(ps)
+	if err != nil {
+		return nil, err
+	}
+	return internalregistry.GetMonitoringClient().NewLogger(&monitoring.Context{
+		KeysetInfo:  keysetInfo,
+		Primitive:   "hybrid_decrypt",
+		APIFunction: "decrypt",
+	})
 }
 
 // Decrypt decrypts the given ciphertext, verifying the integrity of contextInfo.
@@ -87,6 +102,7 @@ func (a *wrappedHybridDecrypt) Decrypt(ciphertext, contextInfo []byte) ([]byte, 
 
 				pt, err := p.Decrypt(ctNoPrefix, contextInfo)
 				if err == nil {
+					a.logger.Log(entries[i].KeyID, len(ctNoPrefix))
 					return pt, nil
 				}
 			}
@@ -104,11 +120,13 @@ func (a *wrappedHybridDecrypt) Decrypt(ciphertext, contextInfo []byte) ([]byte, 
 
 			pt, err := p.Decrypt(ciphertext, contextInfo)
 			if err == nil {
+				a.logger.Log(entries[i].KeyID, len(ciphertext))
 				return pt, nil
 			}
 		}
 	}
 
 	// nothing worked
+	a.logger.LogFailure()
 	return nil, fmt.Errorf("hybrid_factory: decryption failed")
 }

@@ -21,37 +21,33 @@ from absl.testing import parameterized
 import tink
 
 from util import key_util
-from util import supported_key_types
 from util import testing_servers
+from util import utilities
 
 
 def all_template_names() -> Iterable[str]:
-  for names in supported_key_types.KEY_TEMPLATE_NAMES.values():
+  for names in utilities.KEY_TEMPLATE_NAMES.values():
     for name in names:
       yield name
 
 
 # These key templates are not defined in these languages.
 UNDEFINED_TEMPLATES = [
+    ('ECDSA_P384', 'go'),
     ('ECDSA_P384_SHA384_IEEE_P1363', 'cc'),
     ('ECDSA_P384_SHA384_IEEE_P1363', 'java'),
     ('ECDSA_P384_SHA384_IEEE_P1363', 'go'),
     ('AES128_GCM_HKDF_1MB', 'cc'),
-    ('AES128_CTR_HMAC_SHA256_1MB', 'cc'),
-    ('AES256_CTR_HMAC_SHA256_1MB', 'cc'),
     ('ECIES_P256_COMPRESSED_HKDF_HMAC_SHA256_AES128_GCM', 'go'),
     ('ECIES_P256_COMPRESSED_HKDF_HMAC_SHA256_AES128_CTR_HMAC_SHA256', 'go'),
     ('ECDSA_P256_IEEE_P1363', 'go'),
     ('ECDSA_P384_IEEE_P1363', 'go'),
     ('ECDSA_P521_IEEE_P1363', 'go'),
-    ('AES128_GCM_SIV', 'go'),
-    ('AES256_GCM_SIV', 'go'),
     ('AES128_EAX_RAW', 'cc'),
     ('AES256_EAX_RAW', 'cc'),
     ('AES128_GCM_SIV_RAW', 'cc'),
     ('AES256_GCM_SIV_RAW', 'cc'),
     ('AES128_GCM_SIV_RAW', 'go'),
-    ('AES256_GCM_SIV_RAW', 'go'),
     ('AES128_GCM_RAW', 'go'),
     ('AES128_CTR_HMAC_SHA256_RAW', 'cc'),
     ('AES256_CTR_HMAC_SHA256_RAW', 'cc'),
@@ -75,7 +71,7 @@ class KeyGenerationConsistencyTest(parameterized.TestCase):
 
   @parameterized.parameters(all_template_names())
   def test_key_template_is_consistent(self, template_name):
-    langs = supported_key_types.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
+    langs = utilities.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
         template_name]
     templates = {}
     for lang in langs:
