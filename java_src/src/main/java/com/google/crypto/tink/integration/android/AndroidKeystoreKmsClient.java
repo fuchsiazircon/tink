@@ -26,6 +26,7 @@ import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KmsClient;
 import com.google.crypto.tink.subtle.Random;
 import com.google.crypto.tink.subtle.Validators;
+import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
@@ -44,8 +45,10 @@ import javax.crypto.KeyGenerator;
  * @since 1.0.0
  */
 public final class AndroidKeystoreKmsClient implements KmsClient {
+  private static final Object keyCreationLock = new Object();
+
   private static final String TAG = AndroidKeystoreKmsClient.class.getSimpleName();
-  private static final int WAIT_TIME_MILLISECONDS_BEFORE_RETRY = 20;
+  private static final int MAX_WAIT_TIME_MILLISECONDS_BEFORE_RETRY = 40;
 
   /** The prefix of all keys stored in Android Keystore. */
   public static final String PREFIX = "android-keystore://";
@@ -66,8 +69,8 @@ public final class AndroidKeystoreKmsClient implements KmsClient {
    *
    * @deprecated use {@link AndroidKeystoreKmsClient.Builder}.
    */
-  @Deprecated
   @RequiresApi(23)
+  @Deprecated
   public AndroidKeystoreKmsClient(String uri) {
     this(new Builder().setKeyUri(uri));
   }
@@ -96,6 +99,7 @@ public final class AndroidKeystoreKmsClient implements KmsClient {
       }
     }
 
+    @CanIgnoreReturnValue
     @RequiresApi(23)
     public Builder setKeyUri(String val) {
       if (val == null || !val.toLowerCase(Locale.US).startsWith(PREFIX)) {
@@ -106,6 +110,7 @@ public final class AndroidKeystoreKmsClient implements KmsClient {
     }
 
     /** This is for testing only */
+    @CanIgnoreReturnValue
     @RequiresApi(23)
     public Builder setKeyStore(KeyStore val) {
       if (val == null) {
@@ -187,35 +192,40 @@ public final class AndroidKeystoreKmsClient implements KmsClient {
     try {
       return this.keyStore.containsAlias(keyId);
     } catch (NullPointerException ex1) {
-      // TODO(b/167402931): figure out how to test this.
-      Log.w(
-          TAG,
-          "Keystore is temporarily unavailable, wait 20ms, reinitialize Keystore and try again.");
+      Log.w(TAG, "Keystore is temporarily unavailable, wait, reinitialize Keystore and try again.");
       try {
-        Thread.sleep(WAIT_TIME_MILLISECONDS_BEFORE_RETRY);
+        sleepRandomAmount();
         this.keyStore = KeyStore.getInstance("AndroidKeyStore");
         this.keyStore.load(/* param= */ null);
       } catch (IOException ex2) {
         throw new GeneralSecurityException(ex2);
-      } catch (InterruptedException ex) {
-        // Ignored.
       }
       return this.keyStore.containsAlias(keyId);
+    }
+  }
+
+  private static void sleepRandomAmount() {
+    int waitTimeMillis = (int) (Math.random() * MAX_WAIT_TIME_MILLISECONDS_BEFORE_RETRY);
+    try {
+      Thread.sleep(waitTimeMillis);
+    } catch (InterruptedException ex) {
+      // Ignored.
     }
   }
 
   /**
    * Generates a new key in Android Keystore, if it doesn't exist.
    *
-   * <p>At the moment it can generate only AES256-GCM keys.
+   * <p>Generates AES256-GCM keys.
    */
   @RequiresApi(Build.VERSION_CODES.M)
   public static Aead getOrGenerateNewAeadKey(String keyUri)
       throws GeneralSecurityException, IOException {
     AndroidKeystoreKmsClient client = new AndroidKeystoreKmsClient();
-    if (!client.hasKey(keyUri)) {
-      Log.i(TAG, String.format("key URI %s doesn't exist, generating a new one", keyUri));
-      generateNewAeadKey(keyUri);
+    synchronized (keyCreationLock) {
+      if (!client.hasKey(keyUri)) {
+        generateNewAesGcmKeyWithoutExistenceCheck(keyUri);
+      }
     }
     return client.getAead(keyUri);
   }
@@ -223,19 +233,31 @@ public final class AndroidKeystoreKmsClient implements KmsClient {
   /**
    * Generates a new key in Android Keystore.
    *
-   * <p>At the moment it can generate only AES256-GCM keys.
+   * <p>Generates AES256-GCM keys.
    */
   @RequiresApi(Build.VERSION_CODES.M)
   public static void generateNewAeadKey(String keyUri) throws GeneralSecurityException {
     AndroidKeystoreKmsClient client = new AndroidKeystoreKmsClient();
-    if (client.hasKey(keyUri)) {
-      throw new IllegalArgumentException(
-          String.format(
-              "cannot generate a new key %s because it already exists; please delete it with"
-                  + " deleteKey() and try again",
-              keyUri));
+    synchronized (keyCreationLock) {
+      if (client.hasKey(keyUri)) {
+        throw new IllegalArgumentException(
+            String.format(
+                "cannot generate a new key %s because it already exists; please delete it with"
+                    + " deleteKey() and try again",
+                keyUri));
+      }
+      generateNewAesGcmKeyWithoutExistenceCheck(keyUri);
     }
+  }
 
+  /**
+   * Generates a new AES256-GCM key in Android Keystore.
+   *
+   * <p>This function does not check if the key already exists, and will overwrite any existing key.
+   */
+  @RequiresApi(Build.VERSION_CODES.M)
+  static void generateNewAesGcmKeyWithoutExistenceCheck(String keyUri)
+      throws GeneralSecurityException {
     String keyId = Validators.validateKmsKeyUriAndRemovePrefix(PREFIX, keyUri);
     KeyGenerator keyGenerator =
         KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
@@ -248,6 +270,23 @@ public final class AndroidKeystoreKmsClient implements KmsClient {
             .build();
     keyGenerator.init(spec);
     keyGenerator.generateKey();
+  }
+
+  /**
+   * Checks if the key exists, and generates a new one if it does not yet exist.
+   *
+   * <p>Returns true if a new key was generated.
+   */
+  @RequiresApi(Build.VERSION_CODES.M)
+  static boolean generateKeyIfNotExist(String keyUri) throws GeneralSecurityException {
+    AndroidKeystoreKmsClient client = new AndroidKeystoreKmsClient();
+    synchronized (keyCreationLock) {
+      if (!client.hasKey(keyUri)) {
+        generateNewAesGcmKeyWithoutExistenceCheck(keyUri);
+        return true;
+      }
+      return false;
+    }
   }
 
   /** Does a self-test to verify whether we can rely on Android Keystore */

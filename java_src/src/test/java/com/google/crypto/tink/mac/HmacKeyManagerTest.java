@@ -27,17 +27,18 @@ import com.google.crypto.tink.proto.HashType;
 import com.google.crypto.tink.proto.HmacKey;
 import com.google.crypto.tink.proto.HmacKeyFormat;
 import com.google.crypto.tink.proto.HmacParams;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.PrfHmacJce;
 import com.google.crypto.tink.subtle.PrfMac;
 import com.google.crypto.tink.subtle.Random;
-import com.google.crypto.tink.testing.TestUtil;
 import com.google.protobuf.ByteString;
-import com.google.protobuf.ExtensionRegistryLite;
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
 import java.util.Set;
 import java.util.TreeSet;
 import javax.crypto.spec.SecretKeySpec;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -47,6 +48,11 @@ import org.junit.runners.JUnit4;
 public class HmacKeyManagerTest {
   private final HmacKeyManager manager = new HmacKeyManager();
   private final KeyTypeManager.KeyFactory<HmacKeyFormat, HmacKey> factory = manager.keyFactory();
+
+  @Before
+  public void register() throws Exception {
+    MacConfig.register();
+  }
 
   @Test
   public void validateKeyFormat_empty() throws Exception {
@@ -144,7 +150,7 @@ public class HmacKeyManagerTest {
     int numKeys = 100;
     Set<String> keys = new TreeSet<>();
     for (int i = 0; i < numKeys; ++i) {
-      keys.add(TestUtil.hexEncode(factory.createKey(keyFormat).getKeyValue().toByteArray()));
+      keys.add(Hex.encode(factory.createKey(keyFormat).getKeyValue().toByteArray()));
     }
     assertThat(keys).hasSize(numKeys);
   }
@@ -257,12 +263,39 @@ public class HmacKeyManagerTest {
   }
 
   @Test
+  public void testDeriveKey_handlesDataFragmentationCorrectly() throws Exception {
+    int keySize = 32;
+    byte randomness = 4;
+    InputStream fragmentedInputStream =
+        new InputStream() {
+          @Override
+          public int read() {
+            return 0;
+          }
+
+          @Override
+          public int read(byte[] b, int off, int len) {
+            b[off] = randomness;
+            return 1;
+          }
+        };
+
+    HmacParams params = HmacParams.newBuilder().setHash(HashType.SHA256).setTagSize(32).build();
+    HmacKey key =
+        factory.deriveKey(
+            HmacKeyFormat.newBuilder().setVersion(0).setParams(params).setKeySize(keySize).build(),
+            fragmentedInputStream);
+
+    assertThat(key.getKeyValue()).hasSize(keySize);
+    for (int i = 0; i < keySize; ++i) {
+      assertThat(key.getKeyValue().byteAt(i)).isEqualTo(randomness);
+    }
+  }
+
+  @Test
   public void testDeriveKey_notEnoughKeyMaterial_throws() throws Exception {
     byte[] keyMaterial = Random.randBytes(31);
-    HmacParams params = HmacParams.newBuilder()
-        .setHash(HashType.SHA256)
-        .setTagSize(32)
-        .build();
+    HmacParams params = HmacParams.newBuilder().setHash(HashType.SHA256).setTagSize(32).build();
     HmacKeyFormat format =
         HmacKeyFormat.newBuilder().setVersion(0).setParams(params).setKeySize(32).build();
     assertThrows(
@@ -308,53 +341,53 @@ public class HmacKeyManagerTest {
   @Test
   public void testHmacSha256HalfDigestTemplate() throws Exception {
     KeyTemplate template = HmacKeyManager.hmacSha256HalfDigestTemplate();
-    assertThat(template.getTypeUrl()).isEqualTo(new HmacKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.TINK);
-    HmacKeyFormat format =
-        HmacKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(32);
-    assertThat(format.getParams().getTagSize()).isEqualTo(16);
-    assertThat(format.getParams().getHash()).isEqualTo(HashType.SHA256);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            HmacParameters.builder()
+                .setKeySizeBytes(32)
+                .setTagSizeBytes(16)
+                .setHashType(HmacParameters.HashType.SHA256)
+                .setVariant(HmacParameters.Variant.TINK)
+                .build());
   }
 
   @Test
   public void testHmacSha256Template() throws Exception {
     KeyTemplate template = HmacKeyManager.hmacSha256Template();
-    assertThat(template.getTypeUrl()).isEqualTo(new HmacKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.TINK);
-    HmacKeyFormat format =
-        HmacKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(32);
-    assertThat(format.getParams().getTagSize()).isEqualTo(32);
-    assertThat(format.getParams().getHash()).isEqualTo(HashType.SHA256);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            HmacParameters.builder()
+                .setKeySizeBytes(32)
+                .setTagSizeBytes(32)
+                .setHashType(HmacParameters.HashType.SHA256)
+                .setVariant(HmacParameters.Variant.TINK)
+                .build());
   }
 
   @Test
   public void testHmacSha512HalfDigestTemplate() throws Exception {
     KeyTemplate template = HmacKeyManager.hmacSha512HalfDigestTemplate();
-    assertThat(template.getTypeUrl()).isEqualTo(new HmacKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.TINK);
-    HmacKeyFormat format =
-        HmacKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(64);
-    assertThat(format.getParams().getTagSize()).isEqualTo(32);
-    assertThat(format.getParams().getHash()).isEqualTo(HashType.SHA512);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            HmacParameters.builder()
+                .setKeySizeBytes(64)
+                .setTagSizeBytes(32)
+                .setHashType(HmacParameters.HashType.SHA512)
+                .setVariant(HmacParameters.Variant.TINK)
+                .build());
   }
 
   @Test
   public void testHmacSha512Template() throws Exception {
     KeyTemplate template = HmacKeyManager.hmacSha512Template();
-    assertThat(template.getTypeUrl()).isEqualTo(new HmacKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.TINK);
-    HmacKeyFormat format =
-        HmacKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(64);
-    assertThat(format.getParams().getTagSize()).isEqualTo(64);
-    assertThat(format.getParams().getHash()).isEqualTo(HashType.SHA512);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            HmacParameters.builder()
+                .setKeySizeBytes(64)
+                .setTagSizeBytes(64)
+                .setHashType(HmacParameters.HashType.SHA512)
+                .setVariant(HmacParameters.Variant.TINK)
+                .build());
   }
 
   @Test

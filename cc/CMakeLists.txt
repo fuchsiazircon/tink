@@ -6,6 +6,7 @@ add_subdirectory(internal)
 add_subdirectory(mac)
 add_subdirectory(monitoring)
 add_subdirectory(jwt)
+add_subdirectory(keyderivation)
 add_subdirectory(prf)
 add_subdirectory(signature)
 add_subdirectory(streamingaead)
@@ -16,12 +17,6 @@ tink_module(core)
 
 # Configuration settings for the build.
 
-if (TINK_USE_ABSL_STATUS)
-    target_compile_definitions(tink_util_status PUBLIC TINK_USE_ABSL_STATUS)
-endif()
-if (TINK_USE_ABSL_STATUSOR)
-    target_compile_definitions(tink_util_statusor INTERFACE TINK_USE_ABSL_STATUSOR)
-endif()
 if(USE_ONLY_FIPS)
     target_compile_definitions(tink_internal_fips_utils PUBLIC TINK_USE_ONLY_FIPS)
 endif()
@@ -39,9 +34,7 @@ tink_cc_library(
     aead_key_templates.h
     binary_keyset_reader.h
     binary_keyset_writer.h
-    catalogue.h
     cleartext_keyset_handle.h
-    config.h
     deterministic_aead.h
     deterministic_aead_config.h
     deterministic_aead_factory.h
@@ -92,6 +85,7 @@ tink_cc_library(
     tink::core::input_stream
     tink::core::json_keyset_reader
     tink::core::json_keyset_writer
+    tink::core::key
     tink::core::key_manager
     tink::core::keyset_handle
     tink::core::keyset_manager
@@ -373,39 +367,6 @@ tink_cc_library(
 )
 
 tink_cc_library(
-  NAME catalogue
-  SRCS
-    catalogue.h
-  DEPS
-    tink::core::key_manager
-    absl::core_headers
-    tink::util::statusor
-)
-
-tink_cc_library(
-  NAME config
-  SRCS
-    core/config.cc
-    config.h
-  DEPS
-    tink::core::catalogue
-    tink::core::key_manager
-    tink::core::registry
-    absl::status
-    absl::strings
-    tink::aead::aead_config
-    tink::daead::deterministic_aead_config
-    tink::hybrid::hybrid_config
-    tink::mac::mac_config
-    tink::signature::signature_config
-    tink::streamingaead::streaming_aead_config
-    tink::util::errors
-    tink::util::status
-    tink::util::statusor
-    tink::proto::config_cc_proto
-)
-
-tink_cc_library(
   NAME crypto_format
   SRCS
     core/crypto_format.cc
@@ -424,6 +385,7 @@ tink_cc_library(
     primitive_set.h
   DEPS
     tink::core::crypto_format
+    absl::core_headers
     absl::flat_hash_map
     absl::memory
     absl::status
@@ -472,19 +434,51 @@ tink_cc_library(
     keyset_handle.h
   DEPS
     tink::core::aead
+    tink::core::configuration
+    tink::core::insecure_secret_key_access
+    tink::core::key
+    tink::core::key_gen_configuration
     tink::core::key_manager
+    tink::core::key_status
     tink::core::keyset_reader
     tink::core::keyset_writer
     tink::core::primitive_set
     tink::core::registry
     absl::core_headers
     absl::flat_hash_map
+    absl::check
     absl::memory
     absl::status
     absl::strings
+    absl::optional
+    tink::internal::configuration_impl
+    tink::internal::key_gen_configuration_impl
     tink::internal::key_info
+    tink::internal::key_status_util
+    tink::internal::mutable_serialization_registry
+    tink::internal::proto_key_serialization
+    tink::internal::util
     tink::util::errors
     tink::util::keyset_util
+    tink::proto::tink_cc_proto
+)
+
+tink_cc_library(
+  NAME keyset_handle_builder
+  SRCS
+    core/keyset_handle_builder.cc
+    keyset_handle_builder.h
+  DEPS
+    tink::core::key
+    tink::core::key_status
+    tink::core::keyset_handle
+    tink::core::parameters
+    absl::check
+    absl::status
+    absl::strings
+    absl::optional
+    tink::internal::keyset_handle_builder_entry
+    tink::subtle::random
     tink::proto::tink_cc_proto
 )
 
@@ -525,13 +519,13 @@ tink_cc_library(
     core/keyset_manager.cc
     keyset_manager.h
   DEPS
+    tink::core::key_gen_configuration
     tink::core::keyset_handle
-    tink::core::keyset_reader
-    tink::core::registry
     absl::core_headers
     absl::memory
     absl::status
     absl::synchronization
+    tink::internal::key_gen_configuration_impl
     tink::util::enums
     tink::util::errors
     tink::util::status
@@ -658,6 +652,26 @@ tink_cc_library(
 )
 
 tink_cc_library(
+  NAME partial_key_access_token
+  SRCS
+    partial_key_access_token.h
+)
+
+tink_cc_library(
+  NAME partial_key_access
+  SRCS
+    partial_key_access.h
+  DEPS
+    tink::core::partial_key_access_token
+)
+
+tink_cc_library(
+  NAME secret_key_access_token
+  SRCS
+    secret_key_access_token.h
+)
+
+tink_cc_library(
   NAME insecure_secret_key_access
   SRCS
     insecure_secret_key_access.h
@@ -666,9 +680,22 @@ tink_cc_library(
 )
 
 tink_cc_library(
-  NAME secret_key_access_token
+  NAME restricted_data
   SRCS
-    secret_key_access_token.h
+    core/restricted_data.cc
+    restricted_data.h
+  DEPS
+    tink::core::secret_key_access_token
+    absl::check
+    crypto
+    tink::subtle::random
+    tink::util::secret_data
+)
+
+tink_cc_library(
+  NAME key_status
+  SRCS
+    key_status.h
 )
 
 # tests
@@ -680,6 +707,7 @@ tink_cc_test(
   DEPS
     tink::core::version
     gmock
+    tink::internal::util
 )
 
 tink_cc_test(
@@ -739,17 +767,6 @@ tink_cc_test(
 )
 
 tink_cc_test(
-  NAME config_test
-  SRCS
-    core/config_test.cc
-  DEPS
-    tink::core::config
-    tink::core::mac
-    gmock
-    tink::proto::config_cc_proto
-)
-
-tink_cc_test(
   NAME crypto_format_test
   SRCS
     core/crypto_format_test.cc
@@ -770,6 +787,8 @@ tink_cc_test(
     tink::core::key_manager_impl
     tink::core::json_keyset_reader
     tink::core::json_keyset_writer
+    tink::core::key_gen_configuration
+    tink::core::key_status
     tink::core::keyset_handle
     tink::core::primitive_set
     tink::core::primitive_wrapper
@@ -779,14 +798,47 @@ tink_cc_test(
     tink::aead::aead_key_templates
     tink::aead::aead_wrapper
     tink::aead::aes_gcm_key_manager
+    tink::config::fips_140_2
+    tink::config::key_gen_fips_140_2
     tink::config::tink_config
+    tink::config::internal::global_registry
+    tink::internal::fips_utils
+    tink::internal::key_gen_configuration_impl
     tink::signature::ecdsa_sign_key_manager
     tink::signature::signature_key_templates
-    tink::util::protobuf_helper
     tink::util::status
     tink::util::test_keyset_handle
     tink::util::test_matchers
     tink::util::test_util
+    tink::proto::aes_gcm_siv_cc_proto
+    tink::proto::tink_cc_proto
+)
+
+tink_cc_test(
+  NAME keyset_handle_builder_test
+  SRCS
+    core/keyset_handle_builder_test.cc
+  DEPS
+    tink::core::insecure_secret_key_access
+    tink::core::key_status
+    tink::core::keyset_handle_builder
+    tink::core::partial_key_access
+    gmock
+    absl::status
+    absl::strings
+    tink::config::tink_config
+    tink::internal::legacy_proto_key
+    tink::internal::legacy_proto_parameters
+    tink::internal::proto_key_serialization
+    tink::internal::proto_parameters_serialization
+    tink::mac::aes_cmac_key
+    tink::mac::aes_cmac_parameters
+    tink::mac::mac_key_templates
+    tink::subtle::random
+    tink::util::status
+    tink::util::test_matchers
+    tink::util::test_util
+    tink::proto::aes_cmac_cc_proto
     tink::proto::tink_cc_proto
 )
 
@@ -808,7 +860,6 @@ tink_cc_test(
   SRCS
     core/keyset_manager_test.cc
   DEPS
-    tink::core::config
     tink::core::keyset_handle
     tink::core::keyset_manager
     gmock
@@ -838,10 +889,12 @@ tink_cc_test(
   SRCS
     core/primitive_set_test.cc
   DEPS
+    tink::core::cleartext_keyset_handle
     tink::core::crypto_format
     tink::core::mac
     tink::core::primitive_set
     gmock
+    tink::keyderivation::keyset_deriver
     tink::util::test_matchers
     tink::util::test_util
     tink::proto::tink_cc_proto
@@ -941,4 +994,79 @@ tink_cc_test(
     tink::core::key_access
     tink::core::secret_key_access_testonly
     gmock
+)
+
+tink_cc_test(
+  NAME partial_key_access_token_test
+  SRCS
+    core/partial_key_access_token_test.cc
+  DEPS
+    tink::core::partial_key_access
+    tink::core::partial_key_access_token
+    gmock
+    absl::core_headers
+)
+
+tink_cc_test(
+  NAME restricted_data_test
+  SRCS
+    core/restricted_data_test.cc
+  DEPS
+    tink::core::insecure_secret_key_access
+    tink::core::restricted_data
+    gmock
+    tink::subtle::random
+    tink::util::secret_data
+)
+
+tink_cc_library(
+  NAME proto_keyset_format
+  SRCS
+    proto_keyset_format.cc
+    proto_keyset_format.h
+  DEPS
+    tink::core::binary_keyset_reader
+    tink::core::binary_keyset_writer
+    tink::core::cleartext_keyset_handle
+    tink::core::keyset_handle
+    tink::core::secret_key_access_token
+    absl::strings
+    tink::util::secret_data
+)
+
+tink_cc_test(
+  NAME proto_keyset_format_test
+  SRCS
+    proto_keyset_format_test.cc
+  DEPS
+    tink::core::insecure_secret_key_access
+    tink::core::keyset_handle_builder
+    tink::core::mac
+    tink::core::proto_keyset_format
+    gmock
+    absl::strings
+    tink::config::tink_config
+    tink::internal::legacy_proto_parameters
+    tink::internal::proto_parameters_serialization
+    tink::mac::mac_key_templates
+    tink::signature::signature_key_templates
+    tink::util::secret_data
+    tink::util::test_matchers
+)
+
+tink_cc_library(
+  NAME configuration
+  SRCS
+    configuration.h
+  DEPS
+    tink::internal::key_type_info_store
+    tink::internal::keyset_wrapper_store
+)
+
+tink_cc_library(
+  NAME key_gen_configuration
+  SRCS
+    key_gen_configuration.h
+  DEPS
+    tink::internal::key_type_info_store
 )

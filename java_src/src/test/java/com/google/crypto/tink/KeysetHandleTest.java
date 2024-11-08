@@ -22,31 +22,43 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assume.assumeFalse;
 
 import com.google.common.truth.Expect;
+import com.google.crypto.tink.aead.AeadConfig;
 import com.google.crypto.tink.aead.AesEaxKeyManager;
-import com.google.crypto.tink.config.TinkConfig;
+import com.google.crypto.tink.internal.InternalConfiguration;
 import com.google.crypto.tink.internal.KeyParser;
 import com.google.crypto.tink.internal.KeyStatusTypeProtoConverter;
 import com.google.crypto.tink.internal.LegacyProtoKey;
 import com.google.crypto.tink.internal.MonitoringUtil;
 import com.google.crypto.tink.internal.MutableMonitoringRegistry;
+import com.google.crypto.tink.internal.MutablePrimitiveRegistry;
 import com.google.crypto.tink.internal.MutableSerializationRegistry;
+import com.google.crypto.tink.internal.PrimitiveConstructor;
+import com.google.crypto.tink.internal.PrimitiveRegistry;
 import com.google.crypto.tink.internal.ProtoKeySerialization;
 import com.google.crypto.tink.internal.testing.FakeMonitoringClient;
 import com.google.crypto.tink.mac.AesCmacKey;
 import com.google.crypto.tink.mac.AesCmacParameters;
+import com.google.crypto.tink.mac.AesCmacParameters.Variant;
+import com.google.crypto.tink.mac.ChunkedMac;
+import com.google.crypto.tink.mac.ChunkedMacComputation;
+import com.google.crypto.tink.mac.HmacKey;
+import com.google.crypto.tink.mac.HmacParameters;
+import com.google.crypto.tink.mac.MacConfig;
 import com.google.crypto.tink.monitoring.MonitoringAnnotations;
 import com.google.crypto.tink.monitoring.MonitoringClient;
+import com.google.crypto.tink.prf.PrfConfig;
 import com.google.crypto.tink.proto.AesEaxKey;
-import com.google.crypto.tink.proto.AesEaxKeyFormat;
 import com.google.crypto.tink.proto.EcdsaPrivateKey;
+import com.google.crypto.tink.proto.HashType;
+import com.google.crypto.tink.proto.HmacParams;
+import com.google.crypto.tink.proto.HmacPrfKey;
+import com.google.crypto.tink.proto.HmacPrfParams;
 import com.google.crypto.tink.proto.KeyData;
+import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
 import com.google.crypto.tink.proto.KeyStatusType;
 import com.google.crypto.tink.proto.Keyset;
 import com.google.crypto.tink.proto.OutputPrefixType;
-import com.google.crypto.tink.signature.PublicKeySignFactory;
-import com.google.crypto.tink.signature.PublicKeyVerifyFactory;
 import com.google.crypto.tink.signature.SignatureConfig;
-import com.google.crypto.tink.signature.SignatureKeyTemplates;
 import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.Random;
 import com.google.crypto.tink.testing.TestUtil;
@@ -61,6 +73,7 @@ import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
 import java.util.HashSet;
 import java.util.List;
@@ -75,8 +88,16 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
 
-/** Tests for KeysetHandle. */
+/**
+ * Tests for {@link KeysetHandle}.
+ *
+ * <p>Please note, that in relation to the {@link PrimitiveSet#fullPrimitive} this file only tests
+ * the legacy scenario where the {@link PrimitiveSet#primitive} is set and {@link
+ * PrimitiveSet#fullPrimitive} isn't; the other scenarios are tested in
+ * {@link KeysetHandleFullPrimitiveTest}.
+ */
 @RunWith(JUnit4.class)
+@SuppressWarnings("UnnecessarilyFullyQualified") // Fully specifying proto types is more readable
 public class KeysetHandleTest {
 
   @Rule public final Expect expect = Expect.create();
@@ -86,6 +107,9 @@ public class KeysetHandleTest {
   }
 
   private static class AeadToEncryptOnlyWrapper implements PrimitiveWrapper<Aead, EncryptOnly> {
+
+    private static final AeadToEncryptOnlyWrapper WRAPPER = new AeadToEncryptOnlyWrapper();
+
     private static class EncryptOnlyWithMonitoring implements EncryptOnly {
 
       private final MonitoringClient.Logger logger;
@@ -120,28 +144,64 @@ public class KeysetHandleTest {
     public Class<Aead> getInputPrimitiveClass() {
       return Aead.class;
     }
+
+    static void register() throws GeneralSecurityException {
+      Registry.registerPrimitiveWrapper(WRAPPER);
+    }
   }
+
+  private static final int HMAC_KEY_SIZE = 20;
+  private static final int HMAC_TAG_SIZE = 10;
+
+  private static HmacKey rawKey;
 
   @BeforeClass
   public static void setUp() throws GeneralSecurityException {
-    Config.register(TinkConfig.TINK_1_0_0);
-    Registry.registerPrimitiveWrapper(new AeadToEncryptOnlyWrapper());
+    MacConfig.register();
+    AeadConfig.register();
+    PrfConfig.register();
+    SignatureConfig.register();
+    AeadToEncryptOnlyWrapper.register();
+
+    createTestKeys();
   }
 
-  @Test
-  public void getKeys() throws Exception {
-    KeyTemplate keyTemplate = KeyTemplates.get("AES128_EAX");
-    KeysetManager keysetManager = KeysetManager.withEmptyKeyset();
-    final int numKeys = 3;
-    for (int i = 0; i < numKeys; i++) {
-      keysetManager.add(keyTemplate);
+  private static void createTestKeys() {
+    try {
+      rawKey =
+          HmacKey.builder()
+              .setParameters(
+                  HmacParameters.builder()
+                      .setKeySizeBytes(HMAC_KEY_SIZE)
+                      .setTagSizeBytes(HMAC_TAG_SIZE)
+                      .setVariant(HmacParameters.Variant.NO_PREFIX)
+                      .setHashType(HmacParameters.HashType.SHA256)
+                      .build())
+              .setKeyBytes(SecretBytes.randomBytes(HMAC_KEY_SIZE))
+              .setIdRequirement(null)
+              .build();
+    } catch (GeneralSecurityException e) {
+      throw new IllegalStateException(e);
     }
-    KeysetHandle handle = keysetManager.getKeysetHandle();
+  }
+
+  @SuppressWarnings("deprecation") // This is a test for the deprecated function
+  @Test
+  public void deprecated_getKeys() throws Exception {
+    KeysetHandle handle =
+        KeysetHandle.newBuilder()
+            .addEntry(KeysetHandle.generateEntryFromParametersName("AES128_EAX").withRandomId())
+            .addEntry(
+                KeysetHandle.generateEntryFromParametersName("AES128_EAX")
+                    .withRandomId()
+                    .makePrimary())
+            .addEntry(KeysetHandle.generateEntryFromParametersName("AES128_EAX").withRandomId())
+            .build();
     Keyset keyset = handle.getKeyset();
 
     List<KeyHandle> keysetKeys = handle.getKeys();
 
-    expect.that(keysetKeys).hasSize(numKeys);
+    expect.that(keysetKeys).hasSize(3);
     Map<Integer, KeyHandle> keysetKeysMap =
         keysetKeys.stream().collect(Collectors.toMap(KeyHandle::getId, key -> key));
     for (Keyset.Key key : keyset.getKeyList()) {
@@ -157,46 +217,62 @@ public class KeysetHandleTest {
   }
 
   @Test
-  public void generateNew_shouldWork() throws Exception {
+  public void generateNew_tink_shouldWork() throws Exception {
     KeyTemplate template = KeyTemplates.get("AES128_EAX");
 
     KeysetHandle handle = KeysetHandle.generateNew(template);
 
-    Keyset keyset = handle.getKeyset();
-    expect.that(keyset.getKeyCount()).isEqualTo(1);
-    Keyset.Key key = keyset.getKey(0);
-    expect.that(keyset.getPrimaryKeyId()).isEqualTo(key.getKeyId());
-    expect.that(key.getStatus()).isEqualTo(KeyStatusType.ENABLED);
-    expect.that(key.getOutputPrefixType()).isEqualTo(OutputPrefixType.TINK);
-    expect.that(key.hasKeyData()).isTrue();
-    expect.that(key.getKeyData().getTypeUrl()).isEqualTo(template.getTypeUrl());
-    AesEaxKeyFormat aesEaxKeyFormat =
-        AesEaxKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-    AesEaxKey aesEaxKey =
-        AesEaxKey.parseFrom(key.getKeyData().getValue(), ExtensionRegistryLite.getEmptyRegistry());
-    expect.that(aesEaxKey.getKeyValue().size()).isEqualTo(aesEaxKeyFormat.getKeySize());
+    assertThat(handle.size()).isEqualTo(1);
+    assertThat(handle.getAt(0).getKey().getParameters()).isEqualTo(template.toParameters());
+  }
+
+  @Test
+  public void testKeysetHandleGenerateNew_parameters_works() throws Exception {
+    AesCmacParameters parameters =
+        AesCmacParameters.builder()
+            .setVariant(Variant.CRUNCHY)
+            .setKeySizeBytes(32)
+            .setTagSizeBytes(16)
+            .build();
+    KeysetHandle h = KeysetHandle.generateNew(parameters);
+    assertThat(h.size()).isEqualTo(1);
+    assertThat(h.getAt(0).getKey().getParameters()).isEqualTo(parameters);
+  }
+
+  @Test
+  public void testKeysetHandleGenerateNew_parameters_fails() throws Exception {
+    Parameters p =
+        new Parameters() {
+          @Override
+          public boolean hasIdRequirement() {
+            return false;
+          }
+        };
+
+    assertThrows(GeneralSecurityException.class, () -> KeysetHandle.generateNew(p));
+  }
+
+
+  @Test
+  public void generateNew_raw_shouldWork() throws Exception {
+    KeyTemplate template = KeyTemplates.get("AES128_EAX_RAW");
+
+    KeysetHandle handle = KeysetHandle.generateNew(template);
+
+    assertThat(handle.size()).isEqualTo(1);
+    assertThat(handle.getAt(0).getKey().getParameters()).isEqualTo(template.toParameters());
   }
 
   @Test
   public void generateNew_withProtoKeyTemplate_shouldWork() throws Exception {
-    com.google.crypto.tink.proto.KeyTemplate template = KeyTemplates.get("AES128_EAX").getProto();
+    KeyTemplate template = KeyTemplates.get("AES128_EAX");
+    com.google.crypto.tink.proto.KeyTemplate protoTemplate = template.getProto();
 
     @SuppressWarnings("deprecation") // Need to test the deprecated function
-    KeysetHandle handle = KeysetHandle.generateNew(template);
+    KeysetHandle handle = KeysetHandle.generateNew(protoTemplate);
 
-    Keyset keyset = handle.getKeyset();
-    expect.that(keyset.getKeyCount()).isEqualTo(1);
-    Keyset.Key key = keyset.getKey(0);
-    expect.that(keyset.getPrimaryKeyId()).isEqualTo(key.getKeyId());
-    expect.that(key.getStatus()).isEqualTo(KeyStatusType.ENABLED);
-    expect.that(key.getOutputPrefixType()).isEqualTo(OutputPrefixType.TINK);
-    expect.that(key.hasKeyData()).isTrue();
-    expect.that(key.getKeyData().getTypeUrl()).isEqualTo(template.getTypeUrl());
-    AesEaxKeyFormat aesEaxKeyFormat =
-        AesEaxKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-    AesEaxKey aesEaxKey =
-        AesEaxKey.parseFrom(key.getKeyData().getValue(), ExtensionRegistryLite.getEmptyRegistry());
-    expect.that(aesEaxKey.getKeyValue().size()).isEqualTo(aesEaxKeyFormat.getKeySize());
+    assertThat(handle.size()).isEqualTo(1);
+    assertThat(handle.getAt(0).getKey().getParameters()).isEqualTo(template.toParameters());
   }
 
   @Test
@@ -217,27 +293,17 @@ public class KeysetHandleTest {
     assertThat(keys).hasSize(numKeys);
   }
 
+  @SuppressWarnings("deprecation")  // This is a test for the deprecated function
   @Test
-  public void createFromKey_shouldWork() throws Exception {
+  public void deprecated_createFromKey_shouldWork() throws Exception {
     KeyTemplate template = KeyTemplates.get("AES128_EAX");
     KeyHandle keyHandle = KeyHandle.generateNew(template);
     KeyAccess token = SecretKeyAccess.insecureSecretAccess();
 
     KeysetHandle handle = KeysetHandle.createFromKey(keyHandle, token);
 
-    Keyset keyset = handle.getKeyset();
-    expect.that(keyset.getKeyCount()).isEqualTo(1);
-    Keyset.Key key = keyset.getKey(0);
-    expect.that(keyset.getPrimaryKeyId()).isEqualTo(key.getKeyId());
-    expect.that(key.getStatus()).isEqualTo(KeyStatusType.ENABLED);
-    expect.that(key.getOutputPrefixType()).isEqualTo(OutputPrefixType.TINK);
-    expect.that(key.hasKeyData()).isTrue();
-    expect.that(key.getKeyData().getTypeUrl()).isEqualTo(template.getTypeUrl());
-    AesEaxKeyFormat aesEaxKeyFormat =
-        AesEaxKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-    AesEaxKey aesEaxKey =
-        AesEaxKey.parseFrom(key.getKeyData().getValue(), ExtensionRegistryLite.getEmptyRegistry());
-    expect.that(aesEaxKey.getKeyValue().size()).isEqualTo(aesEaxKeyFormat.getKeySize());
+    assertThat(handle.size()).isEqualTo(1);
+    assertThat(handle.getAt(0).getKey().getParameters()).isEqualTo(template.toParameters());
   }
 
   @Test
@@ -345,7 +411,7 @@ public class KeysetHandleTest {
 
   @Test
   public void getPublicKeysetHandle_shouldWork() throws Exception {
-    KeysetHandle privateHandle = KeysetHandle.generateNew(SignatureKeyTemplates.ECDSA_P256);
+    KeysetHandle privateHandle = KeysetHandle.generateNew(KeyTemplates.get("ECDSA_P256"));
     KeyData privateKeyData = privateHandle.getKeyset().getKey(0).getKeyData();
     EcdsaPrivateKey privateKey =
         EcdsaPrivateKey.parseFrom(
@@ -365,8 +431,8 @@ public class KeysetHandleTest {
     expect
         .that(publicKeyData.getValue().toByteArray())
         .isEqualTo(privateKey.getPublicKey().toByteArray());
-    PublicKeySign signer = PublicKeySignFactory.getPrimitive(privateHandle);
-    PublicKeyVerify verifier = PublicKeyVerifyFactory.getPrimitive(publicHandle);
+    PublicKeySign signer = privateHandle.getPrimitive(PublicKeySign.class);
+    PublicKeyVerify verifier = publicHandle.getPrimitive(PublicKeyVerify.class);
     byte[] message = Random.randBytes(20);
     verifier.verify(signer.sign(message), message);
   }
@@ -387,7 +453,7 @@ public class KeysetHandleTest {
     KeysetReader reader = BinaryKeysetReader.withBytes(new byte[0]);
 
     assertThrows(
-        GeneralSecurityException.class, () -> KeysetHandle.read(reader, null /* masterKey */));
+        GeneralSecurityException.class, () -> KeysetHandle.read(reader, /* masterKey= */ null));
   }
 
   @Test
@@ -437,7 +503,8 @@ public class KeysetHandleTest {
   }
 
   @Test
-  public void monitoringClientGetsAnnotationsWithKeysetInfo() throws Exception {
+  public void noBuilderSetMonitoringAnnotations_monitoringClientGetsAnnotationsWithKeysetInfo()
+      throws Exception {
     MutableMonitoringRegistry.globalInstance().clear();
     FakeMonitoringClient fakeMonitoringClient = new FakeMonitoringClient();
     MutableMonitoringRegistry.globalInstance().registerMonitoringClient(fakeMonitoringClient);
@@ -445,8 +512,7 @@ public class KeysetHandleTest {
     Keyset keyset =
         TestUtil.createKeyset(
             TestUtil.createKey(
-                TestUtil.createAesGcmKeyData(
-                    TestUtil.hexDecode("000102030405060708090a0b0c0d0e0f")),
+                TestUtil.createAesGcmKeyData(Hex.decode("000102030405060708090a0b0c0d0e0f")),
                 42,
                 KeyStatusType.ENABLED,
                 OutputPrefixType.TINK));
@@ -455,68 +521,200 @@ public class KeysetHandleTest {
         MonitoringAnnotations.newBuilder().add("annotation_name", "annotation_value").build();
     KeysetHandle handleWithAnnotations = KeysetHandle.fromKeysetAndAnnotations(keyset, annotations);
     EncryptOnly encryptOnlyWithAnnotations = handleWithAnnotations.getPrimitive(EncryptOnly.class);
-    encryptOnlyWithAnnotations.encrypt(message);
+    Object unused = encryptOnlyWithAnnotations.encrypt(message);
     List<FakeMonitoringClient.LogEntry> entries = fakeMonitoringClient.getLogEntries();
     assertThat(entries).hasSize(1);
     assertThat(entries.get(0).getKeysetInfo().getAnnotations()).isEqualTo(annotations);
   }
 
   @Test
-  public void readNoSecret_shouldWork() throws Exception {
-    KeysetHandle privateHandle = KeysetHandle.generateNew(SignatureKeyTemplates.ECDSA_P256);
-    Keyset keyset = privateHandle.getPublicKeysetHandle().getKeyset();
+  public void builderSetMonitoringAnnotations_works() throws Exception {
+    FakeMonitoringClient fakeMonitoringClient = new FakeMonitoringClient();
+    MutableMonitoringRegistry.globalInstance().clear();
+    MutableMonitoringRegistry.globalInstance().registerMonitoringClient(fakeMonitoringClient);
+    MonitoringAnnotations annotations =
+        MonitoringAnnotations.newBuilder().add("annotation_name", "annotation_value").build();
+    KeysetHandle keysetHandleWithAnnotations =
+        KeysetHandle.newBuilder()
+            .addEntry(
+                KeysetHandle.generateEntryFromParameters(
+                        AesCmacParameters.builder()
+                            .setVariant(Variant.TINK)
+                            .setKeySizeBytes(32)
+                            .setTagSizeBytes(16)
+                            .build())
+                    .withFixedId(42)
+                    .makePrimary())
+            .setMonitoringAnnotations(annotations)
+            .build();
+    byte[] plaintext = "plaintext".getBytes(UTF_8);
+    Mac mac = keysetHandleWithAnnotations.getPrimitive(Mac.class);
 
-    Keyset keyset2 = KeysetHandle.readNoSecret(keyset.toByteArray()).getKeyset();
-    Keyset keyset3 =
-        KeysetHandle.readNoSecret(BinaryKeysetReader.withBytes(keyset.toByteArray())).getKeyset();
+    // Work triggering various code paths.
+    byte[] tag = mac.computeMac(plaintext);
+    mac.verifyMac(tag, plaintext);
+    assertThrows(GeneralSecurityException.class, () -> mac.verifyMac(tag, new byte[0]));
+    assertThrows(GeneralSecurityException.class, () -> mac.verifyMac(new byte[0], plaintext));
 
-    expect.that(keyset).isEqualTo(keyset2);
-    expect.that(keyset).isEqualTo(keyset3);
+    // With annotations set, the events get logged.
+    List<FakeMonitoringClient.LogEntry> logEntries = fakeMonitoringClient.getLogEntries();
+    System.out.println(logEntries);
+    assertThat(logEntries).hasSize(2);
+
+    FakeMonitoringClient.LogEntry tinkComputeEntry = logEntries.get(0);
+    assertThat(tinkComputeEntry.getKeyId()).isEqualTo(42);
+    assertThat(tinkComputeEntry.getPrimitive()).isEqualTo("mac");
+    assertThat(tinkComputeEntry.getApi()).isEqualTo("compute");
+    assertThat(tinkComputeEntry.getNumBytesAsInput()).isEqualTo(plaintext.length);
+    assertThat(tinkComputeEntry.getKeysetInfo().getAnnotations()).isEqualTo(annotations);
+
+    FakeMonitoringClient.LogEntry rawComputeEntry = logEntries.get(1);
+    assertThat(rawComputeEntry.getKeyId()).isEqualTo(42);
+    assertThat(rawComputeEntry.getPrimitive()).isEqualTo("mac");
+    assertThat(rawComputeEntry.getApi()).isEqualTo("verify");
+    assertThat(rawComputeEntry.getNumBytesAsInput()).isEqualTo(plaintext.length);
+    assertThat(rawComputeEntry.getKeysetInfo().getAnnotations()).isEqualTo(annotations);
   }
 
   @Test
-  public void readNoSecret_withTypeSymmetric_shouldThrow() throws Exception {
+  public void builderNotSetMonitoringAnnotations_setsEmptyAnnotations() throws Exception {
+    FakeMonitoringClient fakeMonitoringClient = new FakeMonitoringClient();
+    MutableMonitoringRegistry.globalInstance().clear();
+    MutableMonitoringRegistry.globalInstance().registerMonitoringClient(fakeMonitoringClient);
+    KeysetHandle keysetHandleWithAnnotations =
+        KeysetHandle.newBuilder()
+            .addEntry(
+                KeysetHandle.generateEntryFromParameters(
+                        AesCmacParameters.builder()
+                            .setVariant(Variant.TINK)
+                            .setKeySizeBytes(32)
+                            .setTagSizeBytes(16)
+                            .build())
+                    .withRandomId()
+                    .makePrimary())
+            .build();
+    byte[] plaintext = "plaintext".getBytes(UTF_8);
+    Mac mac = keysetHandleWithAnnotations.getPrimitive(Mac.class);
+
+    // Work triggering various code paths.
+    byte[] tag = mac.computeMac(plaintext);
+    mac.verifyMac(tag, plaintext);
+
+    // Without annotations, nothing gets logged.
+    assertThat(fakeMonitoringClient.getLogEntries()).isEmpty();
+    assertThat(fakeMonitoringClient.getLogFailureEntries()).isEmpty();
+  }
+
+  @SuppressWarnings("deprecation") // This is a test for the deprecated function
+  @Test
+  public void deprecated_readNoSecretWithBytesInput_sameAs_parseKeysetWithoutSecret()
+      throws Exception {
+    // Public keyset should have the same output
+    KeysetHandle privateHandle = KeysetHandle.generateNew(KeyTemplates.get("ECDSA_P256"));
+    byte[] serializedPublicKeyset = privateHandle.getPublicKeysetHandle().getKeyset().toByteArray();
+
+    KeysetHandle readNoSecretOutput = KeysetHandle.readNoSecret(serializedPublicKeyset);
+    KeysetHandle parseKeysetWithoutSecretOutput =
+        TinkProtoKeysetFormat.parseKeysetWithoutSecret(serializedPublicKeyset);
+    expect
+        .that(readNoSecretOutput.getKeyset())
+        .isEqualTo(parseKeysetWithoutSecretOutput.getKeyset());
+
+    // Symmetric Keyset should fail
+    byte[] serializedSymmetricKeyset =
+        TestUtil.createKeyset(
+                TestUtil.createKey(
+                    TestUtil.createHmacKeyData("01234567890123456".getBytes(UTF_8), 16),
+                    42,
+                    KeyStatusType.ENABLED,
+                    OutputPrefixType.TINK))
+            .toByteArray();
+    assertThrows(
+        GeneralSecurityException.class, () -> KeysetHandle.readNoSecret(serializedSymmetricKeyset));
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> TinkProtoKeysetFormat.parseKeysetWithoutSecret(serializedSymmetricKeyset));
+
+    // Private Keyset should fail
+    byte[] serializedPrivateKeyset = privateHandle.getKeyset().toByteArray();
+    assertThrows(
+        GeneralSecurityException.class, () -> KeysetHandle.readNoSecret(serializedPrivateKeyset));
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> TinkProtoKeysetFormat.parseKeysetWithoutSecret(serializedPrivateKeyset));
+
+    // Empty Keyset should fail
+    assertThrows(GeneralSecurityException.class, () -> KeysetHandle.readNoSecret(new byte[0]));
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> TinkProtoKeysetFormat.parseKeysetWithoutSecret(new byte[0]));
+
+    // Invalid Keyset should fail
+    byte[] proto = new byte[] {0x00, 0x01, 0x02};
+    assertThrows(GeneralSecurityException.class, () -> KeysetHandle.readNoSecret(proto));
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> TinkProtoKeysetFormat.parseKeysetWithoutSecret(proto));
+  }
+
+  @Test
+  public void readNoSecretWithBinaryKeysetReader_shouldWork() throws Exception {
+    KeysetHandle privateHandle = KeysetHandle.generateNew(KeyTemplates.get("ECDSA_P256"));
+    Keyset keyset = privateHandle.getPublicKeysetHandle().getKeyset();
+    byte[] serializedKeyset = keyset.toByteArray();
+
+    Keyset readKeyset =
+        KeysetHandle.readNoSecret(BinaryKeysetReader.withBytes(serializedKeyset)).getKeyset();
+
+    expect.that(readKeyset).isEqualTo(keyset);
+  }
+
+  @Test
+  public void readNoSecretWithBinaryKeysetReader_withTypeSymmetric_shouldThrow() throws Exception {
     String keyValue = "01234567890123456";
-    Keyset keyset =
+    byte[] serializedKeyset =
         TestUtil.createKeyset(
             TestUtil.createKey(
                 TestUtil.createHmacKeyData(keyValue.getBytes(UTF_8), 16),
                 42,
                 KeyStatusType.ENABLED,
-                OutputPrefixType.TINK));
+                OutputPrefixType.TINK)).toByteArray();
 
-    assertThrows(
-        GeneralSecurityException.class, () -> KeysetHandle.readNoSecret(keyset.toByteArray()));
     assertThrows(
         GeneralSecurityException.class,
-        () -> KeysetHandle.readNoSecret(BinaryKeysetReader.withBytes(keyset.toByteArray())));
+        () -> KeysetHandle.readNoSecret(BinaryKeysetReader.withBytes(serializedKeyset)));
   }
 
   @Test
-  public void readNoSecret_withTypeAsymmetricPrivate_shouldThrow() throws Exception {
-    Keyset keyset = KeysetHandle.generateNew(SignatureKeyTemplates.ECDSA_P256).getKeyset();
+  public void readNoSecretWithBinaryKeysetReader_withTypeAsymmetricPrivate_shouldThrow()
+      throws Exception {
+    byte[] serializedKeyset =
+        KeysetHandle.generateNew(KeyTemplates.get("ECDSA_P256")).getKeyset().toByteArray();
 
-    assertThrows(
-        GeneralSecurityException.class, () -> KeysetHandle.readNoSecret(keyset.toByteArray()));
     assertThrows(
         GeneralSecurityException.class,
-        () -> KeysetHandle.readNoSecret(BinaryKeysetReader.withBytes(keyset.toByteArray())));
+        () -> KeysetHandle.readNoSecret(BinaryKeysetReader.withBytes(serializedKeyset)));
   }
 
   @Test
-  public void readNoSecret_withEmptyKeyset_shouldThrow() throws Exception {
-    assertThrows(GeneralSecurityException.class, () -> KeysetHandle.readNoSecret(new byte[0]));
+  public void readNoSecretWithBinaryKeysetReader_withEmptyKeyset_shouldThrow() throws Exception {
+    byte[] emptySerializedKeyset = new byte[0];
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> KeysetHandle.readNoSecret(BinaryKeysetReader.withBytes(emptySerializedKeyset)));
   }
 
   @Test
-  public void readNoSecret_withInvalidKeyset_shouldThrow() throws Exception {
-    byte[] proto = new byte[] {0x00, 0x01, 0x02};
-    assertThrows(GeneralSecurityException.class, () -> KeysetHandle.readNoSecret(proto));
+  public void readNoSecretWithBinaryKeysetReader_withInvalidKeyset_shouldThrow() throws Exception {
+    byte[] invalidSerializedKeyset = new byte[] {0x00, 0x01, 0x02};
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> KeysetHandle.readNoSecret(BinaryKeysetReader.withBytes(invalidSerializedKeyset)));
   }
 
   @Test
   public void writeNoSecretThenReadNoSecret_returnsSameKeyset() throws Exception {
-    KeysetHandle privateHandle = KeysetHandle.generateNew(SignatureKeyTemplates.ECDSA_P256);
+    KeysetHandle privateHandle = KeysetHandle.generateNew(KeyTemplates.get("ECDSA_P256"));
     KeysetHandle publicHandle = privateHandle.getPublicKeysetHandle();
     ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
     KeysetWriter writer = BinaryKeysetWriter.withOutputStream(outputStream);
@@ -547,35 +745,30 @@ public class KeysetHandleTest {
 
   @Test
   public void writeNoSecret_withTypeAsymmetricPrivate_shouldThrow() throws Exception {
-    KeysetHandle handle = KeysetHandle.generateNew(SignatureKeyTemplates.ECDSA_P256);
+    KeysetHandle handle = KeysetHandle.generateNew(KeyTemplates.get("ECDSA_P256"));
 
-    assertThrows(GeneralSecurityException.class, () -> handle.writeNoSecret(null /* writer */));
+    assertThrows(GeneralSecurityException.class, () -> handle.writeNoSecret(/* writer= */ null));
   }
 
+  @SuppressWarnings("deprecation")  // This is a test for the deprecated function
   @Test
-  public void primaryKey_shouldWork() throws Exception {
-    KeyTemplate kt1 = KeyTemplates.get("AES128_EAX");
-    KeyTemplate kt2 = KeyTemplates.get("HMAC_SHA256_256BITTAG");
-    KeysetHandle ksh =
-        KeysetManager.withKeysetHandle(KeysetHandle.generateNew(kt1)).add(kt2).getKeysetHandle();
+  public void deprecated_primaryKey_shouldWork() throws Exception {
+    KeysetHandle handle =
+        KeysetHandle.newBuilder()
+        .addEntry(
+            KeysetHandle.generateEntryFromParametersName("AES128_EAX").withFixedId(123))
+        .addEntry(
+            KeysetHandle.generateEntryFromParametersName("HMAC_SHA256_256BITTAG")
+                .withFixedId(234).makePrimary())
+        .build();
 
-    KeyHandle kh = ksh.primaryKey();
-
-    ProtoKey pk = (ProtoKey) kh.getKey(SecretKeyAccess.insecureSecretAccess());
-    assertThat(pk.getProtoKey().getTypeUrl()).isEqualTo(kt1.getTypeUrl());
+    KeyHandle keyHandle = handle.primaryKey();
+    assertThat(keyHandle.getId()).isEqualTo(234);
   }
 
+  @SuppressWarnings("deprecation")  // This is a test for the deprecated function
   @Test
-  public void primaryKey_noPrimaryPresent_shouldThrow() throws Exception {
-    KeyTemplate kt1 = KeyTemplates.get("AES128_EAX");
-    KeyTemplate kt2 = KeyTemplates.get("HMAC_SHA256_256BITTAG");
-    KeysetHandle ksh = KeysetManager.withEmptyKeyset().add(kt1).add(kt2).getKeysetHandle();
-
-    assertThrows(GeneralSecurityException.class, ksh::primaryKey);
-  }
-
-  @Test
-  public void testGetAt_singleKey_works() throws Exception {
+  public void deprecated_primaryKey_primaryNotPresent_shouldThrow() throws Exception {
     Keyset keyset =
         TestUtil.createKeyset(
             TestUtil.createKey(
@@ -583,6 +776,72 @@ public class KeysetHandleTest {
                 42,
                 KeyStatusType.ENABLED,
                 OutputPrefixType.TINK));
+    KeysetHandle handle =
+        KeysetHandle.fromKeyset(Keyset.newBuilder(keyset).setPrimaryKeyId(77).build());
+
+    assertThrows(GeneralSecurityException.class, handle::primaryKey);
+  }
+
+  @Test
+  public void testGetAt_singleKeyWithRegisteredProtoSerialization_works() throws Exception {
+    // HmacKey's proto serialization HmacProtoSerialization is registed in HmacKeyManager.
+    Keyset keyset =
+        TestUtil.createKeyset(
+            TestUtil.createKey(
+                TestUtil.createHmacKeyData("01234567890123456".getBytes(UTF_8), 16),
+                42,
+                KeyStatusType.ENABLED,
+                OutputPrefixType.TINK));
+    KeysetHandle handle = KeysetHandle.fromKeyset(keyset);
+    assertThat(handle.size()).isEqualTo(1);
+    KeysetHandle.Entry entry = handle.getAt(0);
+    assertThat(entry.getId()).isEqualTo(42);
+    assertThat(entry.getStatus()).isEqualTo(KeyStatus.ENABLED);
+    assertThat(entry.isPrimary()).isTrue();
+    assertThat(entry.getKey().getClass()).isEqualTo(HmacKey.class);
+  }
+
+  @Test
+  public void getAt_invalidKeyWithRegisteredProtoSerialization_throwsIllegalStateException()
+      throws Exception {
+    // HmacKey's proto serialization HmacProtoSerialization is registed in HmacKeyManager.
+    com.google.crypto.tink.proto.HmacKey invalidProtoHmacKey =
+        com.google.crypto.tink.proto.HmacKey.newBuilder()
+            .setVersion(999)
+            .setKeyValue(ByteString.copyFromUtf8("01234567890123456"))
+            .setParams(HmacParams.newBuilder().setHash(HashType.UNKNOWN_HASH).setTagSize(0))
+            .build();
+    Keyset keyset =
+        TestUtil.createKeyset(
+            TestUtil.createKey(
+                TestUtil.createKeyData(
+                    invalidProtoHmacKey,
+                    "type.googleapis.com/google.crypto.tink.HmacKey",
+                    KeyData.KeyMaterialType.SYMMETRIC),
+                42,
+                KeyStatusType.ENABLED,
+                OutputPrefixType.TINK));
+    KeysetHandle handle = KeysetHandle.fromKeyset(keyset);
+    assertThat(handle.size()).isEqualTo(1);
+    assertThrows(IllegalStateException.class, () -> handle.getAt(0));
+  }
+
+  @Test
+  public void testGetAt_singleKeyWithoutRegisteredProtoSerialization_wrapsToLegacyProtoKey()
+      throws Exception {
+    HmacPrfKey key =
+        HmacPrfKey.newBuilder()
+            .setParams(HmacPrfParams.newBuilder().setHash(HashType.SHA256).build())
+            .setKeyValue(ByteString.copyFromUtf8("01234567890123456"))
+            .build();
+    Keyset keyset =
+        TestUtil.createKeyset(
+            TestUtil.createKey(
+                TestUtil.createKeyData(
+                    key, "i.am.an.unregistered.key.type", KeyData.KeyMaterialType.SYMMETRIC),
+                42,
+                KeyStatusType.ENABLED,
+                OutputPrefixType.RAW));
     KeysetHandle handle = KeysetHandle.fromKeyset(keyset);
     assertThat(handle.size()).isEqualTo(1);
     KeysetHandle.Entry entry = handle.getAt(0);
@@ -791,7 +1050,40 @@ public class KeysetHandleTest {
 
     assertThat(keysetHandle.size()).isEqualTo(1);
     assertThat(keysetHandle.getAt(0).getKey().getParameters())
-        .isEqualTo(AesCmacParameters.create(16));
+        .isEqualTo(AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(16).build());
+  }
+
+  @Test
+  public void keysetRotationWithBuilder_works() throws Exception {
+    KeysetHandle oldKeyset =
+        KeysetHandle.newBuilder()
+            .addEntry(
+                KeysetHandle.generateEntryFromParametersName("AES256_CMAC_RAW")
+                    .withRandomId()
+                    .makePrimary())
+            .build();
+
+    // Add new key.
+    KeysetHandle keysetWithNewKey =
+        KeysetHandle.newBuilder(oldKeyset)
+            .addEntry(
+                KeysetHandle.generateEntryFromParametersName("AES256_CMAC_RAW").withRandomId())
+            .build();
+
+    // Make latest key primary.
+    KeysetHandle.Builder builder = KeysetHandle.newBuilder(keysetWithNewKey);
+    builder.getAt(builder.size() - 1).makePrimary();
+    KeysetHandle keysetWithNewPrimary = builder.build();
+
+    assertThat(oldKeyset.size()).isEqualTo(1);
+
+    assertThat(keysetWithNewKey.size()).isEqualTo(2);
+    assertThat(keysetWithNewKey.getAt(0).isPrimary()).isTrue();
+    assertThat(keysetWithNewKey.getAt(1).isPrimary()).isFalse();
+
+    assertThat(keysetWithNewPrimary.size()).isEqualTo(2);
+    assertThat(keysetWithNewPrimary.getAt(0).isPrimary()).isFalse();
+    assertThat(keysetWithNewPrimary.getAt(1).isPrimary()).isTrue();
   }
 
   @Test
@@ -804,19 +1096,20 @@ public class KeysetHandleTest {
                     .setStatus(KeyStatus.DISABLED))
             .addEntry(
                 KeysetHandle.generateEntryFromParameters(
-                        AesCmacParameters.createForKeysetWithCryptographicTagSize(
-                            10, AesCmacParameters.Variant.CRUNCHY))
+                        AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(10)
+                            .setVariant(Variant.CRUNCHY).build())
                     .withRandomId()
                     .makePrimary())
             .addEntry(
                 KeysetHandle.generateEntryFromParameters(
-                        AesCmacParameters.createForKeysetWithCryptographicTagSize(
-                            13, AesCmacParameters.Variant.LEGACY))
+                        AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(13)
+                            .setVariant(Variant.LEGACY).build())
                     .withRandomId())
             .build();
     assertThat(keysetHandle.size()).isEqualTo(3);
     KeysetHandle.Entry entry0 = keysetHandle.getAt(0);
-    assertThat(entry0.getKey().getParameters()).isEqualTo(AesCmacParameters.create(16));
+    assertThat(entry0.getKey().getParameters())
+        .isEqualTo(AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(16).build());
     assertThat(entry0.isPrimary()).isFalse();
     assertThat(entry0.getStatus()).isEqualTo(KeyStatus.DISABLED);
 
@@ -825,16 +1118,16 @@ public class KeysetHandleTest {
     assertThat(entry1.getStatus()).isEqualTo(KeyStatus.ENABLED);
     assertThat(entry1.getKey().getParameters())
         .isEqualTo(
-            AesCmacParameters.createForKeysetWithCryptographicTagSize(
-                10, AesCmacParameters.Variant.CRUNCHY));
+            AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(10)
+                .setVariant(Variant.CRUNCHY).build());
 
     KeysetHandle.Entry entry2 = keysetHandle.getAt(2);
     assertThat(entry2.isPrimary()).isFalse();
     assertThat(entry2.getStatus()).isEqualTo(KeyStatus.ENABLED);
     assertThat(keysetHandle.getAt(2).getKey().getParameters())
         .isEqualTo(
-            AesCmacParameters.createForKeysetWithCryptographicTagSize(
-                13, AesCmacParameters.Variant.LEGACY));
+            AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(13)
+                .setVariant(Variant.LEGACY).build());
   }
 
   @Test
@@ -863,7 +1156,7 @@ public class KeysetHandleTest {
   public void testBuilder_withRandomId_doesNotHaveCollisions() throws Exception {
     // Test takes longer on Android; and a simple Java test suffices.
     assumeFalse(TestUtil.isAndroid());
-    int numNonPrimaryKeys = 2 << 16;
+    int numNonPrimaryKeys = 1 << 16;
     KeysetHandle.Builder builder = KeysetHandle.newBuilder();
     builder.addEntry(
         KeysetHandle.generateEntryFromParametersName("AES256_CMAC").withRandomId().makePrimary());
@@ -902,17 +1195,69 @@ public class KeysetHandleTest {
   }
 
   @Test
-  public void testBuilder_removeAt_works() throws Exception {
+  public void testBuilder_deprecated_removeAt_works() throws Exception {
+    KeysetHandle.Builder builder = KeysetHandle.newBuilder();
+    builder.addEntry(
+        KeysetHandle.generateEntryFromParametersName("AES256_CMAC")
+            .withRandomId()
+            .setStatus(KeyStatus.DISABLED));
+    builder.addEntry(
+        KeysetHandle.generateEntryFromParameters(
+                AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(13).build())
+            .withRandomId()
+            .makePrimary()
+            .setStatus(KeyStatus.ENABLED));
+    KeysetHandle.Builder.Entry removedEntry = builder.removeAt(0);
+    assertThat(removedEntry.getStatus()).isEqualTo(KeyStatus.DISABLED);
+    KeysetHandle handle = builder.build();
+    assertThat(handle.size()).isEqualTo(1);
+    assertThat(handle.getAt(0).getKey().getParameters())
+        .isEqualTo(AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(13).build());
+  }
+
+  @Test
+  public void testBuilder_deprecated_removeAtInvalidIndex_throws() throws Exception {
     KeysetHandle.Builder builder = KeysetHandle.newBuilder();
     builder.addEntry(KeysetHandle.generateEntryFromParametersName("AES256_CMAC").withRandomId());
     builder.addEntry(
-        KeysetHandle.generateEntryFromParameters(AesCmacParameters.create(13))
-            .withRandomId()
-            .makePrimary());
-    builder.removeAt(0);
-    KeysetHandle handle = builder.build();
-    assertThat(handle.size()).isEqualTo(1);
-    assertThat(handle.getAt(0).getKey().getParameters()).isEqualTo(AesCmacParameters.create(13));
+        KeysetHandle.generateEntryFromParametersName("AES256_CMAC").withRandomId().makePrimary());
+    assertThrows(IndexOutOfBoundsException.class, () -> builder.removeAt(2));
+  }
+
+  @Test
+  public void testBuilder_deleteAt_works() throws Exception {
+    KeysetHandle handle =
+        KeysetHandle.newBuilder()
+            .addEntry(KeysetHandle.generateEntryFromParametersName("AES256_CMAC").withRandomId())
+            .addEntry(
+                KeysetHandle.generateEntryFromParameters(
+                        AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(13).build())
+                    .withRandomId()
+                    .makePrimary())
+            .build();
+    assertThat(handle.size()).isEqualTo(2);
+
+    KeysetHandle handle2 = KeysetHandle.newBuilder(handle).deleteAt(0).build();
+
+    assertThat(handle2.size()).isEqualTo(1);
+    assertThat(handle2.getAt(0).getKey().getParameters())
+        .isEqualTo(AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(13).build());
+  }
+
+  @Test
+  public void testBuilder_deleteAtInvalidIndex_works() throws Exception {
+    KeysetHandle handle =
+        KeysetHandle.newBuilder()
+            .addEntry(KeysetHandle.generateEntryFromParametersName("AES256_CMAC").withRandomId())
+            .addEntry(
+                KeysetHandle.generateEntryFromParametersName("AES256_CMAC")
+                    .withRandomId()
+                    .makePrimary())
+            .build();
+    assertThat(handle.size()).isEqualTo(2);
+
+    assertThrows(
+        IndexOutOfBoundsException.class, () -> KeysetHandle.newBuilder(handle).deleteAt(2));
   }
 
   @Test
@@ -941,6 +1286,19 @@ public class KeysetHandleTest {
         KeysetHandle.generateEntryFromParametersName("AES256_CMAC").withRandomId().makePrimary());
     builder.addEntry(KeysetHandle.generateEntryFromParametersName("AES256_CMAC").withRandomId());
     builder.removeAt(0);
+    assertThrows(GeneralSecurityException.class, builder::build);
+  }
+
+  @Test
+  public void testBuilder_deletedPrimary_throws() throws Exception {
+    KeysetHandle.Builder builder =
+        KeysetHandle.newBuilder()
+            .addEntry(
+                KeysetHandle.generateEntryFromParametersName("AES256_CMAC")
+                    .withRandomId()
+                    .makePrimary())
+            .addEntry(KeysetHandle.generateEntryFromParametersName("AES256_CMAC").withRandomId())
+            .deleteAt(0);
     assertThrows(GeneralSecurityException.class, builder::build);
   }
 
@@ -1000,9 +1358,87 @@ public class KeysetHandleTest {
   }
 
   @Test
+  public void testBuilder_copyKeyset_works() throws Exception {
+    KeysetHandle original =
+        KeysetHandle.newBuilder()
+            .addEntry(KeysetHandle.generateEntryFromParametersName("AES256_CMAC").withFixedId(777))
+            .addEntry(
+                KeysetHandle.generateEntryFromParametersName("AES256_CMAC")
+                    .makePrimary()
+                    .withFixedId(778))
+            .build();
+    KeysetHandle copy = KeysetHandle.newBuilder(original).build();
+    assertThat(copy.size()).isEqualTo(2);
+    assertThat(copy.getAt(0).getId()).isEqualTo(777);
+    assertThat(copy.getAt(0).getKey().equalsKey(original.getAt(0).getKey())).isTrue();
+    assertThat(copy.getAt(0).getStatus()).isEqualTo(original.getAt(0).getStatus());
+    assertThat(copy.getAt(1).getId()).isEqualTo(778);
+    assertThat(copy.getAt(1).getKey().equalsKey(original.getAt(1).getKey())).isTrue();
+    assertThat(copy.getAt(1).getStatus()).isEqualTo(original.getAt(1).getStatus());
+  }
+
+  @Test
+  public void testBuilder_copyKeyset_originalHasInvalidKey_throws() throws Exception {
+    Keyset keyset =
+        Keyset.newBuilder()
+            .setPrimaryKeyId(1)
+            .addKey(
+                Keyset.Key.newBuilder()
+                    .setKeyId(1)
+                    .setStatus(KeyStatusType.ENABLED)
+                    .setKeyData(
+                        KeyData.newBuilder()
+                            .setTypeUrl("type.googleapis.com/google.crypto.tink.AesGcmKey")
+                            .setValue(ByteString.EMPTY)))
+            .build();
+    KeysetHandle.Builder builder = KeysetHandle.newBuilder(KeysetHandle.fromKeyset(keyset));
+    GeneralSecurityException thrown = assertThrows(GeneralSecurityException.class, builder::build);
+    assertThat(thrown)
+        .hasCauseThat()
+        .hasMessageThat()
+        .contains("wrong status or key parsing failed");
+  }
+
+  @Test
+  public void testBuilder_copyKeyset_originalHasNoPrimary_throws() throws Exception {
+    KeysetHandle original =
+        KeysetHandle.newBuilder()
+            .addEntry(
+                KeysetHandle.generateEntryFromParametersName("AES256_CMAC")
+                    .makePrimary()
+                    .withFixedId(778))
+            .build();
+    Keyset keyset = original.getKeyset();
+    Keyset keysetWithoutPrimary = keyset.toBuilder().setPrimaryKeyId(3843).build();
+
+    KeysetHandle.Builder builder =
+        KeysetHandle.newBuilder(KeysetHandle.fromKeyset(keysetWithoutPrimary));
+    GeneralSecurityException thrown = assertThrows(GeneralSecurityException.class, builder::build);
+    assertThat(thrown).hasMessageThat().contains("No primary was set");
+  }
+
+  @Test
+  public void testBuilder_buildTwice_fails() throws Exception {
+    KeysetHandle.Builder builder =
+        KeysetHandle.newBuilder()
+            .addEntry(
+                KeysetHandle.generateEntryFromParametersName("AES256_CMAC_RAW")
+                    .withRandomId()
+                    .makePrimary());
+
+    Object unused = builder.build();
+    // We disallow calling build on the same builder twice. The reason is that build assigns IDs
+    // which were marked with "withRandomId()". Doing this twice results in incompatible keysets,
+    // which would be confusing.
+    assertThrows(GeneralSecurityException.class, builder::build);
+  }
+
+  @Test
   public void testImportKey_withoutIdRequirement_withFixedId_works() throws Exception {
-    AesCmacParameters params = AesCmacParameters.create(10);
-    AesCmacKey key = AesCmacKey.create(params, SecretBytes.randomBytes(32));
+    AesCmacParameters params = AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(10)
+        .build();
+    AesCmacKey key = AesCmacKey.builder().setParameters(params)
+        .setAesKeyBytes(SecretBytes.randomBytes(32)).build();
     KeysetHandle handle =
         KeysetHandle.newBuilder()
             .addEntry(KeysetHandle.importKey(key).withFixedId(102).makePrimary())
@@ -1014,8 +1450,10 @@ public class KeysetHandleTest {
 
   @Test
   public void testImportKey_withoutIdRequirement_noIdAssigned_throws() throws Exception {
-    AesCmacParameters params = AesCmacParameters.create(10);
-    AesCmacKey key = AesCmacKey.create(params, SecretBytes.randomBytes(32));
+    AesCmacParameters params = AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(10)
+        .build();
+    AesCmacKey key = AesCmacKey.builder().setParameters(params)
+        .setAesKeyBytes(SecretBytes.randomBytes(32)).build();
     KeysetHandle.Builder builder =
         KeysetHandle.newBuilder().addEntry(KeysetHandle.importKey(key).makePrimary());
     assertThrows(GeneralSecurityException.class, builder::build);
@@ -1023,8 +1461,10 @@ public class KeysetHandleTest {
 
   @Test
   public void testImportKey_withoutIdRequirement_withRandomId_works() throws Exception {
-    AesCmacParameters params = AesCmacParameters.create(10);
-    AesCmacKey key = AesCmacKey.create(params, SecretBytes.randomBytes(32));
+    AesCmacParameters params = AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(10)
+        .build();
+    AesCmacKey key = AesCmacKey.builder().setParameters(params)
+        .setAesKeyBytes(SecretBytes.randomBytes(32)).build();
     KeysetHandle handle =
         KeysetHandle.newBuilder()
             .addEntry(KeysetHandle.importKey(key).withRandomId().makePrimary())
@@ -1036,10 +1476,14 @@ public class KeysetHandleTest {
   @Test
   public void testImportKey_withIdRequirement_noId_works() throws Exception {
     AesCmacParameters params =
-        AesCmacParameters.createForKeysetWithCryptographicTagSize(
-            10, AesCmacParameters.Variant.TINK);
+        AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(10).setVariant(Variant.TINK)
+            .build();
     AesCmacKey key =
-        AesCmacKey.createForKeyset(params, SecretBytes.randomBytes(32), /*idRequirement=*/ 105);
+        AesCmacKey.builder()
+            .setParameters(params)
+            .setAesKeyBytes(SecretBytes.randomBytes(32))
+            .setIdRequirement(105)
+            .build();
     KeysetHandle handle =
         KeysetHandle.newBuilder().addEntry(KeysetHandle.importKey(key).makePrimary()).build();
     assertThat(handle.size()).isEqualTo(1);
@@ -1050,10 +1494,14 @@ public class KeysetHandleTest {
   @Test
   public void testImportKey_withIdRequirement_randomId_throws() throws Exception {
     AesCmacParameters params =
-        AesCmacParameters.createForKeysetWithCryptographicTagSize(
-            10, AesCmacParameters.Variant.TINK);
+        AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(10).setVariant(Variant.TINK)
+            .build();
     AesCmacKey key =
-        AesCmacKey.createForKeyset(params, SecretBytes.randomBytes(32), /*idRequirement=*/ 105);
+        AesCmacKey.builder()
+            .setParameters(params)
+            .setAesKeyBytes(SecretBytes.randomBytes(32))
+            .setIdRequirement(105)
+            .build();
     KeysetHandle.Builder builder =
         KeysetHandle.newBuilder()
             .addEntry(KeysetHandle.importKey(key).withRandomId().makePrimary());
@@ -1063,10 +1511,14 @@ public class KeysetHandleTest {
   @Test
   public void testImportKey_withIdRequirement_explicitlySetToCorrectId_works() throws Exception {
     AesCmacParameters params =
-        AesCmacParameters.createForKeysetWithCryptographicTagSize(
-            10, AesCmacParameters.Variant.TINK);
+        AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(10).setVariant(Variant.TINK)
+            .build();
     AesCmacKey key =
-        AesCmacKey.createForKeyset(params, SecretBytes.randomBytes(32), /*idRequirement=*/ 105);
+        AesCmacKey.builder()
+            .setParameters(params)
+            .setAesKeyBytes(SecretBytes.randomBytes(32))
+            .setIdRequirement(105)
+            .build();
     KeysetHandle handle =
         KeysetHandle.newBuilder()
             .addEntry(KeysetHandle.importKey(key).withFixedId(105).makePrimary())
@@ -1079,10 +1531,14 @@ public class KeysetHandleTest {
   @Test
   public void testImportKey_withIdRequirement_explicitlySetToWrongId_throws() throws Exception {
     AesCmacParameters params =
-        AesCmacParameters.createForKeysetWithCryptographicTagSize(
-            10, AesCmacParameters.Variant.TINK);
+        AesCmacParameters.builder().setKeySizeBytes(32).setTagSizeBytes(10).setVariant(Variant.TINK)
+            .build();
     AesCmacKey key =
-        AesCmacKey.createForKeyset(params, SecretBytes.randomBytes(32), /*idRequirement=*/ 105);
+        AesCmacKey.builder()
+            .setParameters(params)
+            .setAesKeyBytes(SecretBytes.randomBytes(32))
+            .setIdRequirement(105)
+            .build();
     KeysetHandle.Builder builder =
         KeysetHandle.newBuilder()
             .addEntry(KeysetHandle.importKey(key).withFixedId(106).makePrimary());
@@ -1107,5 +1563,146 @@ public class KeysetHandleTest {
             .withRandomId()
             .setStatus(null));
     assertThrows(GeneralSecurityException.class, builder::build);
+  }
+
+  @Test
+  public void testStatusNotSet_getPrimitive_throws() throws Exception {
+    Keyset keyset =
+        Keyset.newBuilder()
+            .setPrimaryKeyId(1)
+            .addKey(
+                Keyset.Key.newBuilder()
+                    .setKeyId(1)
+                    .setStatus(KeyStatusType.ENABLED)
+                    .setOutputPrefixType(OutputPrefixType.TINK)
+                    .setKeyData(KeyData.newBuilder().setTypeUrl("unregisteredTypeUrl")))
+            .build();
+    KeysetHandle handle = KeysetHandle.fromKeyset(keyset);
+    GeneralSecurityException e =
+        assertThrows(GeneralSecurityException.class, () -> handle.getPrimitive(Aead.class));
+    assertThat(e).hasMessageThat().contains("Unable to get primitive");
+    assertThat(e).hasMessageThat().contains("unregisteredTypeUrl");
+  }
+
+  @Immutable
+  private static final class TestPrimitiveA {
+    public TestPrimitiveA() {}
+  }
+
+  @Immutable
+  private static final class TestPrimitiveB {
+    public TestPrimitiveB() {}
+  }
+
+  @Immutable
+  private static final class TestWrapperA
+      implements PrimitiveWrapper<TestPrimitiveA, TestPrimitiveB> {
+
+    @Override
+    public TestPrimitiveB wrap(final PrimitiveSet<TestPrimitiveA> primitives) {
+      return new TestPrimitiveB();
+    }
+
+    @Override
+    public Class<TestPrimitiveB> getPrimitiveClass() {
+      return TestPrimitiveB.class;
+    }
+
+    @Override
+    public Class<TestPrimitiveA> getInputPrimitiveClass() {
+      return TestPrimitiveA.class;
+    }
+  }
+
+  private static TestPrimitiveA getPrimitiveAHmacKey(HmacKey key) {
+    return new TestPrimitiveA();
+  }
+
+  @Test
+  public void getPrimitive_usesProvidedConfigurationWhenProvided() throws Exception {
+    PrimitiveRegistry registry =
+        PrimitiveRegistry.builder()
+            .registerPrimitiveConstructor(
+                PrimitiveConstructor.create(
+                    KeysetHandleTest::getPrimitiveAHmacKey,
+                    HmacKey.class,
+                    TestPrimitiveA.class))
+            .registerPrimitiveWrapper(new TestWrapperA())
+            .build();
+    InternalConfiguration configuration =
+        InternalConfiguration.createFromPrimitiveRegistry(registry);
+    HmacKey hmacKey =
+        HmacKey.builder()
+            .setParameters(
+                HmacParameters.builder()
+                    .setKeySizeBytes(20)
+                    .setTagSizeBytes(10)
+                    .setVariant(HmacParameters.Variant.NO_PREFIX)
+                    .setHashType(HmacParameters.HashType.SHA256)
+                    .build())
+            .setKeyBytes(SecretBytes.randomBytes(20))
+            .setIdRequirement(null)
+            .build();
+    KeysetHandle keysetHandle =
+        KeysetHandle.newBuilder()
+            .addEntry(KeysetHandle.importKey(hmacKey).withRandomId().makePrimary())
+            .build();
+
+    assertThrows(
+        GeneralSecurityException.class, () -> keysetHandle.getPrimitive(TestPrimitiveB.class));
+    assertThat(keysetHandle.getPrimitive(configuration, TestPrimitiveB.class)).isNotNull();
+  }
+
+  @Test
+  public void getPrimitive_usesRegistryWhenNoConfigurationProvided() throws Exception {
+    KeysetHandle keysetHandle =
+        KeysetHandle.newBuilder()
+            .addEntry(KeysetHandle.importKey(rawKey).withRandomId().makePrimary())
+            .build();
+    byte[] plaintext = "plaintext".getBytes(UTF_8);
+
+    ChunkedMac registryMac =
+        MutablePrimitiveRegistry.globalInstance().getPrimitive(rawKey, ChunkedMac.class);
+    ChunkedMacComputation registryMacComputation = registryMac.createComputation();
+    registryMacComputation.update(ByteBuffer.wrap(plaintext));
+    ChunkedMac keysetHandleMac = keysetHandle.getPrimitive(ChunkedMac.class);
+    ChunkedMacComputation keysetHandleMacComputation = keysetHandleMac.createComputation();
+    keysetHandleMacComputation.update(ByteBuffer.wrap(plaintext));
+
+    assertThat(keysetHandleMacComputation.computeMac())
+        .isEqualTo(registryMacComputation.computeMac());
+  }
+
+  @Test
+  public void getLegacyPrimitive_usesRegistryWhenNoConfigurationProvided()
+      throws Exception {
+    KeysetHandle keysetHandle =
+        KeysetHandle.newBuilder()
+            .addEntry(KeysetHandle.importKey(rawKey).withRandomId().makePrimary())
+            .build();
+    KeyData rawKeyData =
+        KeyData.newBuilder()
+            .setValue(
+                com.google.crypto.tink.proto.HmacKey.newBuilder()
+                    .setParams(
+                        HmacParams.newBuilder()
+                            .setHash(com.google.crypto.tink.proto.HashType.SHA256)
+                            .setTagSize(HMAC_TAG_SIZE)
+                            .build())
+                    .setKeyValue(
+                        ByteString.copyFrom(
+                            rawKey.getKeyBytes().toByteArray(InsecureSecretKeyAccess.get())))
+                    .build()
+                    .toByteString())
+            .setTypeUrl(keysetHandle.getKeysetInfo().getKeyInfo(0).getTypeUrl())
+            .setKeyMaterialType(KeyMaterialType.SYMMETRIC)
+            .build();
+
+    byte[] plaintext = "plaintext".getBytes(UTF_8);
+
+    Mac registryMac = Registry.getPrimitive(rawKeyData, Mac.class);
+    Mac keysetHandleMac = keysetHandle.getPrimitive(Mac.class);
+
+    assertThat(keysetHandleMac.computeMac(plaintext)).isEqualTo(registryMac.computeMac(plaintext));
   }
 }

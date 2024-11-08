@@ -199,6 +199,7 @@ tink_cc_library(
     tink::subtle::random
     tink::util::constants
     tink::util::enums
+    tink::util::input_stream_util
     tink::util::secret_data
     tink::util::status
     tink::util::statusor
@@ -266,6 +267,7 @@ tink_cc_library(
     absl::strings
     tink::core::aead
     tink::core::registry
+    tink::aead::internal::aead_util
     tink::util::status
     tink::util::statusor
     tink::proto::tink_cc_proto
@@ -286,6 +288,7 @@ tink_cc_library(
     tink::core::template_util
     tink::core::kms_client
     tink::core::kms_clients
+    tink::aead::internal::aead_util
     tink::internal::fips_utils
     tink::util::constants
     tink::util::status
@@ -304,6 +307,91 @@ tink_cc_library(
     absl::strings
     tink::core::aead
     tink::util::statusor
+  TESTONLY
+)
+
+tink_cc_library(
+  NAME failing_aead
+  SRCS
+    failing_aead.cc
+    failing_aead.h
+  DEPS
+    absl::strings
+    tink::core::aead
+  TESTONLY
+)
+
+tink_cc_library(
+  NAME aead_parameters
+  SRCS
+    aead_parameters.h
+  DEPS
+    tink::core::parameters
+)
+
+tink_cc_library(
+  NAME aead_key
+  SRCS
+    aead_key.h
+  DEPS
+    tink::aead::aead_parameters
+    absl::strings
+    tink::core::key
+)
+
+tink_cc_library(
+  NAME aes_gcm_parameters
+  SRCS
+    aes_gcm_parameters.cc
+    aes_gcm_parameters.h
+  DEPS
+    tink::aead::aead_parameters
+    absl::strings
+    tink::util::status
+    tink::util::statusor
+)
+
+tink_cc_library(
+  NAME aes_gcm_key
+  SRCS
+    aes_gcm_key.cc
+    aes_gcm_key.h
+  DEPS
+    tink::aead::aead_key
+    tink::aead::aes_gcm_parameters
+    absl::strings
+    absl::optional
+    tink::core::partial_key_access_token
+    tink::core::restricted_data
+    tink::subtle::subtle_util
+    tink::util::status
+    tink::util::statusor
+)
+
+tink_cc_library(
+  NAME aes_gcm_proto_serialization
+  SRCS
+    aes_gcm_proto_serialization.cc
+    aes_gcm_proto_serialization.h
+  DEPS
+    tink::aead::aes_gcm_key
+    tink::aead::aes_gcm_parameters
+    absl::status
+    absl::optional
+    tink::core::partial_key_access
+    tink::core::restricted_data
+    tink::core::secret_key_access_token
+    tink::internal::key_parser
+    tink::internal::key_serializer
+    tink::internal::mutable_serialization_registry
+    tink::internal::parameters_parser
+    tink::internal::parameters_serializer
+    tink::internal::proto_key_serialization
+    tink::internal::proto_parameters_serialization
+    tink::util::status
+    tink::util::statusor
+    tink::proto::aes_gcm_cc_proto
+    tink::proto::tink_cc_proto
 )
 
 # tests
@@ -351,10 +439,10 @@ tink_cc_test(
     tink::core::primitive_set
     tink::core::registry
     tink::config::tink_fips
+    tink::internal::fips_utils
     tink::util::status
     tink::util::statusor
     tink::util::test_matchers
-    tink::util::test_util
     tink::proto::tink_cc_proto
 )
 
@@ -487,11 +575,11 @@ tink_cc_test(
     gmock
     absl::status
     tink::core::aead
-    tink::core::mac
     tink::subtle::subtle
     tink::subtle::aead_test_util
     tink::subtle::aes_ctr_boringssl
     tink::util::enums
+    tink::util::istream_input_stream
     tink::util::secret_data
     tink::util::status
     tink::util::statusor
@@ -558,8 +646,11 @@ tink_cc_test(
     absl::endian
     absl::memory
     absl::status
+    absl::strings
     tink::core::aead
+    tink::core::keyset_handle
     tink::core::registry
+    tink::internal::ssl_util
     tink::mac::mac_key_templates
     tink::util::status
     tink::util::statusor
@@ -573,6 +664,7 @@ tink_cc_test(
   SRCS
     kms_envelope_aead_key_manager_test.cc
   DEPS
+    tink::aead::aead_config
     tink::aead::aead_key_templates
     tink::aead::aes_eax_key_manager
     tink::aead::kms_envelope_aead
@@ -584,7 +676,9 @@ tink_cc_test(
     tink::core::kms_client
     tink::core::kms_clients
     tink::core::registry
+    tink::mac::mac_key_templates
     tink::subtle::aead_test_util
+    tink::util::fake_kms_client
     tink::util::status
     tink::util::statusor
     tink::util::test_matchers
@@ -612,16 +706,6 @@ tink_cc_test(
     tink::proto::tink_cc_proto
 )
 
-tink_cc_library(
-  NAME failing_aead
-  SRCS
-    failing_aead.cc
-    failing_aead.h
-  DEPS
-    absl::strings
-    tink::core::aead
-)
-
 tink_cc_test(
   NAME failing_aead_test
   SRCS
@@ -631,4 +715,51 @@ tink_cc_test(
     gmock
     absl::status
     tink::util::test_matchers
+)
+
+tink_cc_test(
+  NAME aes_gcm_parameters_test
+  SRCS
+    aes_gcm_parameters_test.cc
+  DEPS
+    tink::aead::aes_gcm_parameters
+    gmock
+    tink::util::statusor
+    tink::util::test_matchers
+)
+
+tink_cc_test(
+  NAME aes_gcm_key_test
+  SRCS
+    aes_gcm_key_test.cc
+  DEPS
+    tink::aead::aes_gcm_key
+    tink::aead::aes_gcm_parameters
+    gmock
+    absl::optional
+    tink::core::partial_key_access
+    tink::core::restricted_data
+    tink::util::statusor
+    tink::util::test_matchers
+)
+
+tink_cc_test(
+  NAME aes_gcm_proto_serialization_test
+  SRCS
+    aes_gcm_proto_serialization_test.cc
+  DEPS
+    tink::aead::aes_gcm_key
+    tink::aead::aes_gcm_parameters
+    tink::aead::aes_gcm_proto_serialization
+    gmock
+    tink::core::insecure_secret_key_access
+    tink::core::partial_key_access
+    tink::core::restricted_data
+    tink::internal::mutable_serialization_registry
+    tink::internal::proto_key_serialization
+    tink::internal::proto_parameters_serialization
+    tink::subtle::random
+    tink::util::test_matchers
+    tink::proto::aes_gcm_cc_proto
+    tink::proto::tink_cc_proto
 )

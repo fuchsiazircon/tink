@@ -1,5 +1,7 @@
 tink_module(signature)
 
+add_subdirectory(internal)
+
 tink_cc_library(
   NAME public_key_verify_wrapper
   SRCS
@@ -320,7 +322,6 @@ tink_cc_library(
     signature_config.cc
     signature_config.h
   DEPS
-    tink::signature::ecdsa_sign_key_manager
     tink::signature::ecdsa_verify_key_manager
     tink::signature::ed25519_sign_key_manager
     tink::signature::ed25519_verify_key_manager
@@ -336,6 +337,7 @@ tink_cc_library(
     tink::config::config_util
     tink::config::tink_fips
     tink::util::status
+    tink::signature::ecdsa_sign_key_manager
     tink::proto::config_cc_proto
 )
 
@@ -398,7 +400,6 @@ tink_cc_test(
     tink::signature::public_key_verify_factory
     tink::signature::signature_config
     gmock
-    tink::core::config
     tink::core::crypto_format
     tink::core::keyset_handle
     tink::core::public_key_verify
@@ -440,7 +441,6 @@ tink_cc_test(
     tink::signature::public_key_sign_factory
     tink::signature::signature_config
     gmock
-    tink::core::config
     tink::core::crypto_format
     tink::core::keyset_handle
     tink::core::public_key_sign
@@ -651,12 +651,11 @@ tink_cc_test(
     absl::memory
     absl::status
     crypto
-    tink::core::config
     tink::core::keyset_handle
     tink::core::public_key_sign
     tink::core::public_key_verify
     tink::core::registry
-    tink::config::tink_fips
+    tink::internal::fips_utils
     tink::util::status
     tink::util::test_matchers
     tink::util::test_util
