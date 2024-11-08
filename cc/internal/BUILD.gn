@@ -26,7 +26,11 @@ source_set("util") {
     "util.cc",
     "util.h",
   ]
-  public_deps = [ "//third_party/abseil-cpp/absl/strings:strings" ]
+  public_deps = [
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/log:log",
+    "//third_party/abseil-cpp/absl/strings:strings",
+  ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
@@ -42,6 +46,7 @@ source_set("keyset_wrapper_impl") {
     "//third_party/tink/cc:primitive_set",
     "//third_party/tink/cc:primitive_wrapper",
     "//third_party/tink/cc/proto:tink_proto",
+    "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/cc/util:validation",
   ]
@@ -79,30 +84,26 @@ source_set("registry_impl") {
   ]
   public_deps = [
     ":fips_utils",
+    ":key_type_info_store",
     ":keyset_wrapper",
-    ":keyset_wrapper_impl",
+    ":keyset_wrapper_store",
     "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/abseil-cpp/absl/container:flat_hash_map",
     "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/status:status",
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/abseil-cpp/absl/synchronization:synchronization",
-    "//third_party/abseil-cpp/absl/types:optional",
-    "//third_party/tink/cc:catalogue",
-    "//third_party/tink/cc:core/key_manager_impl",
     "//third_party/tink/cc:core/key_type_manager",
-    "//third_party/tink/cc:core/private_key_manager_impl",
     "//third_party/tink/cc:core/private_key_type_manager",
+    "//third_party/tink/cc:input_stream",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc:primitive_set",
     "//third_party/tink/cc:primitive_wrapper",
     "//third_party/tink/cc/monitoring:monitoring",
     "//third_party/tink/cc/proto:tink_proto",
     "//third_party/tink/cc/util:errors",
-    "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
-    "//third_party/tink/cc/util:validation",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
@@ -146,6 +147,8 @@ source_set("bn_util") {
   ]
   public_deps = [
     ":ssl_unique_ptr",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/abseil-cpp/absl/types:span",
     "//third_party/boringssl:crypto",
     "//third_party/tink/cc/subtle:subtle_util",
@@ -233,12 +236,332 @@ source_set("monitoring_util") {
   configs -= [ "//build/config:no_rtti" ]
   sources = [ "monitoring_util.h" ]
   public_deps = [
+    ":key_status_util",
     "//third_party/abseil-cpp/absl/container:flat_hash_map",
     "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/tink/cc:key_status",
     "//third_party/tink/cc:primitive_set",
     "//third_party/tink/cc/monitoring:monitoring",
     "//third_party/tink/cc/proto:tink_proto",
+    "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : serialization
+source_set("serialization") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "serialization.h" ]
+  public_deps = [ "//third_party/abseil-cpp/absl/strings:strings" ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : proto_parameters_serialization
+source_set("proto_parameters_serialization") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "proto_parameters_serialization.cc",
+    "proto_parameters_serialization.h",
+  ]
+  public_deps = [
+    ":serialization",
+    ":util",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/tink/cc/proto:tink_proto",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : proto_key_serialization
+source_set("proto_key_serialization") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "proto_key_serialization.cc",
+    "proto_key_serialization.h",
+  ]
+  public_deps = [
+    ":serialization",
+    ":util",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/tink/cc:restricted_data",
+    "//third_party/tink/cc/proto:tink_proto",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : legacy_proto_key
+source_set("legacy_proto_key") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "legacy_proto_key.cc",
+    "legacy_proto_key.h",
+  ]
+  public_deps = [
+    ":proto_key_serialization",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/tink/cc:key",
+    "//third_party/tink/cc:parameters",
+    "//third_party/tink/cc:secret_key_access_token",
+    "//third_party/tink/cc/proto:tink_proto",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : parser_index
+source_set("parser_index") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "parser_index.h" ]
+  public_deps = [
+    ":serialization",
+    "//third_party/abseil-cpp/absl/strings:strings",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : serializer_index
+source_set("serializer_index") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "serializer_index.h" ]
+  public_deps = [
+    ":serialization",
+    "//third_party/tink/cc:key",
+    "//third_party/tink/cc:parameters",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : parameters_parser
+source_set("parameters_parser") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "parameters_parser.h" ]
+  public_deps = [
+    ":parser_index",
+    ":serialization",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/tink/cc:parameters",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : parameters_serializer
+source_set("parameters_serializer") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "parameters_serializer.h" ]
+  public_deps = [
+    ":serialization",
+    ":serializer_index",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/tink/cc:parameters",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : key_parser
+source_set("key_parser") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "key_parser.h" ]
+  public_deps = [
+    ":parser_index",
+    ":serialization",
+    "//third_party/abseil-cpp/absl/functional:function_ref",
+    "//third_party/abseil-cpp/absl/log:log",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/tink/cc:key",
+    "//third_party/tink/cc:secret_key_access_token",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : key_serializer
+source_set("key_serializer") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "key_serializer.h" ]
+  public_deps = [
+    ":serialization",
+    ":serializer_index",
+    "//third_party/abseil-cpp/absl/functional:function_ref",
+    "//third_party/abseil-cpp/absl/log:log",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/tink/cc:key",
+    "//third_party/tink/cc:secret_key_access_token",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : key_status_util
+source_set("key_status_util") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "key_status_util.cc",
+    "key_status_util.h",
+  ]
+  public_deps = [
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/tink/cc:key_status",
+    "//third_party/tink/cc/proto:tink_proto",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : serialization_registry
+source_set("serialization_registry") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "serialization_registry.cc",
+    "serialization_registry.h",
+  ]
+  public_deps = [
+    ":key_parser",
+    ":key_serializer",
+    ":parameters_parser",
+    ":parameters_serializer",
+    ":parser_index",
+    ":serialization",
+    ":serializer_index",
+    "//third_party/abseil-cpp/absl/container:flat_hash_map",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:str_format",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/tink/cc:key",
+    "//third_party/tink/cc:parameters",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : mutable_serialization_registry
+source_set("mutable_serialization_registry") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "mutable_serialization_registry.cc",
+    "mutable_serialization_registry.h",
+  ]
+  public_deps = [
+    ":key_parser",
+    ":key_serializer",
+    ":legacy_proto_key",
+    ":parameters_parser",
+    ":parameters_serializer",
+    ":proto_key_serialization",
+    ":serialization",
+    ":serialization_registry",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/synchronization:synchronization",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/tink/cc:insecure_secret_key_access",
+    "//third_party/tink/cc:key",
+    "//third_party/tink/cc:parameters",
+    "//third_party/tink/cc:secret_key_access_token",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : configuration_impl
+source_set("configuration_impl") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "configuration_impl.h" ]
+  public_deps = [
+    ":key_type_info_store",
+    ":keyset_wrapper_store",
+    "//third_party/tink/cc:configuration",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : key_type_info_store
+source_set("key_type_info_store") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "key_type_info_store.cc",
+    "key_type_info_store.h",
+  ]
+  public_deps = [
+    ":fips_utils",
+    "//third_party/abseil-cpp/absl/container:flat_hash_map",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/tink/cc:core/key_manager_impl",
+    "//third_party/tink/cc:core/key_type_manager",
+    "//third_party/tink/cc:core/private_key_manager_impl",
+    "//third_party/tink/cc:core/private_key_type_manager",
+    "//third_party/tink/cc:key_manager",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : keyset_wrapper_store
+source_set("keyset_wrapper_store") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "keyset_wrapper_store.h" ]
+  public_deps = [
+    ":keyset_wrapper",
+    ":keyset_wrapper_impl",
+    "//third_party/tink/cc:primitive_wrapper",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : key_gen_configuration_impl
+source_set("key_gen_configuration_impl") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "key_gen_configuration_impl.h" ]
+  public_deps = [
+    ":key_type_info_store",
+    "//third_party/tink/cc:key_gen_configuration",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }

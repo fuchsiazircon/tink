@@ -53,11 +53,11 @@ tink_cc_library(
     deterministic_aead_config.h
   DEPS
     tink::daead::aes_siv_key_manager
+    tink::daead::aes_siv_proto_serialization
     tink::daead::deterministic_aead_wrapper
     absl::core_headers
     absl::memory
     tink::core::registry
-    tink::config::config_util
     tink::config::tink_fips
     tink::util::status
     tink::proto::config_cc_proto
@@ -87,6 +87,87 @@ tink_cc_library(
   DEPS
     tink::proto::aes_siv_cc_proto
     tink::proto::common_cc_proto
+    tink::proto::tink_cc_proto
+)
+
+tink_cc_library(
+  NAME failing_daead
+  SRCS
+    failing_daead.cc
+    failing_daead.h
+  DEPS
+    absl::strings
+    tink::core::deterministic_aead
+)
+
+tink_cc_library(
+  NAME deterministic_aead_parameters
+  SRCS
+    deterministic_aead_parameters.h
+  DEPS
+    tink::core::parameters
+)
+
+tink_cc_library(
+  NAME deterministic_aead_key
+  SRCS
+    deterministic_aead_key.h
+  DEPS
+    tink::daead::deterministic_aead_parameters
+    absl::strings
+    tink::core::key
+)
+
+tink_cc_library(
+  NAME aes_siv_parameters
+  SRCS
+    aes_siv_parameters.cc
+    aes_siv_parameters.h
+  DEPS
+    tink::daead::deterministic_aead_parameters
+    tink::util::statusor
+)
+
+tink_cc_library(
+  NAME aes_siv_key
+  SRCS
+    aes_siv_key.cc
+    aes_siv_key.h
+  DEPS
+    tink::daead::aes_siv_parameters
+    tink::daead::deterministic_aead_key
+    absl::strings
+    absl::optional
+    tink::core::partial_key_access_token
+    tink::core::restricted_data
+    tink::subtle::subtle_util
+    tink::util::status
+    tink::util::statusor
+)
+
+tink_cc_library(
+  NAME aes_siv_proto_serialization
+  SRCS
+    aes_siv_proto_serialization.cc
+    aes_siv_proto_serialization.h
+  DEPS
+    tink::daead::aes_siv_key
+    tink::daead::aes_siv_parameters
+    absl::status
+    absl::optional
+    tink::core::partial_key_access
+    tink::core::restricted_data
+    tink::core::secret_key_access_token
+    tink::internal::key_parser
+    tink::internal::key_serializer
+    tink::internal::mutable_serialization_registry
+    tink::internal::parameters_parser
+    tink::internal::parameters_serializer
+    tink::internal::proto_key_serialization
+    tink::internal::proto_parameters_serialization
+    tink::util::status
+    tink::util::statusor
+    tink::proto::aes_siv_cc_proto
     tink::proto::tink_cc_proto
 )
 
@@ -133,16 +214,22 @@ tink_cc_test(
   SRCS
     deterministic_aead_config_test.cc
   DEPS
+    tink::daead::aes_siv_key
     tink::daead::aes_siv_key_manager
+    tink::daead::aes_siv_parameters
     tink::daead::deterministic_aead_config
     tink::daead::deterministic_aead_key_templates
     gmock
     absl::status
-    tink::core::config
     tink::core::deterministic_aead
+    tink::core::insecure_secret_key_access
     tink::core::keyset_handle
+    tink::core::partial_key_access
     tink::core::registry
     tink::config::tink_fips
+    tink::internal::mutable_serialization_registry
+    tink::internal::proto_key_serialization
+    tink::internal::proto_parameters_serialization
     tink::util::status
     tink::util::test_matchers
     tink::util::test_util
@@ -182,16 +269,6 @@ tink_cc_test(
     tink::proto::tink_cc_proto
 )
 
-tink_cc_library(
-  NAME failing_daead
-  SRCS
-    failing_daead.cc
-    failing_daead.h
-  DEPS
-    absl::strings
-    tink::core::deterministic_aead
-)
-
 tink_cc_test(
   NAME failing_daead_test
   SRCS
@@ -201,4 +278,51 @@ tink_cc_test(
     gmock
     absl::status
     tink::util::test_matchers
+)
+
+tink_cc_test(
+  NAME aes_siv_parameters_test
+  SRCS
+    aes_siv_parameters_test.cc
+  DEPS
+    tink::daead::aes_siv_parameters
+    gmock
+    tink::util::statusor
+    tink::util::test_matchers
+)
+
+tink_cc_test(
+  NAME aes_siv_key_test
+  SRCS
+    aes_siv_key_test.cc
+  DEPS
+    tink::daead::aes_siv_key
+    tink::daead::aes_siv_parameters
+    gmock
+    absl::optional
+    tink::core::partial_key_access
+    tink::core::restricted_data
+    tink::util::statusor
+    tink::util::test_matchers
+)
+
+tink_cc_test(
+  NAME aes_siv_proto_serialization_test
+  SRCS
+    aes_siv_proto_serialization_test.cc
+  DEPS
+    tink::daead::aes_siv_key
+    tink::daead::aes_siv_parameters
+    tink::daead::aes_siv_proto_serialization
+    gmock
+    tink::core::insecure_secret_key_access
+    tink::core::partial_key_access
+    tink::core::restricted_data
+    tink::internal::mutable_serialization_registry
+    tink::internal::proto_key_serialization
+    tink::internal::proto_parameters_serialization
+    tink::subtle::random
+    tink::util::test_matchers
+    tink::proto::aes_siv_cc_proto
+    tink::proto::tink_cc_proto
 )

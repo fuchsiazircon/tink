@@ -126,10 +126,7 @@ public final class Ed25519PrivateKeyManager
 
         byte[] pseudorandomness = new byte[Ed25519Sign.SECRET_KEY_LEN];
         try {
-          int read = inputStream.read(pseudorandomness);
-          if (read != Ed25519Sign.SECRET_KEY_LEN) {
-            throw new GeneralSecurityException("Not enough pseudorandomness given");
-          }
+          readFully(inputStream, pseudorandomness);
           Ed25519Sign.KeyPair keyPair = Ed25519Sign.KeyPair.newKeyPairFromSeed(pseudorandomness);
           Ed25519PublicKey publicKey =
               Ed25519PublicKey.newBuilder()
@@ -177,13 +174,12 @@ public final class Ed25519PrivateKeyManager
   public static void registerPair(boolean newKeyAllowed) throws GeneralSecurityException {
     Registry.registerAsymmetricKeyManagers(
         new Ed25519PrivateKeyManager(), new Ed25519PublicKeyManager(), newKeyAllowed);
+    Ed25519ProtoSerialization.register();
   }
 
   /**
    * @return A {@link KeyTemplate} that generates new instances of ED25519 keys.
-   * @deprecated use {@code KeyTemplates.get("ED25519")}
    */
-  @Deprecated
   public static final KeyTemplate ed25519Template() {
     return KeyTemplate.create(
         new Ed25519PrivateKeyManager().getKeyType(),
@@ -195,9 +191,7 @@ public final class Ed25519PrivateKeyManager
    * @return A {@link KeyTemplate} that generates new instances of Ed25519 keys. Keys generated from
    *     this template creates raw signatures of exactly 64 bytes. It's compatible with most other
    *     libraries.
-   * @deprecated use {@code KeyTemplates.get("ED25519_RAW")}
    */
-  @Deprecated
   public static final KeyTemplate rawEd25519Template() {
     return KeyTemplate.create(
         new Ed25519PrivateKeyManager().getKeyType(),

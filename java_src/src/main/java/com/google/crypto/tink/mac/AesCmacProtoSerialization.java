@@ -117,7 +117,7 @@ final class AesCmacProtoSerialization {
             .setValue(
                 com.google.crypto.tink.proto.AesCmacKeyFormat.newBuilder()
                     .setParams(getProtoParams(parameters))
-                    .setKeySize(32)
+                    .setKeySize(parameters.getKeySizeBytes())
                     .build()
                     .toByteString())
             .setOutputPrefixType(toOutputPrefixType(parameters.getVariant()))
@@ -140,13 +140,6 @@ final class AesCmacProtoSerialization {
         key.getIdRequirementOrNull());
   }
 
-  private static AesCmacParameters parseParams(
-      com.google.crypto.tink.proto.AesCmacParams params, OutputPrefixType outputPrefixType)
-      throws GeneralSecurityException {
-    return AesCmacParameters.createForKeysetWithCryptographicTagSize(
-        params.getTagSize(), toVariant(outputPrefixType));
-  }
-
   private static AesCmacParameters parseParameters(ProtoParametersSerialization serialization)
       throws GeneralSecurityException {
     if (!serialization.getKeyTemplate().getTypeUrl().equals(TYPE_URL)) {
@@ -163,7 +156,9 @@ final class AesCmacProtoSerialization {
       throw new GeneralSecurityException("Parsing AesCmacParameters failed: ", e);
     }
 
-    return parseParams(format.getParams(), serialization.getKeyTemplate().getOutputPrefixType());
+    return AesCmacParameters.builder().setKeySizeBytes(format.getKeySize()).setTagSizeBytes(
+        format.getParams().getTagSize()).setVariant(
+        toVariant(serialization.getKeyTemplate().getOutputPrefixType())).build();
   }
 
   @SuppressWarnings("UnusedException")
@@ -182,12 +177,15 @@ final class AesCmacProtoSerialization {
         throw new GeneralSecurityException("Only version 0 keys are accepted");
       }
       AesCmacParameters parameters =
-          parseParams(protoKey.getParams(), serialization.getOutputPrefixType());
-      return AesCmacKey.createForKeyset(
-          parameters,
-          SecretBytes.copyFrom(
-              protoKey.getKeyValue().toByteArray(), SecretKeyAccess.requireAccess(access)),
-          serialization.getIdRequirementOrNull());
+          AesCmacParameters.builder().setKeySizeBytes(protoKey.getKeyValue().size())
+              .setTagSizeBytes(protoKey.getParams().getTagSize())
+              .setVariant(toVariant(serialization.getOutputPrefixType())).build();
+      return AesCmacKey.builder()
+          .setParameters(parameters)
+          .setAesKeyBytes(SecretBytes.copyFrom(
+                protoKey.getKeyValue().toByteArray(), SecretKeyAccess.requireAccess(access)))
+          .setIdRequirement(serialization.getIdRequirementOrNull())
+          .build();
     } catch (InvalidProtocolBufferException | IllegalArgumentException e) {
       throw new GeneralSecurityException("Parsing AesCmacKey failed");
     }

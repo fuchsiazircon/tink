@@ -18,9 +18,9 @@
 
 #ifdef __cplusplus
 
-#import "objc/TINKKeyTemplate.h"
+#import "TINKKeyTemplate.h"
 
-#include "proto/tink.pb.h"
+#include "third_party/tink/objc/proto_redirect/tink_cc_pb_redirect.h"
 
 @interface TINKKeyTemplate ()
 

@@ -34,15 +34,6 @@
 
 namespace crypto {
 namespace tink {
-
-using ::google::crypto::tink::RegistryConfig;
-
-// static
-const RegistryConfig& AeadConfig::Latest() {
-  static const RegistryConfig* config = new RegistryConfig();
-  return *config;
-}
-
 // static
 util::Status AeadConfig::Register() {
   auto status = MacConfig::Register();

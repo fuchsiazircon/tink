@@ -15,7 +15,6 @@
 
 import datetime
 import json
-from typing import Iterable
 
 from absl.testing import absltest
 from absl.testing import parameterized
@@ -23,9 +22,8 @@ from absl.testing import parameterized
 import tink
 from tink import jwt
 
-from util import supported_key_types
 from util import testing_servers
-
+from util import utilities
 
 SUPPORTED_LANGUAGES = testing_servers.SUPPORTED_LANGUAGES_BY_PRIMITIVE['jwt']
 
@@ -38,38 +36,20 @@ def tearDownModule():
   testing_servers.stop()
 
 
-def all_jwt_mac_key_template_names() -> Iterable[str]:
-  """Yields all JWT MAC key template names."""
-  for key_type in supported_key_types.JWT_MAC_KEY_TYPES:
-    for key_template_name in supported_key_types.KEY_TEMPLATE_NAMES[key_type]:
-      yield key_template_name
-
-
-def all_jwt_signature_key_template_names() -> Iterable[str]:
-  """Yields all JWT signature key template names."""
-  for key_type in supported_key_types.JWT_SIGNATURE_KEY_TYPES:
-    for key_template_name in supported_key_types.KEY_TEMPLATE_NAMES[key_type]:
-      yield key_template_name
-
-
 class JwtTest(parameterized.TestCase):
 
-  @parameterized.parameters(all_jwt_mac_key_template_names())
+  @parameterized.parameters(utilities.tinkey_template_names_for(jwt.JwtMac))
   def test_compute_verify_jwt_mac(self, key_template_name):
-    supported_langs = supported_key_types.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
+    supported_langs = utilities.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
         key_template_name]
     self.assertNotEmpty(supported_langs)
-    key_template = supported_key_types.KEY_TEMPLATE[key_template_name]
+    key_template = utilities.KEY_TEMPLATE[key_template_name]
     # Take the first supported language to generate the keyset.
     keyset = testing_servers.new_keyset(supported_langs[0], key_template)
-    supported_jwt_macs = [
-        testing_servers.jwt_mac(lang, keyset) for lang in supported_langs
-    ]
-    unsupported_jwt_macs = [
-        testing_servers.jwt_mac(lang, keyset)
-        for lang in SUPPORTED_LANGUAGES
-        if lang not in supported_langs
-    ]
+    supported_jwt_macs = []
+    for lang in supported_langs:
+      supported_jwt_macs.append(
+          testing_servers.remote_primitive(lang, keyset, jwt.JwtMac))
     now = datetime.datetime.now(tz=datetime.timezone.utc)
     raw_jwt = jwt.new_raw_jwt(
         issuer='issuer',
@@ -80,76 +60,43 @@ class JwtTest(parameterized.TestCase):
       for p2 in supported_jwt_macs:
         verified_jwt = p2.verify_mac_and_decode(compact, validator)
         self.assertEqual(verified_jwt.issuer(), 'issuer')
-      for p2 in unsupported_jwt_macs:
-        with self.assertRaises(
-            tink.TinkError,
-            msg='%s supports verify_mac_and_decode with %s unexpectedly'
-            % (p2.lang, key_template_name)):
-          p2.verify_mac_and_decode(compact, validator)
-    for p in unsupported_jwt_macs:
-      with self.assertRaises(
-          tink.TinkError,
-          msg='%s supports compute_mac_and_encode with %s unexpectedly' %
-          (p.lang, key_template_name)):
-        p.compute_mac_and_encode(raw_jwt)
 
-  @parameterized.parameters(all_jwt_signature_key_template_names())
+  @parameterized.parameters(
+      utilities.tinkey_template_names_for(jwt.JwtPublicKeySign))
   def test_jwt_public_key_sign_verify(self, key_template_name):
-    supported_langs = supported_key_types.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
+    supported_langs = utilities.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
         key_template_name]
+    key_template = utilities.KEY_TEMPLATE[key_template_name]
     self.assertNotEmpty(supported_langs)
-    key_template = supported_key_types.KEY_TEMPLATE[key_template_name]
     # Take the first supported language to generate the private keyset.
     private_keyset = testing_servers.new_keyset(supported_langs[0],
                                                 key_template)
-    supported_signers = [
-        testing_servers.jwt_public_key_sign(lang, private_keyset)
-        for lang in supported_langs
-    ]
-    unsupported_signers = [
-        testing_servers.jwt_public_key_sign(lang, private_keyset)
-        for lang in SUPPORTED_LANGUAGES
-        if lang not in supported_langs
-    ]
+    supported_signers = {}
+    for lang in supported_langs:
+      supported_signers[lang] = testing_servers.remote_primitive(
+          lang, private_keyset, jwt.JwtPublicKeySign)
     public_keyset = testing_servers.public_keyset('java', private_keyset)
-    supported_verifiers = [
-        testing_servers.jwt_public_key_verify(lang, public_keyset)
-        for lang in supported_langs
-    ]
-    unsupported_verifiers = [
-        testing_servers.jwt_public_key_verify(lang, public_keyset)
-        for lang in SUPPORTED_LANGUAGES
-        if lang not in supported_langs
-    ]
+    supported_verifiers = {}
+    for lang in supported_langs:
+      supported_verifiers[lang] = testing_servers.remote_primitive(
+          lang, public_keyset, jwt.JwtPublicKeyVerify)
     now = datetime.datetime.now(tz=datetime.timezone.utc)
     raw_jwt = jwt.new_raw_jwt(
-        issuer='issuer',
-        expiration=now + datetime.timedelta(seconds=100))
-    for signer in supported_signers:
+        issuer='issuer', expiration=now + datetime.timedelta(seconds=100))
+    for signer in supported_signers.values():
       compact = signer.sign_and_encode(raw_jwt)
       validator = jwt.new_validator(expected_issuer='issuer', fixed_now=now)
-      for verifier in supported_verifiers:
+      for verifier in supported_verifiers.values():
         verified_jwt = verifier.verify_and_decode(compact, validator)
         self.assertEqual(verified_jwt.issuer(), 'issuer')
-      for verifier in unsupported_verifiers:
-        with self.assertRaises(
-            tink.TinkError,
-            msg='%s supports jwt_public_key_verify with %s unexpectedly' %
-            (verifier.lang, key_template_name)):
-          verifier.verify_and_decode(compact, validator)
-    for signer in unsupported_signers:
-      with self.assertRaises(
-          tink.TinkError,
-          msg='%s supports jwt_public_key_sign with %s unexpectedly' %
-          (signer.lang, key_template_name)):
-        _ = signer.sign_and_encode(raw_jwt)
 
-  @parameterized.parameters(all_jwt_signature_key_template_names())
+  @parameterized.parameters(
+      utilities.tinkey_template_names_for(jwt.JwtPublicKeySign))
   def test_jwt_public_key_sign_export_import_verify(self, key_template_name):
-    supported_langs = supported_key_types.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
+    supported_langs = utilities.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
         key_template_name]
     self.assertNotEmpty(supported_langs)
-    key_template = supported_key_types.KEY_TEMPLATE[key_template_name]
+    key_template = utilities.KEY_TEMPLATE[key_template_name]
     # Take the first supported language to generate the private keyset.
     private_keyset = testing_servers.new_keyset(supported_langs[0],
                                                 key_template)
@@ -160,16 +107,16 @@ class JwtTest(parameterized.TestCase):
 
     for lang1 in supported_langs:
       # in lang1: sign token and export public keyset to a JWK set
-      signer = testing_servers.jwt_public_key_sign(lang1, private_keyset)
+      signer = testing_servers.remote_primitive(lang1, private_keyset,
+                                                jwt.JwtPublicKeySign)
       compact = signer.sign_and_encode(raw_jwt)
       public_keyset = testing_servers.public_keyset(lang1, private_keyset)
-      public_jwk_set = testing_servers.jwk_set_from_keyset(
-          lang1, public_keyset)
+      public_jwk_set = testing_servers.jwk_set_from_keyset(lang1, public_keyset)
       for lang2 in supported_langs:
         # in lang2: import the public JWK set and verify the token
-        public_keyset = testing_servers.jwk_set_to_keyset(
-            lang2, public_jwk_set)
-        verifier = testing_servers.jwt_public_key_verify(lang2, public_keyset)
+        public_keyset = testing_servers.jwk_set_to_keyset(lang2, public_jwk_set)
+        verifier = testing_servers.remote_primitive(lang2, public_keyset,
+                                                    jwt.JwtPublicKeyVerify)
         verified_jwt = verifier.verify_and_decode(compact, validator)
         self.assertEqual(verified_jwt.issuer(), 'issuer')
 
@@ -183,7 +130,8 @@ class JwtTest(parameterized.TestCase):
           jwks['keys'][0]['kid'] = 'unknown kid'
           public_keyset = testing_servers.jwk_set_to_keyset(
               lang2, json.dumps(jwks))
-          verifier = testing_servers.jwt_public_key_verify(lang2, public_keyset)
+          verifier = testing_servers.remote_primitive(lang2, public_keyset,
+                                                      jwt.JwtPublicKeyVerify)
           with self.assertRaises(
               tink.TinkError,
               msg='%s accepts tokens with an incorrect kid unexpectedly' %
@@ -194,7 +142,8 @@ class JwtTest(parameterized.TestCase):
           del jwks['keys'][0]['kid']
           public_keyset = testing_servers.jwk_set_to_keyset(
               lang2, json.dumps(jwks))
-          verifier = testing_servers.jwt_public_key_verify(lang2, public_keyset)
+          verifier = testing_servers.remote_primitive(lang2, public_keyset,
+                                                      jwt.JwtPublicKeyVerify)
           verified_jwt = verifier.verify_and_decode(compact, validator)
           self.assertEqual(verified_jwt.issuer(), 'issuer')
         else:
@@ -202,9 +151,11 @@ class JwtTest(parameterized.TestCase):
           jwks['keys'][0]['kid'] = 'unknown kid'
           public_keyset = testing_servers.jwk_set_to_keyset(
               lang2, json.dumps(jwks))
-          verifier = testing_servers.jwt_public_key_verify(lang2, public_keyset)
+          verifier = testing_servers.remote_primitive(lang2, public_keyset,
+                                                      jwt.JwtPublicKeyVerify)
           verified_jwt = verifier.verify_and_decode(compact, validator)
           self.assertEqual(verified_jwt.issuer(), 'issuer')
+
 
 if __name__ == '__main__':
   absltest.main()

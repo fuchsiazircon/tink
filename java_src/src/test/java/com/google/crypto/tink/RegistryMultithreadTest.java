@@ -18,6 +18,7 @@ package com.google.crypto.tink;
 
 import static com.google.common.truth.Truth.assertThat;
 import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.Assert.assertNotNull;
 
 import com.google.crypto.tink.internal.KeyTypeManager;
 import com.google.crypto.tink.internal.PrivateKeyTypeManager;
@@ -28,7 +29,6 @@ import com.google.crypto.tink.proto.KeyData;
 import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
-import com.google.protobuf.MessageLite;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,22 +52,7 @@ public final class RegistryMultithreadTest {
     private final String typeUrl;
 
     @Override
-    public Primitive getPrimitive(ByteString proto) throws GeneralSecurityException {
-      throw new UnsupportedOperationException("Not needed for test");
-    }
-
-    @Override
-    public Primitive getPrimitive(MessageLite proto) throws GeneralSecurityException {
-      throw new UnsupportedOperationException("Not needed for test");
-    }
-
-    @Override
-    public MessageLite newKey(ByteString template) throws GeneralSecurityException {
-      throw new UnsupportedOperationException("Not needed for test");
-    }
-
-    @Override
-    public MessageLite newKey(MessageLite template) throws GeneralSecurityException {
+    public Primitive getPrimitive(ByteString serializedKey) throws GeneralSecurityException {
       throw new UnsupportedOperationException("Not needed for test");
     }
 
@@ -77,18 +62,8 @@ public final class RegistryMultithreadTest {
     }
 
     @Override
-    public boolean doesSupport(String typeUrl) {
-      throw new UnsupportedOperationException("Not needed for test");
-    }
-
-    @Override
     public String getKeyType() {
       return this.typeUrl;
-    }
-
-    @Override
-    public int getVersion() {
-      throw new UnsupportedOperationException("Not needed for test");
     }
 
     @Override
@@ -252,11 +227,10 @@ public final class RegistryMultithreadTest {
             () -> {
               try {
                 for (int i = 0; i < REPETITIONS; ++i) {
-
-                  Registry.getKeyManager("KeyManagerStart");
-                  Registry.getKeyManager("KeyTypeManagerStart");
-                  Registry.getKeyManager("PrivateKeyTypeManagerStart");
-                  Registry.getKeyManager("PublicKeyTypeManagerStart");
+                  assertNotNull(Registry.getUntypedKeyManager("KeyManagerStart"));
+                  assertNotNull(Registry.getUntypedKeyManager("KeyTypeManagerStart"));
+                  assertNotNull(Registry.getUntypedKeyManager("PrivateKeyTypeManagerStart"));
+                  assertNotNull(Registry.getUntypedKeyManager("PublicKeyTypeManagerStart"));
                 }
               } catch (GeneralSecurityException e) {
                 throw new RuntimeException(e);
