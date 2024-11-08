@@ -19,16 +19,29 @@
 #import <Foundation/Foundation.h>
 #import <XCTest/XCTest.h>
 
-#import "objc/TINKBinaryKeysetReader.h"
-#import "objc/TINKKeysetHandle+Cleartext.h"
-#import "objc/TINKKeysetHandle.h"
-#import "objc/core/TINKKeysetHandle_Internal.h"
-#import "objc/util/TINKStrings.h"
+#include <memory>
+#include <string>
+#include <utility>
+
+#import "TINKBinaryKeysetReader.h"
+#import "TINKKeysetHandle+Cleartext.h"
+#import "TINKKeysetHandle.h"
+#import "core/TINKKeysetHandle_Internal.h"
+#import "util/TINKStrings.h"
 
 #include "absl/status/status.h"
-#include "tink/util/test_keyset_handle.h"
+#include "tink/insecure_secret_key_access.h"
+#include "tink/proto_keyset_format.h"
+#include "tink/util/secret_data.h"
+#include "tink/util/statusor.h"
 #include "tink/util/test_util.h"
-#include "proto/tink.pb.h"
+#include "third_party/tink/objc/proto_redirect/tink_cc_pb_redirect.h"
+
+using ::crypto::tink::InsecureSecretKeyAccess;
+using ::crypto::tink::SerializeKeysetToProtoKeysetFormat;
+using ::crypto::tink::util::SecretData;
+using ::crypto::tink::util::SecretDataAsStringView;
+using ::crypto::tink::util::StatusOr;
 
 @interface TINKCleartextKeysetHandleTest : XCTestCase
 @end
@@ -38,10 +51,10 @@
 - (void)testReadValidKeyset {
   google::crypto::tink::Keyset keyset;
   google::crypto::tink::Keyset::Key key;
-  crypto::tink::test::AddTinkKey("some key type", 42, key,
+  crypto::tink::test::AddTinkKey("some_key_type", 42, key,
                                  google::crypto::tink::KeyStatusType::ENABLED,
                                  google::crypto::tink::KeyData::SYMMETRIC, &keyset);
-  crypto::tink::test::AddRawKey("some other key type", 711, key,
+  crypto::tink::test::AddRawKey("some_other_key_type", 711, key,
                                 google::crypto::tink::KeyStatusType::ENABLED,
                                 google::crypto::tink::KeyData::SYMMETRIC, &keyset);
   keyset.set_primary_key_id(42);
@@ -59,9 +72,11 @@
       [[TINKKeysetHandle alloc] initCleartextKeysetHandleWithKeysetReader:reader error:&error];
 
   XCTAssertNotNil(handle);
-  XCTAssertTrue(
-      crypto::tink::TestKeysetHandle::GetKeyset(*handle.ccKeysetHandle).SerializeAsString() ==
-      keyset.SerializeAsString());
+  StatusOr<SecretData> serialized =
+      SerializeKeysetToProtoKeysetFormat(*handle.ccKeysetHandle, InsecureSecretKeyAccess::Get());
+  XCTAssertTrue(serialized.ok());
+  XCTAssertEqualObjects(TINKStringViewToNSData(SecretDataAsStringView(*serialized)),
+                        TINKStringViewToNSData(keyset.SerializeAsString()));
 
   // Trying to use the same reader again must fail.
   error = nil;
@@ -91,10 +106,10 @@
 - (void)testSerializeKeyset {
   google::crypto::tink::Keyset keyset;
   google::crypto::tink::Keyset::Key key;
-  crypto::tink::test::AddTinkKey("some key type", 42, key,
+  crypto::tink::test::AddTinkKey("some_key_type", 42, key,
                                  google::crypto::tink::KeyStatusType::ENABLED,
                                  google::crypto::tink::KeyData::SYMMETRIC, &keyset);
-  crypto::tink::test::AddRawKey("some other key type", 711, key,
+  crypto::tink::test::AddRawKey("some_other_key_type", 711, key,
                                 google::crypto::tink::KeyStatusType::ENABLED,
                                 google::crypto::tink::KeyData::SYMMETRIC, &keyset);
   keyset.set_primary_key_id(42);

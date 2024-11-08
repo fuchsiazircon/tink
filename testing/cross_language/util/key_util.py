@@ -42,11 +42,14 @@ can be used in tests to assert that two protos must be equal. If they are
 not equal, the function tries to output a meaningfull error message.
 """
 
+import copy
 from typing import Any, Optional
 
+# copybara:tink_placeholder(encoder)
 from google.protobuf import descriptor
 from google.protobuf import message
 from google.protobuf import text_encoding
+from google.protobuf import text_format as proto_text_format
 from tink.proto import aes_cmac_pb2
 from tink.proto import aes_cmac_prf_pb2
 from tink.proto import aes_ctr_hmac_aead_pb2
@@ -166,12 +169,13 @@ KeyProto.add_key_type(kms_envelope_pb2.KmsEnvelopeAeadKey,
 
 def _text_format_field(value: Any,
                        field: descriptor.FieldDescriptor,
-                       indent: str, remove_value: bool) -> str:
+                       indent: str) -> str:
   """Returns a text formated proto field."""
   if field.type == TYPE_MESSAGE:
     output = [
         indent + field.name + ' {',
-        _text_format_message(value, indent + '  ', remove_value), indent + '}'
+        _normalize_and_text_format_message(value, indent + '  '),
+        indent + '}'
     ]
     return '\n'.join(output)
   elif field.type == TYPE_ENUM:
@@ -184,64 +188,76 @@ def _text_format_field(value: Any,
     return indent + field.name + ': ' + str(value)
 
 
-def _text_format_message(msg: message.Message, indent: str,
-                         remove_value: bool) -> str:
-  """Returns a text formated proto message.
+def _normalize_and_text_format_message(msg: message.Message,
+                                       indent: str) -> str:
+  """Returns a text formated proto message and changes msg to be canonical.
 
   Args:
     msg: the proto to be formated.
     indent: the indentation prefix of each line in the output.
-    remove_value: if True, replaced the value fields of tink's custom any protos
-      with '<removed>'. This is useful to compare protos, but should not be used
-      otherwise.
 
   Returns:
     A proto text format output, where serialized fields are deserialized in
     a comment.
   """
   output = []
-  fields = msg.DESCRIPTOR.fields
-  if (len(fields) >= 2 and fields[0].name == 'type_url' and
-      fields[1].name == 'value'):
-    # special case for custom 'any' proto.
-    if getattr(msg, 'type_url'):
-      type_url = getattr(msg, 'type_url')
-      output.append(
-          _text_format_field(type_url, fields[0], indent, remove_value))
-      if getattr(msg, 'value'):
-        value = getattr(msg, 'value')
-        if msg.DESCRIPTOR.full_name == 'google.crypto.tink.KeyTemplate':
-          # In KeyTemplates, type_url does not match the proto type used.
-          proto_type = KeyProto.format_from_url(type_url)
-        else:
-          proto_type = KeyProto.from_url(type_url)
-        # parse 'value' and text format the content in a comment.
-        field_proto = proto_type.FromString(value)
-        output.append(indent + '# value: [' + TYPE_PREFIX +
-                      proto_type.DESCRIPTOR.full_name + '] {')
-        output.append(
-            _text_format_message(field_proto, indent + '#   ', remove_value))
-        output.append(indent + '# }')
-        if remove_value:
-          output.append(
-              _text_format_field('<removed>', fields[1], indent, remove_value))
-        else:
-          output.append(
-              _text_format_field(value, fields[1], indent, remove_value))
+  fields = list(msg.DESCRIPTOR.fields)
+  # special case for Tinks custom 'any' proto.
+  if (msg.DESCRIPTOR.full_name == 'google.crypto.tink.KeyTemplate' or
+      msg.DESCRIPTOR.full_name == 'google.crypto.tink.KeyData'):
+    type_url = getattr(msg, 'type_url')  # Pytype requires to use getattr
+    output.append(
+        _text_format_field(type_url, fields[0], indent))
+    value = getattr(msg, 'value')
+    if msg.DESCRIPTOR.full_name == 'google.crypto.tink.KeyTemplate':
+      # In KeyTemplates, type_url does not match the proto type used.
+      proto_type = KeyProto.format_from_url(type_url)
+    else:
+      proto_type = KeyProto.from_url(type_url)
+    # parse 'value' and text format the content in a comment.
+    field_proto = proto_type.FromString(value)
+    output.append(indent + '# value: [' + TYPE_PREFIX +
+                  proto_type.DESCRIPTOR.full_name + '] {')
+    formatted_message = _normalize_and_text_format_message(
+        field_proto, indent + '#   ')
+    if formatted_message:
+      output.append(formatted_message)
+    output.append(indent + '# }')
+    # Serialize message again so it is canonicalized
+    # We require here that proto serialization is in increasing field order
+    # (Tink protos are basically unchangeable, so we don't need to worry about
+    # unknown fields). This is not guaranteed by proto, but is currently the
+    # case. If this ever changes we either hopefully have already a better
+    # solution in Tink, or else the proto team provides us with a reflection
+    # based API to do this (as they do in C++.) In this case, we simply use the
+    # slow API here.
+    value = field_proto.SerializeToString(deterministic = True)
+    setattr(msg, 'value', value)
+    output.append(
+        _text_format_field(value, fields[1], indent))
     fields = fields[2:]
   for field in fields:
     if field.label == LABEL_REPEATED:
       for value in getattr(msg, field.name):
-        output.append(_text_format_field(value, field, indent, remove_value))
+        output.append(_text_format_field(value, field, indent))
     else:
       output.append(
           _text_format_field(
-              getattr(msg, field.name), field, indent, remove_value))
+              getattr(msg, field.name), field, indent))
   return '\n'.join(output)
 
 
 def text_format(msg: message.Message) -> str:
-  return _text_format_message(msg, '', False)
+  msgcopy = copy.deepcopy(msg)
+  return _normalize_and_text_format_message(msgcopy, '')
+
+
+def parse_text_format(serialized: str, msg: message.Message) -> None:
+  # Different from binary parsing, text_format.Parse does not Clear the message.
+  msg.Clear()
+  proto_text_format.Parse(serialized, msg)
+  serialized_copy = text_format(msg)
+  assert serialized_copy == serialized, serialized_copy
 
 
 def assert_tink_proto_equal(self,
@@ -249,7 +265,10 @@ def assert_tink_proto_equal(self,
                             b: message.Message,
                             msg: Optional[str] = None) -> None:
   """Fails with a useful error if a and b aren't equal."""
+  a_copy = copy.deepcopy(a)
+  b_copy = copy.deepcopy(b)
+
   self.assertMultiLineEqual(
-      _text_format_message(a, '', True),
-      _text_format_message(b, '', True),
+      _normalize_and_text_format_message(a_copy, ''),
+      _normalize_and_text_format_message(b_copy, ''),
       msg=msg)

@@ -20,12 +20,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+
 	"io"
 
-	"github.com/google/tink/go/keyset"
 	"github.com/google/tink/go/streamingaead"
-	"github.com/google/tink/go/testkeyset"
-	pb "github.com/google/tink/testing/go/proto/testing_api_go_grpc"
+	pb "github.com/google/tink/testing/go/protos/testing_api_go_grpc"
 )
 
 const (
@@ -37,9 +36,20 @@ type StreamingAEADService struct {
 	pb.StreamingAeadServer
 }
 
+func (s *StreamingAEADService) Create(ctx context.Context, req *pb.CreationRequest) (*pb.CreationResponse, error) {
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	_, err = streamingaead.New(handle)
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	return &pb.CreationResponse{}, nil
+}
+
 func (s *StreamingAEADService) Encrypt(ctx context.Context, req *pb.StreamingAeadEncryptRequest) (*pb.StreamingAeadEncryptResponse, error) {
-	reader := keyset.NewBinaryReader(bytes.NewReader(req.Keyset))
-	handle, err := testkeyset.Read(reader)
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
 	if err != nil {
 		return &pb.StreamingAeadEncryptResponse{
 			Result: &pb.StreamingAeadEncryptResponse_Err{err.Error()}}, nil
@@ -77,8 +87,7 @@ func (s *StreamingAEADService) Encrypt(ctx context.Context, req *pb.StreamingAea
 }
 
 func (s *StreamingAEADService) Decrypt(ctx context.Context, req *pb.StreamingAeadDecryptRequest) (*pb.StreamingAeadDecryptResponse, error) {
-	reader := keyset.NewBinaryReader(bytes.NewReader(req.Keyset))
-	handle, err := testkeyset.Read(reader)
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
 	if err != nil {
 		return &pb.StreamingAeadDecryptResponse{
 			Result: &pb.StreamingAeadDecryptResponse_Err{err.Error()}}, nil

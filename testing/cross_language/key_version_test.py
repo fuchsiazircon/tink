@@ -13,7 +13,7 @@
 # limitations under the License.
 """Tests that keys with higher version numbers are rejected."""
 
-from typing import List
+from typing import Iterable
 
 from absl.testing import absltest
 from absl.testing import parameterized
@@ -40,8 +40,9 @@ from tink.proto import kms_envelope_pb2
 from tink.proto import tink_pb2
 from tink.proto import xchacha20_poly1305_pb2
 
-from util import supported_key_types
+import tink_config
 from util import testing_servers
+from util import utilities
 
 
 KEY_TYPE_TO_PROTO_CLASS = {
@@ -66,7 +67,7 @@ def gen_inc_versions(keyset):
   """Parses keyset and generates modified keyset with incremented version."""
   keyset_proto = tink_pb2.Keyset.FromString(keyset)
   for key in keyset_proto.key:
-    key_type = supported_key_types.KEY_TYPE_FROM_URL[key.key_data.type_url]
+    key_type = tink_config.key_type_from_type_url(key.key_data.type_url)
     key_class = KEY_TYPE_TO_PROTO_CLASS[key_type]
 
     default_val = key.key_data.value
@@ -92,10 +93,10 @@ def gen_inc_versions(keyset):
     key.key_data.value = default_val
 
 
-def test_cases(key_types: List[str]):
+def test_cases(key_types: Iterable[str]):
   for key_type in key_types:
-    for key_template_name in supported_key_types.KEY_TEMPLATE_NAMES[key_type]:
-      for lang in supported_key_types.SUPPORTED_LANGUAGES[key_type]:
+    for key_template_name in utilities.KEY_TEMPLATE_NAMES[key_type]:
+      for lang in tink_config.supported_languages_for_key_type(key_type):
         yield (key_template_name, lang)
 
 
@@ -119,50 +120,53 @@ class KeyVersionTest(parameterized.TestCase):
   incremented version.
   """
 
-  @parameterized.parameters(test_cases(supported_key_types.AEAD_KEY_TYPES))
+  @parameterized.parameters(
+      test_cases(tink_config.key_types_for_primitive(aead.Aead)))
   def test_inc_version_aead(self, key_template_name, lang):
     """Increments the key version by one and checks they can't be used."""
-    template = supported_key_types.KEY_TEMPLATE[key_template_name]
+    template = utilities.KEY_TEMPLATE[key_template_name]
     keyset = testing_servers.new_keyset(lang, template)
-    _ = testing_servers.aead(lang, keyset).encrypt(b'foo', b'bar')
+    _ = testing_servers.remote_primitive(lang, keyset,
+                                         aead.Aead).encrypt(b'foo', b'bar')
     for keyset1 in gen_inc_versions(keyset):
-      aead_primitive = testing_servers.aead(lang, keyset1)
       with self.assertRaises(tink.TinkError):
-        _ = aead_primitive.encrypt(b'foo', b'bar')
+        _ = testing_servers.remote_primitive(lang, keyset1, aead.Aead)
 
-  @parameterized.parameters(test_cases(supported_key_types.DAEAD_KEY_TYPES))
+  @parameterized.parameters(
+      test_cases(tink_config.key_types_for_primitive(daead.DeterministicAead)))
   def test_inc_version_daead(self, key_template_name, lang):
     """Increments the key version by one and checks they can't be used."""
-    template = supported_key_types.KEY_TEMPLATE[key_template_name]
+    template = utilities.KEY_TEMPLATE[key_template_name]
     keyset = testing_servers.new_keyset(lang, template)
-    p = testing_servers.deterministic_aead(lang, keyset)
+    p = testing_servers.remote_primitive(lang, keyset, daead.DeterministicAead)
     _ = p.encrypt_deterministically(b'foo', b'bar')
     for keyset1 in gen_inc_versions(keyset):
-      daead_primitive = testing_servers.deterministic_aead(lang, keyset1)
       with self.assertRaises(tink.TinkError):
-        _ = daead_primitive.encrypt_deterministically(b'foo', b'bar')
+        _ = testing_servers.remote_primitive(lang, keyset1,
+                                             daead.DeterministicAead)
 
-  @parameterized.parameters(test_cases(supported_key_types.MAC_KEY_TYPES))
+  @parameterized.parameters(
+      test_cases(tink_config.key_types_for_primitive(mac.Mac)))
   def test_inc_version_mac(self, key_template_name, lang):
     """Increments the key version by one and checks they can't be used."""
-    template = supported_key_types.KEY_TEMPLATE[key_template_name]
+    template = utilities.KEY_TEMPLATE[key_template_name]
     keyset = testing_servers.new_keyset(lang, template)
-    _ = testing_servers.mac(lang, keyset).compute_mac(b'foo')
+    _ = testing_servers.remote_primitive(lang, keyset, mac.Mac)
     for keyset1 in gen_inc_versions(keyset):
-      mac_primitive1 = testing_servers.mac(lang, keyset1)
       with self.assertRaises(tink.TinkError):
-        _ = mac_primitive1.compute_mac(b'foo')
+        _ = testing_servers.remote_primitive(lang, keyset1, mac.Mac)
 
-  @parameterized.parameters(test_cases(supported_key_types.PRF_KEY_TYPES))
+  @parameterized.parameters(
+      test_cases(tink_config.key_types_for_primitive(prf.PrfSet)))
   def test_inc_version_prf(self, key_template_name, lang):
     """Increments the key version by one and checks they can't be used."""
-    template = supported_key_types.KEY_TEMPLATE[key_template_name]
+    template = utilities.KEY_TEMPLATE[key_template_name]
     keyset = testing_servers.new_keyset(lang, template)
-    _ = testing_servers.prf_set(lang, keyset).primary().compute(b'foo', 16)
+    prf_set = testing_servers.remote_primitive(lang, keyset, prf.PrfSet)
+    _ = prf_set.primary().compute(b'foo', 16)
     for keyset1 in gen_inc_versions(keyset):
-      prf_set_primitive = testing_servers.prf_set(lang, keyset1)
       with self.assertRaises(tink.TinkError):
-        _ = prf_set_primitive.primary().compute(b'foo', 16)
+        _ = testing_servers.remote_primitive(lang, keyset1, prf.PrfSet)
 
 
 if __name__ == '__main__':

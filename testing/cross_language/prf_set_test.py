@@ -13,8 +13,6 @@
 # limitations under the License.
 """Cross-language tests for the PrfSet primitive."""
 
-from typing import Iterable
-
 from absl.testing import absltest
 from absl.testing import parameterized
 
@@ -22,8 +20,8 @@ import tink
 from tink import prf
 
 from tink.testing import keyset_builder
-from util import supported_key_types
 from util import testing_servers
+from util import utilities
 
 SUPPORTED_LANGUAGES = testing_servers.SUPPORTED_LANGUAGES_BY_PRIMITIVE['prf']
 
@@ -32,25 +30,17 @@ OUTPUT_LENGTHS = [
 ]
 
 
-def all_prf_key_template_names() -> Iterable[str]:
-  """Yields all PRF key template names."""
-  for key_type in supported_key_types.PRF_KEY_TYPES:
-    for key_template_name in supported_key_types.KEY_TEMPLATE_NAMES[key_type]:
-      yield key_template_name
-
-
 def all_prf_key_template_names_with_some_output_length():
   """Yields (prf_key_template_name, output_length) tuples."""
-  for key_type in supported_key_types.PRF_KEY_TYPES:
-    for key_template_name in supported_key_types.KEY_TEMPLATE_NAMES[key_type]:
-      for output_length in OUTPUT_LENGTHS:
-        yield (key_template_name, output_length)
+  for key_template_name in utilities.tinkey_template_names_for(prf.PrfSet):
+    for output_length in OUTPUT_LENGTHS:
+      yield (key_template_name, output_length)
 
 
 def gen_keyset(key_template_name: str) -> bytes:
   builder = keyset_builder.new_keyset_builder()
   primary_key_id = builder.add_new_key(
-      supported_key_types.KEY_TEMPLATE[key_template_name])
+      utilities.KEY_TEMPLATE[key_template_name])
   builder.set_primary_key(primary_key_id)
   return builder.keyset()
 
@@ -74,33 +64,16 @@ def tearDownModule():
 
 class PrfSetPythonTest(parameterized.TestCase):
 
-  @parameterized.parameters(all_prf_key_template_names())
-  def test_unsupported(self, key_template_name):
-    supported_langs = supported_key_types.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
-        key_template_name]
-    self.assertNotEmpty(supported_langs)
-    keyset = gen_keyset(key_template_name)
-    unsupported_languages = [
-        lang for lang in SUPPORTED_LANGUAGES if lang not in supported_langs
-    ]
-    for lang in unsupported_languages:
-      p = testing_servers.prf_set(lang, keyset)
-      with self.assertRaises(
-          tink.TinkError,
-          msg='Language %s supports PRF compute with %s unexpectedly' %
-          (p.lang, key_template_name)):
-        p.primary().compute(b'input_data', output_length=16)
-
-  @parameterized.parameters(all_prf_key_template_names())
+  @parameterized.parameters(utilities.tinkey_template_names_for(prf.PrfSet))
   def test_supported(self, key_template_name):
-    supported_langs = supported_key_types.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
+    supported_langs = utilities.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
         key_template_name]
     self.assertNotEmpty(supported_langs)
     keyset = gen_keyset(key_template_name)
     input_data = b'This is some input data.'
     outputs = []
     for lang in supported_langs:
-      p = testing_servers.prf_set(lang, keyset)
+      p = testing_servers.remote_primitive(lang, keyset, prf.PrfSet)
       outputs.append(p.primary().compute(input_data, 16))
     self.assertLen(outputs, len(supported_langs))
     self.assertLen(outputs[0], 16)
@@ -110,7 +83,7 @@ class PrfSetPythonTest(parameterized.TestCase):
       all_prf_key_template_names_with_some_output_length())
   def test_compute_consistent_for_output_length(self, key_template_name,
                                                 output_length):
-    supported_langs = supported_key_types.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
+    supported_langs = utilities.SUPPORTED_LANGUAGES_BY_TEMPLATE_NAME[
         key_template_name]
     # This test checks that for a given output_length, either all
     # implementations fail or all produce the same value.
@@ -121,7 +94,7 @@ class PrfSetPythonTest(parameterized.TestCase):
     outputs = {}
     for lang in supported_langs:
       try:
-        p = testing_servers.prf_set(lang, keyset)
+        p = testing_servers.remote_primitive(lang, keyset, prf.PrfSet)
         outputs[lang] = p.primary().compute(input_data, output_length)
       except tink.TinkError as e:
         errors[lang] = e
@@ -137,7 +110,7 @@ class PrfSetPythonTest(parameterized.TestCase):
     keyset = gen_keyset_with_2_prfs()
     input_data = b'This is some input data.'
     output_length = 15
-    p = testing_servers.prf_set(lang, keyset)
+    p = testing_servers.remote_primitive(lang, keyset, prf.PrfSet)
     primary_output = p.primary().compute(input_data, output_length)
     primary_id = p.primary_id()
     all_outputs = {

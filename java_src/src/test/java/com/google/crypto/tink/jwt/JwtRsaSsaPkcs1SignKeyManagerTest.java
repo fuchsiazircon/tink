@@ -36,6 +36,7 @@ import com.google.crypto.tink.proto.Keyset;
 import com.google.crypto.tink.subtle.Base64;
 import com.google.crypto.tink.subtle.EngineFactory;
 import com.google.crypto.tink.subtle.Enums;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.Random;
 import com.google.crypto.tink.subtle.RsaSsaPkcs1SignJce;
 import com.google.crypto.tink.testing.TestUtil;
@@ -181,10 +182,9 @@ public class JwtRsaSsaPkcs1SignKeyManagerTest {
 
   // Note: we use Theory as a parametrized test -- different from what the Theory framework intends.
   @Theory
-  public void createKeys_ok(
-      @FromDataPoints("algorithmParam") JwtRsaSsaPkcs1Algorithm algorithm,
-      @FromDataPoints("sizes") int keySize)
+  public void createKeys_ok(@FromDataPoints("algorithmParam") JwtRsaSsaPkcs1Algorithm algorithm)
       throws Exception {
+    int keySize = 2048;
     if (TestUtil.isTsan()) {
       // creating keys is too slow in Tsan.
       // We do not use assume because Theories expects to find something which is not skipped.
@@ -214,8 +214,8 @@ public class JwtRsaSsaPkcs1SignKeyManagerTest {
     int numTests = 5;
     for (int i = 0; i < numTests; i++) {
       JwtRsaSsaPkcs1PrivateKey key = factory.createKey(format);
-      keys.add(TestUtil.hexEncode(key.getQ().toByteArray()));
-      keys.add(TestUtil.hexEncode(key.getP().toByteArray()));
+      keys.add(Hex.encode(key.getQ().toByteArray()));
+      keys.add(Hex.encode(key.getP().toByteArray()));
     }
     assertThat(keys).hasSize(2 * numTests);
   }
@@ -532,9 +532,13 @@ public class JwtRsaSsaPkcs1SignKeyManagerTest {
     goodHeader.addProperty("alg", "RS256");
     goodHeader.addProperty("typ", "typeHeader");
     String goodSignedCompact = generateSignedCompact(rawSigner, goodHeader, payload);
-    verifier.verifyAndDecode(
-        goodSignedCompact,
-        JwtValidator.newBuilder().expectTypeHeader("typeHeader").allowMissingExpiration().build());
+    Object unused =
+        verifier.verifyAndDecode(
+            goodSignedCompact,
+            JwtValidator.newBuilder()
+                .expectTypeHeader("typeHeader")
+                .allowMissingExpiration()
+                .build());
 
     // invalid token with an empty header
     JsonObject emptyHeader = new JsonObject();
@@ -556,7 +560,7 @@ public class JwtRsaSsaPkcs1SignKeyManagerTest {
     unknownKidHeader.addProperty("alg", "RS256");
     unknownKidHeader.addProperty("kid", "unknown");
     String unknownKidSignedCompact = generateSignedCompact(rawSigner, unknownKidHeader, payload);
-    verifier.verifyAndDecode(unknownKidSignedCompact, validator);
+    unused = verifier.verifyAndDecode(unknownKidSignedCompact, validator);
   }
 
   @Test
@@ -590,7 +594,7 @@ public class JwtRsaSsaPkcs1SignKeyManagerTest {
     normalHeader.addProperty("alg", "RS256");
     normalHeader.addProperty("kid", kid);
     String validToken = generateSignedCompact(rawSigner, normalHeader, payload);
-    verifier.verifyAndDecode(validToken, validator);
+    Object unused = verifier.verifyAndDecode(validToken, validator);
 
     // token without kid are rejected, even if they are valid.
     JsonObject headerWithoutKid = new JsonObject();

@@ -11,12 +11,20 @@ load("@tink_java//:tink_java_deps.bzl", "TINK_MAVEN_ARTIFACTS", "tink_java_deps"
 
 tink_java_deps()
 
-# Release from 2022-04-28.
+load("@tink_java//:tink_java_deps_init.bzl", "tink_java_deps_init")
+
+tink_java_deps_init()
+
+# Release from 2022-10-19.
 http_archive(
     name = "io_grpc_grpc_java",
-    sha256 = "c1b80883511ceb1e433fb2d4b2f6d85dca0c62a265a6a3e6695144610d6f65b8",
-    strip_prefix = "grpc-java-1.46.0",
-    url = "https://github.com/grpc/grpc-java/archive/v1.46.0.tar.gz",
+    sha256 = "992f757b022bb40d2db07a4924f169c0abacbbddcae8f32edb99921683fdffe9",
+    strip_prefix = "grpc-java-1.50.2",
+    url = "https://github.com/grpc/grpc-java/archive/v1.50.2.tar.gz",
+    # Replaces `protobuf_java_lite` with `protobuf_javalite`. Protobuf
+    # does not expose a `protobuf_java_lite` target.
+    patches = ["@testing_java//third_party:io_grpc_grpc_java.diff"],
+    patch_args = ["-p1"],
 )
 
 load("@rules_jvm_external//:defs.bzl", "maven_install")
@@ -24,12 +32,11 @@ load("@io_grpc_grpc_java//:repositories.bzl", "IO_GRPC_GRPC_JAVA_ARTIFACTS", "IO
 
 grpc_java_repositories()
 
-load("@com_google_protobuf//:protobuf_deps.bzl", "PROTOBUF_MAVEN_ARTIFACTS", "protobuf_deps")
-
-protobuf_deps()
-
 maven_install(
-    artifacts = TINK_MAVEN_ARTIFACTS + IO_GRPC_GRPC_JAVA_ARTIFACTS + PROTOBUF_MAVEN_ARTIFACTS,
+    artifacts = TINK_MAVEN_ARTIFACTS +
+      IO_GRPC_GRPC_JAVA_ARTIFACTS + [
+        "args4j:args4j:2.33",
+      ],
     generate_compat_repositories = True,
     override_targets = IO_GRPC_GRPC_JAVA_OVERRIDE_TARGETS,
     repositories = [
