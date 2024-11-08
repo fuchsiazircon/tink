@@ -6,6 +6,7 @@ tink_cc_library(
     aead_util.cc
     aead_util.h
   DEPS
+    absl::flat_hash_set
     absl::status
     crypto
     tink::util::errors
@@ -21,6 +22,7 @@ tink_cc_library(
     absl::strings
     tink::subtle::wycheproof_util
     tink::util::statusor
+  TESTONLY
 )
 
 tink_cc_library(
@@ -52,14 +54,12 @@ tink_cc_library(
   DEPS
     tink::aead::internal::aead_util
     absl::status
-    absl::strings
     absl::cord
     crypto
     tink::aead::cord_aead
     tink::internal::ssl_unique_ptr
     tink::subtle::random
     tink::subtle::subtle_util
-    tink::util::errors
     tink::util::secret_data
     tink::util::status
     tink::util::statusor
@@ -74,6 +74,7 @@ tink_cc_library(
     gmock
     absl::strings
     tink::util::statusor
+  TESTONLY
 )
 
 tink_cc_library(
@@ -159,11 +160,10 @@ tink_cc_test(
     tink::aead::internal::wycheproof_aead
     gmock
     absl::flat_hash_set
-    absl::memory
     absl::status
     absl::strings
     absl::span
-    tink::config::tink_fips
+    tink::internal::fips_utils
     tink::internal::ssl_util
     tink::subtle::subtle_util
     tink::util::secret_data
@@ -241,6 +241,7 @@ tink_cc_test(
     absl::span
     tink::config::tink_fips
     tink::internal::ssl_util
+    tink::internal::util
     tink::subtle::subtle_util
     tink::util::secret_data
     tink::util::statusor

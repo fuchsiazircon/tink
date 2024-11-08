@@ -16,81 +16,85 @@
 
 package com.google.crypto.tink.testing;
 
-import com.google.crypto.tink.BinaryKeysetReader;
-import com.google.crypto.tink.CleartextKeysetHandle;
 import com.google.crypto.tink.DeterministicAead;
-import com.google.crypto.tink.KeysetHandle;
+import com.google.crypto.tink.testing.proto.CreationRequest;
+import com.google.crypto.tink.testing.proto.CreationResponse;
 import com.google.crypto.tink.testing.proto.DeterministicAeadDecryptRequest;
 import com.google.crypto.tink.testing.proto.DeterministicAeadDecryptResponse;
 import com.google.crypto.tink.testing.proto.DeterministicAeadEncryptRequest;
 import com.google.crypto.tink.testing.proto.DeterministicAeadEncryptResponse;
 import com.google.crypto.tink.testing.proto.DeterministicAeadGrpc.DeterministicAeadImplBase;
 import com.google.protobuf.ByteString;
-import com.google.protobuf.InvalidProtocolBufferException;
-import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
-import java.io.IOException;
 import java.security.GeneralSecurityException;
 
 /** Implements a gRPC DeterministicAead Testing service. */
 public final class DeterministicAeadServiceImpl extends DeterministicAeadImplBase {
 
-  public DeterministicAeadServiceImpl() throws GeneralSecurityException {
+  public DeterministicAeadServiceImpl() throws GeneralSecurityException {}
+
+  @Override
+  public void create(CreationRequest request, StreamObserver<CreationResponse> responseObserver) {
+    Util.createPrimitiveForRpc(request, responseObserver, DeterministicAead.class);
   }
 
-  /** Encrypts a message. */
+  private DeterministicAeadEncryptResponse encryptDeterministically(
+      DeterministicAeadEncryptRequest request) throws GeneralSecurityException {
+    DeterministicAead daead =
+        Util.parseBinaryProtoKeyset(request.getAnnotatedKeyset())
+            .getPrimitive(DeterministicAead.class);
+    try {
+      byte[] ciphertext =
+          daead.encryptDeterministically(
+              request.getPlaintext().toByteArray(), request.getAssociatedData().toByteArray());
+      return DeterministicAeadEncryptResponse.newBuilder()
+          .setCiphertext(ByteString.copyFrom(ciphertext))
+          .build();
+    } catch (GeneralSecurityException e) {
+      return DeterministicAeadEncryptResponse.newBuilder().setErr(e.toString()).build();
+    }
+  }
+
   @Override
   public void encryptDeterministically(
       DeterministicAeadEncryptRequest request,
       StreamObserver<DeterministicAeadEncryptResponse> responseObserver) {
-    DeterministicAeadEncryptResponse response;
     try {
-      KeysetHandle keysetHandle =
-          CleartextKeysetHandle.read(
-              BinaryKeysetReader.withBytes(request.getKeyset().toByteArray()));
-      DeterministicAead daead = keysetHandle.getPrimitive(DeterministicAead.class);
-      byte[] ciphertext =
-          daead.encryptDeterministically(
-              request.getPlaintext().toByteArray(), request.getAssociatedData().toByteArray());
-      response =
-          DeterministicAeadEncryptResponse.newBuilder()
-              .setCiphertext(ByteString.copyFrom(ciphertext))
-              .build();
-    } catch (GeneralSecurityException | InvalidProtocolBufferException e)  {
-      response = DeterministicAeadEncryptResponse.newBuilder().setErr(e.toString()).build();
-    } catch (IOException e) {
-      responseObserver.onError(Status.UNKNOWN.withDescription(e.getMessage()).asException());
-      return;
+      DeterministicAeadEncryptResponse response = encryptDeterministically(request);
+      responseObserver.onNext(response);
+      responseObserver.onCompleted();
+    } catch (Exception e) {
+      responseObserver.onError(e);
     }
-    responseObserver.onNext(response);
-    responseObserver.onCompleted();
   }
 
-  /** Decrypts a message. */
+  private DeterministicAeadDecryptResponse decryptDeterministically(
+      DeterministicAeadDecryptRequest request) throws GeneralSecurityException {
+    DeterministicAead daead =
+        Util.parseBinaryProtoKeyset(request.getAnnotatedKeyset())
+            .getPrimitive(DeterministicAead.class);
+    try {
+      byte[] plaintext =
+          daead.decryptDeterministically(
+              request.getCiphertext().toByteArray(), request.getAssociatedData().toByteArray());
+      return DeterministicAeadDecryptResponse.newBuilder()
+          .setPlaintext(ByteString.copyFrom(plaintext))
+          .build();
+    } catch (GeneralSecurityException e) {
+      return DeterministicAeadDecryptResponse.newBuilder().setErr(e.toString()).build();
+    }
+  }
+
   @Override
   public void decryptDeterministically(
       DeterministicAeadDecryptRequest request,
       StreamObserver<DeterministicAeadDecryptResponse> responseObserver) {
-    DeterministicAeadDecryptResponse response;
     try {
-      KeysetHandle keysetHandle =
-          CleartextKeysetHandle.read(
-              BinaryKeysetReader.withBytes(request.getKeyset().toByteArray()));
-      DeterministicAead daead = keysetHandle.getPrimitive(DeterministicAead.class);
-      byte[] plaintext =
-          daead.decryptDeterministically(
-              request.getCiphertext().toByteArray(), request.getAssociatedData().toByteArray());
-      response =
-          DeterministicAeadDecryptResponse.newBuilder()
-              .setPlaintext(ByteString.copyFrom(plaintext))
-              .build();
-    } catch (GeneralSecurityException | InvalidProtocolBufferException e) {
-      response = DeterministicAeadDecryptResponse.newBuilder().setErr(e.toString()).build();
-    } catch (IOException e) {
-      responseObserver.onError(Status.UNKNOWN.withDescription(e.getMessage()).asException());
-      return;
+      DeterministicAeadDecryptResponse response = decryptDeterministically(request);
+      responseObserver.onNext(response);
+      responseObserver.onCompleted();
+    } catch (Exception e) {
+      responseObserver.onError(e);
     }
-    responseObserver.onNext(response);
-    responseObserver.onCompleted();
   }
 }

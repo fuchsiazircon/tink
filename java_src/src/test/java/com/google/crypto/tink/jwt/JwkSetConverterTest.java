@@ -20,9 +20,16 @@ import static com.google.common.truth.Truth.assertThat;
 import static org.junit.Assert.assertThrows;
 
 import com.google.crypto.tink.CleartextKeysetHandle;
+import com.google.crypto.tink.InsecureSecretKeyAccess;
 import com.google.crypto.tink.JsonKeysetReader;
 import com.google.crypto.tink.KeyTemplates;
 import com.google.crypto.tink.KeysetHandle;
+import com.google.crypto.tink.TinkJsonProtoKeysetFormat;
+import com.google.crypto.tink.TinkProtoKeysetFormat;
+import com.google.crypto.tink.proto.KeyData;
+import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
+import com.google.crypto.tink.proto.KeyStatusType;
+import com.google.crypto.tink.proto.Keyset;
 import com.google.crypto.tink.proto.KeysetInfo;
 import com.google.crypto.tink.proto.OutputPrefixType;
 import com.google.crypto.tink.testing.TestUtil;
@@ -30,7 +37,7 @@ import com.google.crypto.tink.tinkkey.KeyAccess;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import java.io.IOException;
+import com.google.protobuf.ByteString;
 import java.security.GeneralSecurityException;
 import java.util.HashSet;
 import org.junit.Before;
@@ -58,8 +65,8 @@ public final class JwkSetConverterTest {
       "{\"keys\":[{"
           + "\"kty\":\"EC\","
           + "\"crv\":\"P-256\","
-          + "\"x\":\"EM8jrqGMse-PGZQnafIcgEOZ061DiA-y9aBhiBnSDKA\","
-          + "\"y\":\"UxCtK0wAqQG_e5vpr7SSgJNKt5h4z3FGZtAuBLng1uE\","
+          + "\"x\":\"ABDPI66hjLHvjxmUJ2nyHIBDmdOtQ4gPsvWgYYgZ0gyg\","
+          + "\"y\":\"AFMQrStMAKkBv3ub6a-0koCTSreYeM9xRmbQLgS54Nbh\","
           + "\"use\":\"sig\",\"alg\":\"ES256\",\"key_ops\":[\"verify\"]}]}";
 
   private static final String ES256_KEYSET_TINK =
@@ -73,8 +80,8 @@ public final class JwkSetConverterTest {
       "{\"keys\":[{"
           + "\"kty\":\"EC\","
           + "\"crv\":\"P-256\","
-          + "\"x\":\"EM8jrqGMse-PGZQnafIcgEOZ061DiA-y9aBhiBnSDKA\","
-          + "\"y\":\"UxCtK0wAqQG_e5vpr7SSgJNKt5h4z3FGZtAuBLng1uE\","
+          + "\"x\":\"ABDPI66hjLHvjxmUJ2nyHIBDmdOtQ4gPsvWgYYgZ0gyg\","
+          + "\"y\":\"AFMQrStMAKkBv3ub6a-0koCTSreYeM9xRmbQLgS54Nbh\","
           + "\"use\":\"sig\",\"alg\":\"ES256\",\"key_ops\":[\"verify\"],"
           + "\"kid\":\"ENgjPA\"}]}";
 
@@ -88,7 +95,7 @@ public final class JwkSetConverterTest {
   private static final String ES384_JWK_SET =
       "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-384\","
           + "\"x\":\"ANKO9aKGgoaavieUO4j8qS-4-8Rmv4HhtTQy5dBBeDI0wYCkWbaJN6i2_ssJKwbeZA\","
-          + "\"y\":\"QcgwbHjBr5jzJ4lBYyJKm6Sk8zuM_0aprKRlBDYZj80uD-f34Em2e2C8WEbmBYtO\","
+          + "\"y\":\"AEHIMGx4wa-Y8yeJQWMiSpukpPM7jP9GqaykZQQ2GY_NLg_n9-BJtntgvFhG5gWLTg\","
           + "\"use\":\"sig\",\"alg\":\"ES384\",\"key_ops\":[\"verify\"]}]}";
 
   private static final String ES512_KEYSET =
@@ -101,10 +108,8 @@ public final class JwkSetConverterTest {
           + "},\"status\":\"ENABLED\",\"keyId\":1570200439,\"outputPrefixType\":\"RAW\"}]}";
   private static final String ES512_JWK_SET =
       "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-521\","
-          + "\"x\":\"ARXefB5F6PpnX9o9OoKRzW1CVrl5Ujrz6p_BHWQH_BcK5gIHmi1quGiZS3rgVqH_xON_RYkcxnIWvz"
-          + "pFSK2JFCbV\","
-          + "\"y\":\"ATht_NOX8RcbaEr1MaH-0BFTaepvpTzSfQ04C2P8VCoURB3GeVKk4VQh8O_KLSYfX-58bqEnaZ0G7W"
-          + "9qjHa2ols2\","
+          + "\"x\":\"AAEV3nweRej6Z1_aPTqCkc1tQla5eVI68-qfwR1kB_wXCuYCB5otarhomUt64Fah_8Tjf0WJHMZyFr86RUitiRQm1Q\","
+          + "\"y\":\"AAE4bfzTl_EXG2hK9TGh_tARU2nqb6U80n0NOAtj_FQqFEQdxnlSpOFUIfDvyi0mH1_ufG6hJ2mdBu1vaox2tqJbNg\","
           + "\"use\":\"sig\",\"alg\":\"ES512\",\"key_ops\":[\"verify\"]}]}";
 
   private static final String RS256_KEYSET =
@@ -325,8 +330,8 @@ public final class JwkSetConverterTest {
       "{\"keys\":[{"
           + "\"kty\":\"EC\","
           + "\"crv\":\"P-256\","
-          + "\"x\":\"EM8jrqGMse-PGZQnafIcgEOZ061DiA-y9aBhiBnSDKA\","
-          + "\"y\":\"UxCtK0wAqQG_e5vpr7SSgJNKt5h4z3FGZtAuBLng1uE\","
+          + "\"x\":\"ABDPI66hjLHvjxmUJ2nyHIBDmdOtQ4gPsvWgYYgZ0gyg\","
+          + "\"y\":\"AFMQrStMAKkBv3ub6a-0koCTSreYeM9xRmbQLgS54Nbh\","
           + "\"use\":\"sig\",\"alg\":\"ES256\",\"key_ops\":[\"verify\"]},"
           + "{\"kty\":\"RSA\","
           + "\"n\":\"AJLKZN-5Rgal5jz6tgi-SnQ3kce8RYk2naS943OJ12qn7QraTOqhMX63NiS2iLJ8KcHxjApX3v2pSL"
@@ -335,7 +340,6 @@ public final class JwkSetConverterTest {
           + "EdUgU3ttAbdQJqWQ09g5n5pW_0NVBY4_xdwu-zQjUN-OGXABCONh2ProoIcuRnSkERzKE09Ts8gxvdAAY4IEKg"
           + "xlvs188\","
           + "\"e\":\"AQAB\",\"use\":\"sig\",\"alg\":\"RS256\",\"key_ops\":[\"verify\"]}]}";
-
 
   private static void assertEqualJwkSets(String jwkSet1, String jwkSet2) throws Exception {
     // Consider these strings equal, if their equal after parsing them.
@@ -368,7 +372,8 @@ public final class JwkSetConverterTest {
   }
 
   private static String convertToJwkSet(String jsonKeyset) throws Exception {
-    KeysetHandle handle = CleartextKeysetHandle.read(JsonKeysetReader.withString(jsonKeyset));
+    KeysetHandle handle =
+        TinkJsonProtoKeysetFormat.parseKeyset(jsonKeyset, InsecureSecretKeyAccess.get());
     return JwkSetConverter.fromPublicKeysetHandle(handle);
   }
 
@@ -541,19 +546,19 @@ public final class JwkSetConverterTest {
   @Test
   public void primaryKeyIdMissing_fromPublicKeysetHandleSuccess() throws Exception {
     String keyset = ES256_KEYSET.replace("\"primaryKeyId\":282600252,", "");
-    assertEqualJwkSets(convertToJwkSet(keyset), ES256_JWK_SET);
+    assertThrows(GeneralSecurityException.class, () -> convertToJwkSet(keyset));
   }
 
   @Test
   public void legacyEcdsaKeysets_fromPublicKeysetHandleFails() throws Exception {
     String keyset = ES256_KEYSET.replace("RAW", "LEGACY");
-    assertThrows(IOException.class, () -> convertToJwkSet(keyset));
+    assertThrows(GeneralSecurityException.class, () -> convertToJwkSet(keyset));
   }
 
   @Test
   public void crunchyEcdsaKeysets_fromPublicKeysetHandleFails() throws Exception {
     String keyset = ES256_KEYSET.replace("RAW", "CRUNCHY");
-    assertThrows(IOException.class, () -> convertToJwkSet(keyset));
+    assertThrows(GeneralSecurityException.class, () -> convertToJwkSet(keyset));
   }
 
   @Test
@@ -570,25 +575,47 @@ public final class JwkSetConverterTest {
   @Test
   public void legacyRsaSsaPkcs1Keysets_fromPublicKeysetHandleFails() throws Exception {
     String keyset = RS256_KEYSET.replace("RAW", "LEGACY");
-    assertThrows(IOException.class, () -> convertToJwkSet(keyset));
+    assertThrows(GeneralSecurityException.class, () -> convertToJwkSet(keyset));
   }
 
   @Test
   public void crunchyRsaSsaPkcs1Keysets_fromPublicKeysetHandleFails() throws Exception {
     String keyset = RS256_KEYSET.replace("RAW", "CRUNCHY");
-    assertThrows(IOException.class, () -> convertToJwkSet(keyset));
+    assertThrows(GeneralSecurityException.class, () -> convertToJwkSet(keyset));
   }
 
   @Test
   public void legacyRsaSsaPssKeysets_fromPublicKeysetHandleFails() throws Exception {
     String keyset = PS256_KEYSET.replace("RAW", "LEGACY");
-    assertThrows(IOException.class, () -> convertToJwkSet(keyset));
+    assertThrows(GeneralSecurityException.class, () -> convertToJwkSet(keyset));
   }
 
   @Test
   public void crunchyRsaSsaPssKeysets_fromPublicKeysetHandleFails() throws Exception {
     String keyset = PS256_KEYSET.replace("RAW", "CRUNCHY");
-    assertThrows(IOException.class, () -> convertToJwkSet(keyset));
+    assertThrows(GeneralSecurityException.class, () -> convertToJwkSet(keyset));
+  }
+
+  @Test
+  public void fromPublicKeysetHandle_throwsOnInvalidKeysetHandle() throws Exception {
+    Keyset keyset =
+        Keyset.newBuilder()
+            .setPrimaryKeyId(1)
+            .addKey(
+                Keyset.Key.newBuilder()
+                    .setKeyId(1)
+                    // Keysets with unknown status are not parsed properly and will throw unchecked
+                    // at getAt()
+                    .setStatus(KeyStatusType.UNKNOWN_STATUS)
+                    .setKeyData(
+                        KeyData.newBuilder()
+                            .setTypeUrl("somenonexistenttypeurl")
+                            .setKeyMaterialType(KeyMaterialType.ASYMMETRIC_PUBLIC)
+                            .setValue(ByteString.EMPTY)))
+            .build();
+    KeysetHandle handle = TinkProtoKeysetFormat.parseKeysetWithoutSecret(keyset.toByteArray());
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.fromPublicKeysetHandle(handle));
   }
 
   @Test
@@ -603,7 +630,7 @@ public final class JwkSetConverterTest {
             + "\"alg\":\"ES256\""
             + "}]}";
     // ignore returned value, we only test that it worked.
-    JwkSetConverter.toPublicKeysetHandle(jwksString);
+    Object unused = JwkSetConverter.toPublicKeysetHandle(jwksString);
   }
 
   @Test
@@ -639,7 +666,7 @@ public final class JwkSetConverterTest {
             + "\"key_ops\":[\"verify\"]"
             + "}]}";
     // ignore returned value, we only test that it worked.
-    JwkSetConverter.toPublicKeysetHandle(jwksString);
+    Object unused = JwkSetConverter.toPublicKeysetHandle(jwksString);
   }
 
   @Test
@@ -654,7 +681,8 @@ public final class JwkSetConverterTest {
             + "\"use\":\"sig\","
             + "\"key_ops\":[\"verify\"]"
             + "}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
   }
 
   @Test
@@ -669,7 +697,8 @@ public final class JwkSetConverterTest {
             + "\"alg\":\"ES256\","
             + "\"key_ops\":[\"verify\"]"
             + "}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
   }
 
   @Test
@@ -684,29 +713,12 @@ public final class JwkSetConverterTest {
             + "\"alg\":\"ES256\","
             + "\"key_ops\":[\"verify\"]"
             + "}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
-  }
-
-  @Test
-  public void ecdsaWithSmallX_getPrimitiveFails() throws Exception {
-    String jwksString =
-        "{"
-            + "\"keys\":[{"
-            + "\"kty\":\"EC\","
-            + "\"crv\":\"P-256\","
-            + "\"x\":\"AAAwOQ\","
-            + "\"y\":\"b22m_Y4sT-jUJSxBVqjrW_DxWyBLopxYHTuFVfx70ZI\","
-            + "\"use\":\"sig\","
-            + "\"alg\":\"ES256\","
-            + "\"key_ops\":[\"verify\"]"
-            + "}]}";
-    KeysetHandle handle = JwkSetConverter.toPublicKeysetHandle(jwksString);
     assertThrows(
-        GeneralSecurityException.class, () -> handle.getPrimitive(JwtPublicKeyVerify.class));
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
   }
 
   @Test
-  public void ecdsaWithSmallY_getPrimitiveFails() throws Exception {
+  public void ecdsa_pointNotOnCurve_getPrimitiveFails() throws Exception {
     String jwksString =
         "{"
             + "\"keys\":[{"
@@ -718,9 +730,8 @@ public final class JwkSetConverterTest {
             + "\"alg\":\"ES256\","
             + "\"key_ops\":[\"verify\"]"
             + "}]}";
-    KeysetHandle handle = JwkSetConverter.toPublicKeysetHandle(jwksString);
     assertThrows(
-        GeneralSecurityException.class, () -> handle.getPrimitive(JwtPublicKeyVerify.class));
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
   }
 
   @Test
@@ -736,7 +747,8 @@ public final class JwkSetConverterTest {
             + "\"alg\":\"ES256\","
             + "\"key_ops\":[\"verify\"]"
             + "}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
   }
 
   @Test
@@ -752,7 +764,8 @@ public final class JwkSetConverterTest {
             + "\"alg\":\"ES256\","
             + "\"key_ops\":[\"verify\"]"
             + "}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
   }
 
   @Test
@@ -768,7 +781,8 @@ public final class JwkSetConverterTest {
             + "\"alg\":\"ES256\","
             + "\"key_ops\":[\"verify\"]"
             + "}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
   }
 
   @Test
@@ -784,7 +798,8 @@ public final class JwkSetConverterTest {
             + "\"alg\":\"ES256\","
             + "\"key_ops\":[\"invalid\"]"
             + "}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
   }
 
   @Test
@@ -800,7 +815,8 @@ public final class JwkSetConverterTest {
             + "\"alg\":\"ES256\","
             + "\"key_ops\":\"verify\""
             + "}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
   }
 
   @Test
@@ -814,11 +830,11 @@ public final class JwkSetConverterTest {
             + "2oFr3AwKBYDHvsc\","
             + "\"e\":\"AQAB\",\"alg\":\"RS256\"}]}";
     // ignore returned value, we only test that it worked.
-    JwkSetConverter.toPublicKeysetHandle(jwksString);
+    Object unused = JwkSetConverter.toPublicKeysetHandle(jwksString);
 
     String psJwksString = jwksString.replace("RS256", "PS256");
     // ignore returned value, we only test that it worked.
-    JwkSetConverter.toPublicKeysetHandle(psJwksString);
+    unused = JwkSetConverter.toPublicKeysetHandle(psJwksString);
   }
 
   @Test
@@ -833,11 +849,11 @@ public final class JwkSetConverterTest {
             + "\"unknown\":1234,"
             + "\"e\":\"AQAB\",\"use\":\"sig\",\"alg\":\"RS256\",\"key_ops\":[\"verify\"]}]}";
     // ignore returned value, we only test that it worked.
-    JwkSetConverter.toPublicKeysetHandle(jwksString);
+    Object unused = JwkSetConverter.toPublicKeysetHandle(jwksString);
 
     String psJwksString = jwksString.replace("RS256", "PS256");
     // ignore returned value, we only test that it worked.
-    JwkSetConverter.toPublicKeysetHandle(psJwksString);
+    unused = JwkSetConverter.toPublicKeysetHandle(psJwksString);
   }
 
   @Test
@@ -896,7 +912,8 @@ public final class JwkSetConverterTest {
             + "azfkIogKMV7Xk0aw6nCW6h49BYuIu3TVjiToLEu5kX0z501whcCI8SA1tlicl7CzOCvVF70vg03RAB5vZQWY"
             + "2oFr3AwKBYDHvsc\","
             + "\"e\":\"AQAB\",\"use\":\"sig\",\"key_ops\":[\"verify\"]}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
   }
 
   @Test
@@ -909,10 +926,12 @@ public final class JwkSetConverterTest {
             + "azfkIogKMV7Xk0aw6nCW6h49BYuIu3TVjiToLEu5kX0z501whcCI8SA1tlicl7CzOCvVF70vg03RAB5vZQWY"
             + "2oFr3AwKBYDHvsc\","
             + "\"e\":\"AQAB\",\"use\":\"sig\",\"alg\":\"RS256\",\"key_ops\":[\"verify\"]}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
 
     String psJwksString = jwksString.replace("RS256", "PS256");
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(psJwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(psJwksString));
   }
 
   @Test
@@ -941,10 +960,12 @@ public final class JwkSetConverterTest {
             + "azfkIogKMV7Xk0aw6nCW6h49BYuIu3TVjiToLEu5kX0z501whcCI8SA1tlicl7CzOCvVF70vg03RAB5vZQWY"
             + "2oFr3AwKBYDHvsc\","
             + "\"e\":\"AQAB\",\"use\":\"sig\",\"alg\":\"RS256\",\"key_ops\":[\"verify\"]}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
 
     String psJwksString = jwksString.replace("RS256", "PS256");
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(psJwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(psJwksString));
   }
 
   @Test
@@ -957,10 +978,12 @@ public final class JwkSetConverterTest {
             + "azfkIogKMV7Xk0aw6nCW6h49BYuIu3TVjiToLEu5kX0z501whcCI8SA1tlicl7CzOCvVF70vg03RAB5vZQWY"
             + "2oFr3AwKBYDHvsc\","
             + "\"e\":\"AQAB\",\"use\":\"invalid\",\"alg\":\"RS256\",\"key_ops\":[\"verify\"]}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
 
     String psJwksString = jwksString.replace("RS256", "PS256");
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(psJwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(psJwksString));
   }
 
   @Test
@@ -973,10 +996,12 @@ public final class JwkSetConverterTest {
             + "azfkIogKMV7Xk0aw6nCW6h49BYuIu3TVjiToLEu5kX0z501whcCI8SA1tlicl7CzOCvVF70vg03RAB5vZQWY"
             + "2oFr3AwKBYDHvsc\","
             + "\"e\":\"AQAB\",\"use\":\"sig\",\"alg\":\"RS256\",\"key_ops\":[\"invalid\"]}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
 
     String psJwksString = jwksString.replace("RS256", "PS256");
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(psJwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(psJwksString));
   }
 
   @Test
@@ -989,10 +1014,12 @@ public final class JwkSetConverterTest {
             + "azfkIogKMV7Xk0aw6nCW6h49BYuIu3TVjiToLEu5kX0z501whcCI8SA1tlicl7CzOCvVF70vg03RAB5vZQWY"
             + "2oFr3AwKBYDHvsc\","
             + "\"e\":\"AQAB\",\"use\":\"sig\",\"alg\":\"RS256\",\"key_ops\":\"verify\"}]}";
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(jwksString));
 
     String psJwksString = jwksString.replace("RS256", "PS256");
-    assertThrows(IOException.class, () -> JwkSetConverter.toPublicKeysetHandle(psJwksString));
+    assertThrows(
+        GeneralSecurityException.class, () -> JwkSetConverter.toPublicKeysetHandle(psJwksString));
   }
 
 

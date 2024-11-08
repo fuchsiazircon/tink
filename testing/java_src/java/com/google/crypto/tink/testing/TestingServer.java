@@ -16,12 +16,12 @@
 
 package com.google.crypto.tink.testing;
 
-
-
 import com.google.crypto.tink.KmsClients;
 import com.google.crypto.tink.aead.AeadConfig;
 import com.google.crypto.tink.daead.DeterministicAeadConfig;
 import com.google.crypto.tink.hybrid.HybridConfig;
+import com.google.crypto.tink.integration.awskms.AwsKmsClient;
+import com.google.crypto.tink.integration.gcpkms.GcpKmsClient;
 import com.google.crypto.tink.jwt.JwtMacConfig;
 import com.google.crypto.tink.jwt.JwtSignatureConfig;
 import com.google.crypto.tink.mac.MacConfig;
@@ -32,26 +32,38 @@ import io.grpc.ServerBuilder;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.Security;
+import java.util.Optional;
 import org.conscrypt.Conscrypt;
+import org.kohsuke.args4j.CmdLineException;
+import org.kohsuke.args4j.CmdLineParser;
+import org.kohsuke.args4j.Option;
 
-/**
- * Starts a server with Tink testing services.
- */
+/** Starts a server with Tink testing services. */
 public final class TestingServer {
 
-  private TestingServer() {
-    // no instances
-  }
+  @Option(name = "--port", usage = "The service port")
+  private int port;
 
-  public static void main(String[] args)
-      throws InterruptedException, GeneralSecurityException, IOException {
+  @Option(name = "--gcp_credentials_path", usage = "Google Cloud KMS credentials path")
+  private String gcpCredentialsPath;
 
-    if ((args.length != 2) || !args[0].equals("--port")) {
-      System.out.println("Usage: TestingServer --port <port>");
-      System.exit(1);
-    }
-    int port = Integer.parseInt(args[1]);
+  @Option(
+      name = "--gcp_key_uri",
+      usage =
+          "Google Cloud KMS key URL of the form:"
+              + " gcp-kms://projects/*/locations/*/keyRings/*/cryptoKeys/*.")
+  private String gcpKeyUri;
 
+  @Option(name = "--aws_credentials_path", usage = "AWS KMS credentials path")
+  private String awsCredentialsPath;
+
+  @Option(
+      name = "--aws_key_uri",
+      usage =
+          "AWS KMS key URL of the form: aws-kms://arn:aws:kms:<region>:<account-id>:key/<key-id>.")
+  private String awsKeyUri;
+
+  public void run() throws InterruptedException, GeneralSecurityException, IOException {
     installConscrypt();
     AeadConfig.register();
     DeterministicAeadConfig.register();
@@ -62,6 +74,8 @@ public final class TestingServer {
     PrfConfig.register();
     SignatureConfig.register();
     StreamingAeadConfig.register();
+    GcpKmsClient.register(Optional.ofNullable(gcpKeyUri), Optional.of(gcpCredentialsPath));
+    AwsKmsClient.register(Optional.ofNullable(awsKeyUri), Optional.of(awsCredentialsPath));
 
     System.out.println("Start server on port " + port);
     KmsClients.add(new FakeKmsClient());
@@ -79,6 +93,20 @@ public final class TestingServer {
         .build()
         .start()
         .awaitTermination();
+  }
+
+  public static void main(String[] args)
+      throws InterruptedException, GeneralSecurityException, IOException {
+
+    TestingServer server = new TestingServer();
+    CmdLineParser parser = new CmdLineParser(server);
+    try {
+      parser.parseArgument(args);
+    } catch (CmdLineException e) {
+      System.err.println("TestingServer [options...] arguments...");
+      parser.printUsage(System.err);
+    }
+    server.run();
   }
 
   private static void installConscrypt() {

@@ -16,28 +16,21 @@
 
 package com.google.crypto.tink.jwt;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
-
+import com.google.crypto.tink.KeyStatus;
 import com.google.crypto.tink.KeysetHandle;
-import com.google.crypto.tink.KeysetManager;
-import com.google.crypto.tink.KeysetWriter;
-import com.google.crypto.tink.proto.EncryptedKeyset;
+import com.google.crypto.tink.internal.BigIntegerEncoding;
+import com.google.crypto.tink.internal.MutableSerializationRegistry;
+import com.google.crypto.tink.internal.ProtoKeySerialization;
 import com.google.crypto.tink.proto.JwtEcdsaAlgorithm;
 import com.google.crypto.tink.proto.JwtEcdsaPublicKey;
 import com.google.crypto.tink.proto.JwtRsaSsaPkcs1Algorithm;
 import com.google.crypto.tink.proto.JwtRsaSsaPkcs1PublicKey;
 import com.google.crypto.tink.proto.JwtRsaSsaPssAlgorithm;
 import com.google.crypto.tink.proto.JwtRsaSsaPssPublicKey;
-import com.google.crypto.tink.proto.KeyData;
 import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
-import com.google.crypto.tink.proto.KeyStatusType;
-import com.google.crypto.tink.proto.Keyset;
-import com.google.crypto.tink.proto.KeysetInfo;
 import com.google.crypto.tink.proto.OutputPrefixType;
 import com.google.crypto.tink.subtle.Base64;
 import com.google.crypto.tink.tinkkey.KeyAccess;
-import com.google.crypto.tink.tinkkey.KeyHandle;
-import com.google.crypto.tink.tinkkey.internal.ProtoKey;
 import com.google.errorprone.annotations.InlineMe;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -47,12 +40,14 @@ import com.google.gson.internal.Streams;
 import com.google.gson.stream.JsonReader;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
-import java.io.ByteArrayOutputStream;
+import com.google.protobuf.InvalidProtocolBufferException;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.io.StringReader;
+import java.math.BigInteger;
+import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
 import java.util.Optional;
+import javax.annotation.Nullable;
 
 /**
  * Provides functions to import and export public Json Web Key (JWK) sets.
@@ -70,9 +65,45 @@ public final class JwkSetConverter {
    */
   public static String fromPublicKeysetHandle(KeysetHandle handle)
       throws IOException, GeneralSecurityException {
-    ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-    handle.writeNoSecret(new JwkSetWriter(outputStream));
-    return outputStream.toString();
+    // Check validity of the keyset handle before calling "getAt".
+    // See comments in {@link KeysetHandle#Entry#getAt}.
+    handle = KeysetHandle.newBuilder(handle).build();
+    // We never throw a IOException anymore, but keep it in the interface for compatibility.
+    JsonArray keys = new JsonArray();
+    for (int i = 0; i < handle.size(); i++) {
+      KeysetHandle.Entry entry = handle.getAt(i);
+      if (entry.getStatus() != KeyStatus.ENABLED) {
+        continue;
+      }
+      ProtoKeySerialization protoKeySerialization =
+          MutableSerializationRegistry.globalInstance()
+              .serializeKey(entry.getKey(), ProtoKeySerialization.class, /* access= */ null);
+
+      if ((protoKeySerialization.getOutputPrefixType() != OutputPrefixType.RAW)
+          && (protoKeySerialization.getOutputPrefixType() != OutputPrefixType.TINK)) {
+        throw new GeneralSecurityException("only OutputPrefixType RAW and TINK are supported");
+      }
+      if (protoKeySerialization.getKeyMaterialType() != KeyMaterialType.ASYMMETRIC_PUBLIC) {
+        throw new GeneralSecurityException("only public keys can be converted");
+      }
+      switch (protoKeySerialization.getTypeUrl()) {
+        case JWT_ECDSA_PUBLIC_KEY_URL:
+          keys.add(convertJwtEcdsaKey(protoKeySerialization));
+          break;
+        case JWT_RSA_SSA_PKCS1_PUBLIC_KEY_URL:
+          keys.add(convertJwtRsaSsaPkcs1(protoKeySerialization));
+          break;
+        case JWT_RSA_SSA_PSS_PUBLIC_KEY_URL:
+          keys.add(convertJwtRsaSsaPss(protoKeySerialization));
+          break;
+        default:
+          throw new GeneralSecurityException(
+              String.format("key type %s is not supported", protoKeySerialization.getTypeUrl()));
+      }
+    }
+    JsonObject jwkSet = new JsonObject();
+    jwkSet.add("keys", keys);
+    return jwkSet.toString();
   }
 
   /**
@@ -84,44 +115,46 @@ public final class JwkSetConverter {
    */
   public static KeysetHandle toPublicKeysetHandle(String jwkSet)
       throws IOException, GeneralSecurityException {
+    // We never throw a IOException anymore, but keep it in the interface for compatibility.
     JsonObject jsonKeyset;
     try {
       JsonReader jsonReader = new JsonReader(new StringReader(jwkSet));
       jsonReader.setLenient(false);
       jsonKeyset = Streams.parse(jsonReader).getAsJsonObject();
     } catch (IllegalStateException | JsonParseException | StackOverflowError ex) {
-      throw new IOException("JWK set is invalid JSON", ex);
+      throw new GeneralSecurityException("JWK set is invalid JSON", ex);
     }
-    KeysetManager manager = KeysetManager.withEmptyKeyset();
+    KeysetHandle.Builder builder = KeysetHandle.newBuilder();
     JsonArray jsonKeys = jsonKeyset.get("keys").getAsJsonArray();
     for (JsonElement element : jsonKeys) {
       JsonObject jsonKey = element.getAsJsonObject();
       String algPrefix = getStringItem(jsonKey, "alg").substring(0, 2);
-      KeyData keyData;
+      ProtoKeySerialization keySerialization;
       switch (algPrefix) {
         case "RS":
-          keyData = convertToRsaSsaPkcs1Key(jsonKey);
+          keySerialization = convertToRsaSsaPkcs1Key(jsonKey);
           break;
         case "PS":
-          keyData = convertToRsaSsaPssKey(jsonKey);
+          keySerialization = convertToRsaSsaPssKey(jsonKey);
           break;
         case "ES":
-          keyData = convertToEcdsaKey(jsonKey);
+          keySerialization = convertToEcdsaKey(jsonKey);
           break;
         default:
-          throw new IOException("unexpected alg value: " + getStringItem(jsonKey, "alg"));
+          throw new GeneralSecurityException(
+              "unexpected alg value: " + getStringItem(jsonKey, "alg"));
       }
-      manager.add(
-          KeyHandle.createFromKey(
-              new ProtoKey(keyData, com.google.crypto.tink.KeyTemplate.OutputPrefixType.RAW),
-              KeyAccess.publicAccess()));
+      builder.addEntry(
+          KeysetHandle.importKey(
+                  MutableSerializationRegistry.globalInstance()
+                      .parseKeyWithLegacyFallback(keySerialization, null))
+              .withRandomId());
     }
-    KeysetInfo info = manager.getKeysetHandle().getKeysetInfo();
-    if (info.getKeyInfoCount() <= 0) {
-      throw new IOException("empty keyset");
+    if (builder.size() <= 0) {
+      throw new GeneralSecurityException("empty keyset");
     }
-    manager.setPrimary(info.getKeyInfo(0).getKeyId());
-    return manager.getKeysetHandle();
+    builder.getAt(0).makePrimary();
+    return builder.build();
   }
 
   private static final String JWT_ECDSA_PUBLIC_KEY_URL =
@@ -131,226 +164,205 @@ public final class JwkSetConverter {
   private static final String JWT_RSA_SSA_PSS_PUBLIC_KEY_URL =
       "type.googleapis.com/google.crypto.tink.JwtRsaSsaPssPublicKey";
 
-  private static final class JwkSetWriter implements KeysetWriter {
-
-    private final OutputStream outputStream;
-
-    private JwkSetWriter(OutputStream outputStream) {
-      this.outputStream = outputStream;
+  private static Optional<String> getKid(@Nullable Integer idRequirement) {
+    if (idRequirement == null) {
+      return Optional.empty();
     }
-
-    @Override
-    public void write(Keyset keyset) throws IOException {
-      JsonObject jwkSet;
-      try {
-        jwkSet = convertKeyset(keyset);
-      } catch (GeneralSecurityException exception) {
-        throw new IOException(exception);
-      }
-      outputStream.write(jwkSet.toString().getBytes(UTF_8));
-    }
-
-    @Override
-    public void write(EncryptedKeyset keyset) {
-      throw new UnsupportedOperationException("EncryptedKeyset are not implemented");
-    }
-
-    private static JsonObject convertKeyset(Keyset keyset)
-        throws IOException, GeneralSecurityException {
-      JsonArray keys = new JsonArray();
-      for (Keyset.Key key : keyset.getKeyList()) {
-        if (key.getStatus() != KeyStatusType.ENABLED) {
-          continue;
-        }
-        if (key.getKeyData().getKeyMaterialType() != KeyMaterialType.ASYMMETRIC_PUBLIC) {
-          throw new GeneralSecurityException("only public keys can be converted");
-        }
-        if ((key.getOutputPrefixType() != OutputPrefixType.RAW)
-            && (key.getOutputPrefixType() != OutputPrefixType.TINK)) {
-          throw new GeneralSecurityException("only OutputPrefixType RAW and TINK are supported");
-        }
-        switch (key.getKeyData().getTypeUrl()) {
-          case JWT_ECDSA_PUBLIC_KEY_URL:
-            keys.add(convertJwtEcdsaKey(key));
-            break;
-          case JWT_RSA_SSA_PKCS1_PUBLIC_KEY_URL:
-            keys.add(convertJwtRsaSsaPkcs1(key));
-            break;
-          case JWT_RSA_SSA_PSS_PUBLIC_KEY_URL:
-            keys.add(convertJwtRsaSsaPss(key));
-            break;
-          default:
-            throw new GeneralSecurityException(
-                String.format("key type %s is not supported", key.getKeyData().getTypeUrl()));
-        }
-      }
-      JsonObject jwkSet = new JsonObject();
-      jwkSet.add("keys", keys);
-      return jwkSet;
-    }
-
-    private static JsonObject convertJwtEcdsaKey(Keyset.Key key)
-        throws IOException, GeneralSecurityException {
-      JwtEcdsaPublicKey jwtEcdsaPublicKey =
-          JwtEcdsaPublicKey.parseFrom(
-              key.getKeyData().getValue(), ExtensionRegistryLite.getEmptyRegistry());
-      String alg;
-      String crv;
-      switch (jwtEcdsaPublicKey.getAlgorithm()) {
-        case ES256:
-          alg = "ES256";
-          crv = "P-256";
-          break;
-        case ES384:
-          alg = "ES384";
-          crv = "P-384";
-          break;
-        case ES512:
-          alg = "ES512";
-          crv = "P-521";
-          break;
-        default:
-          throw new GeneralSecurityException("unknown algorithm");
-      }
-      JsonObject jsonKey = new JsonObject();
-      jsonKey.addProperty("kty", "EC");
-      jsonKey.addProperty("crv", crv);
-      jsonKey.addProperty("x", Base64.urlSafeEncode(jwtEcdsaPublicKey.getX().toByteArray()));
-      jsonKey.addProperty("y", Base64.urlSafeEncode(jwtEcdsaPublicKey.getY().toByteArray()));
-      jsonKey.addProperty("use", "sig");
-      jsonKey.addProperty("alg", alg);
-      JsonArray keyOps = new JsonArray();
-      keyOps.add("verify");
-      jsonKey.add("key_ops", keyOps);
-      Optional<String> kid = JwtFormat.getKid(key.getKeyId(), key.getOutputPrefixType());
-      if (kid.isPresent()) {
-        jsonKey.addProperty("kid", kid.get());
-      } else if (jwtEcdsaPublicKey.hasCustomKid()) {
-        jsonKey.addProperty("kid", jwtEcdsaPublicKey.getCustomKid().getValue());
-      }
-      return jsonKey;
-    }
-
-    private static JsonObject convertJwtRsaSsaPkcs1(Keyset.Key key)
-        throws IOException, GeneralSecurityException {
-      JwtRsaSsaPkcs1PublicKey jwtRsaSsaPkcs1PublicKey =
-          JwtRsaSsaPkcs1PublicKey.parseFrom(
-              key.getKeyData().getValue(), ExtensionRegistryLite.getEmptyRegistry());
-      String alg;
-      switch (jwtRsaSsaPkcs1PublicKey.getAlgorithm()) {
-        case RS256:
-          alg = "RS256";
-          break;
-        case RS384:
-          alg = "RS384";
-          break;
-        case RS512:
-          alg = "RS512";
-          break;
-        default:
-          throw new GeneralSecurityException("unknown algorithm");
-      }
-      JsonObject jsonKey = new JsonObject();
-      jsonKey.addProperty("kty", "RSA");
-      jsonKey.addProperty("n", Base64.urlSafeEncode(jwtRsaSsaPkcs1PublicKey.getN().toByteArray()));
-      jsonKey.addProperty("e", Base64.urlSafeEncode(jwtRsaSsaPkcs1PublicKey.getE().toByteArray()));
-      jsonKey.addProperty("use", "sig");
-      jsonKey.addProperty("alg", alg);
-      JsonArray keyOps = new JsonArray();
-      keyOps.add("verify");
-      jsonKey.add("key_ops", keyOps);
-      Optional<String> kid = JwtFormat.getKid(key.getKeyId(), key.getOutputPrefixType());
-      if (kid.isPresent()) {
-        jsonKey.addProperty("kid", kid.get());
-      } else if (jwtRsaSsaPkcs1PublicKey.hasCustomKid()) {
-        jsonKey.addProperty("kid", jwtRsaSsaPkcs1PublicKey.getCustomKid().getValue());
-      }
-      return jsonKey;
-    }
-
-    private static JsonObject convertJwtRsaSsaPss(Keyset.Key key)
-        throws IOException, GeneralSecurityException {
-      JwtRsaSsaPssPublicKey jwtRsaSsaPssPublicKey =
-          JwtRsaSsaPssPublicKey.parseFrom(
-              key.getKeyData().getValue(), ExtensionRegistryLite.getEmptyRegistry());
-      String alg;
-      switch (jwtRsaSsaPssPublicKey.getAlgorithm()) {
-        case PS256:
-          alg = "PS256";
-          break;
-        case PS384:
-          alg = "PS384";
-          break;
-        case PS512:
-          alg = "PS512";
-          break;
-        default:
-          throw new GeneralSecurityException("unknown algorithm");
-      }
-      JsonObject jsonKey = new JsonObject();
-      jsonKey.addProperty("kty", "RSA");
-      jsonKey.addProperty("n", Base64.urlSafeEncode(jwtRsaSsaPssPublicKey.getN().toByteArray()));
-      jsonKey.addProperty("e", Base64.urlSafeEncode(jwtRsaSsaPssPublicKey.getE().toByteArray()));
-      jsonKey.addProperty("use", "sig");
-      jsonKey.addProperty("alg", alg);
-      JsonArray keyOps = new JsonArray();
-      keyOps.add("verify");
-      jsonKey.add("key_ops", keyOps);
-      Optional<String> kid = JwtFormat.getKid(key.getKeyId(), key.getOutputPrefixType());
-      if (kid.isPresent()) {
-        jsonKey.addProperty("kid", kid.get());
-      } else if (jwtRsaSsaPssPublicKey.hasCustomKid()) {
-        jsonKey.addProperty("kid", jwtRsaSsaPssPublicKey.getCustomKid().getValue());
-      }
-      return jsonKey;
-    }
+    byte[] bigEndianKeyId = ByteBuffer.allocate(4).putInt(idRequirement).array();
+    return Optional.of(Base64.urlSafeEncode(bigEndianKeyId));
   }
 
-  private static String getStringItem(JsonObject obj, String name) throws IOException {
+  private static JsonObject convertJwtEcdsaKey(ProtoKeySerialization protoKeySerialization)
+      throws GeneralSecurityException {
+    JwtEcdsaPublicKey jwtEcdsaPublicKey;
+    try {
+      jwtEcdsaPublicKey =
+        JwtEcdsaPublicKey.parseFrom(
+            protoKeySerialization.getValue(), ExtensionRegistryLite.getEmptyRegistry());
+    } catch (InvalidProtocolBufferException e) {
+      throw new GeneralSecurityException("failed to parse value as JwtEcdsaPublicKey proto", e);
+    }
+    String alg;
+    String crv;
+    // We currently encode with one extra 0 byte at the beginning, to make sure
+    // that parsing is correct even if passing of a two's complement encoding is used.
+    // See also b/264525021.
+    int encLength;
+    switch (jwtEcdsaPublicKey.getAlgorithm()) {
+      case ES256:
+        alg = "ES256";
+        crv = "P-256";
+        encLength = 33;
+        break;
+      case ES384:
+        alg = "ES384";
+        crv = "P-384";
+        encLength = 49;
+        break;
+      case ES512:
+        alg = "ES512";
+        crv = "P-521";
+        encLength = 67;
+        break;
+      default:
+        throw new GeneralSecurityException("unknown algorithm");
+    }
+    JsonObject jsonKey = new JsonObject();
+    jsonKey.addProperty("kty", "EC");
+    jsonKey.addProperty("crv", crv);
+    BigInteger x =
+        BigIntegerEncoding.fromUnsignedBigEndianBytes(jwtEcdsaPublicKey.getX().toByteArray());
+    BigInteger y =
+        BigIntegerEncoding.fromUnsignedBigEndianBytes(jwtEcdsaPublicKey.getY().toByteArray());
+    jsonKey.addProperty(
+        "x", Base64.urlSafeEncode(BigIntegerEncoding.toBigEndianBytesOfFixedLength(x, encLength)));
+    jsonKey.addProperty(
+        "y", Base64.urlSafeEncode(BigIntegerEncoding.toBigEndianBytesOfFixedLength(y, encLength)));
+    jsonKey.addProperty("use", "sig");
+    jsonKey.addProperty("alg", alg);
+    JsonArray keyOps = new JsonArray();
+    keyOps.add("verify");
+    jsonKey.add("key_ops", keyOps);
+    Optional<String> kid = getKid(protoKeySerialization.getIdRequirementOrNull());
+    if (kid.isPresent()) {
+      jsonKey.addProperty("kid", kid.get());
+    } else if (jwtEcdsaPublicKey.hasCustomKid()) {
+      jsonKey.addProperty("kid", jwtEcdsaPublicKey.getCustomKid().getValue());
+    }
+    return jsonKey;
+  }
+
+  private static JsonObject convertJwtRsaSsaPkcs1(ProtoKeySerialization protoKeySerialization)
+      throws GeneralSecurityException {
+    JwtRsaSsaPkcs1PublicKey jwtRsaSsaPkcs1PublicKey;
+    try {
+      jwtRsaSsaPkcs1PublicKey =
+        JwtRsaSsaPkcs1PublicKey.parseFrom(
+            protoKeySerialization.getValue(), ExtensionRegistryLite.getEmptyRegistry());
+    } catch (InvalidProtocolBufferException e) {
+      throw new GeneralSecurityException(
+          "failed to parse value as JwtRsaSsaPkcs1PublicKey proto", e);
+    }
+    String alg;
+    switch (jwtRsaSsaPkcs1PublicKey.getAlgorithm()) {
+      case RS256:
+        alg = "RS256";
+        break;
+      case RS384:
+        alg = "RS384";
+        break;
+      case RS512:
+        alg = "RS512";
+        break;
+      default:
+        throw new GeneralSecurityException("unknown algorithm");
+    }
+    JsonObject jsonKey = new JsonObject();
+    jsonKey.addProperty("kty", "RSA");
+    jsonKey.addProperty("n", Base64.urlSafeEncode(jwtRsaSsaPkcs1PublicKey.getN().toByteArray()));
+    jsonKey.addProperty("e", Base64.urlSafeEncode(jwtRsaSsaPkcs1PublicKey.getE().toByteArray()));
+    jsonKey.addProperty("use", "sig");
+    jsonKey.addProperty("alg", alg);
+    JsonArray keyOps = new JsonArray();
+    keyOps.add("verify");
+    jsonKey.add("key_ops", keyOps);
+    Optional<String> kid = getKid(protoKeySerialization.getIdRequirementOrNull());
+    if (kid.isPresent()) {
+      jsonKey.addProperty("kid", kid.get());
+    } else if (jwtRsaSsaPkcs1PublicKey.hasCustomKid()) {
+      jsonKey.addProperty("kid", jwtRsaSsaPkcs1PublicKey.getCustomKid().getValue());
+    }
+    return jsonKey;
+  }
+
+  private static JsonObject convertJwtRsaSsaPss(ProtoKeySerialization protoKeySerialization)
+      throws GeneralSecurityException {
+    JwtRsaSsaPssPublicKey jwtRsaSsaPssPublicKey;
+    try {
+      jwtRsaSsaPssPublicKey =
+        JwtRsaSsaPssPublicKey.parseFrom(
+            protoKeySerialization.getValue(), ExtensionRegistryLite.getEmptyRegistry());
+    } catch (InvalidProtocolBufferException e) {
+      throw new GeneralSecurityException("failed to parse value as JwtRsaSsaPssPublicKey proto", e);
+    }
+    String alg;
+    switch (jwtRsaSsaPssPublicKey.getAlgorithm()) {
+      case PS256:
+        alg = "PS256";
+        break;
+      case PS384:
+        alg = "PS384";
+        break;
+      case PS512:
+        alg = "PS512";
+        break;
+      default:
+        throw new GeneralSecurityException("unknown algorithm");
+    }
+    JsonObject jsonKey = new JsonObject();
+    jsonKey.addProperty("kty", "RSA");
+    jsonKey.addProperty("n", Base64.urlSafeEncode(jwtRsaSsaPssPublicKey.getN().toByteArray()));
+    jsonKey.addProperty("e", Base64.urlSafeEncode(jwtRsaSsaPssPublicKey.getE().toByteArray()));
+    jsonKey.addProperty("use", "sig");
+    jsonKey.addProperty("alg", alg);
+    JsonArray keyOps = new JsonArray();
+    keyOps.add("verify");
+    jsonKey.add("key_ops", keyOps);
+    Optional<String> kid = getKid(protoKeySerialization.getIdRequirementOrNull());
+    if (kid.isPresent()) {
+      jsonKey.addProperty("kid", kid.get());
+    } else if (jwtRsaSsaPssPublicKey.hasCustomKid()) {
+      jsonKey.addProperty("kid", jwtRsaSsaPssPublicKey.getCustomKid().getValue());
+    }
+    return jsonKey;
+  }
+
+  private static String getStringItem(JsonObject obj, String name) throws GeneralSecurityException {
     if (!obj.has(name)) {
-      throw new IOException(name + " not found");
+      throw new GeneralSecurityException(name + " not found");
     }
     if (!obj.get(name).isJsonPrimitive() || !obj.get(name).getAsJsonPrimitive().isString()) {
-      throw new IOException(name + " is not a string");
+      throw new GeneralSecurityException(name + " is not a string");
     }
     return obj.get(name).getAsString();
   }
 
   private static void expectStringItem(JsonObject obj, String name, String expectedValue)
-      throws IOException {
+      throws GeneralSecurityException {
     String value = getStringItem(obj, name);
     if (!value.equals(expectedValue)) {
-      throw new IOException("unexpected " + name + " value: " + value);
+      throw new GeneralSecurityException("unexpected " + name + " value: " + value);
     }
   }
 
-  private static void validateUseIsSig(JsonObject jsonKey) throws IOException {
+  private static void validateUseIsSig(JsonObject jsonKey) throws GeneralSecurityException {
     if (!jsonKey.has("use")) {
       return;
     }
     expectStringItem(jsonKey, "use", "sig");
   }
 
-  private static void validateKeyOpsIsVerify(JsonObject jsonKey) throws IOException {
+  private static void validateKeyOpsIsVerify(JsonObject jsonKey) throws GeneralSecurityException {
     if (!jsonKey.has("key_ops")) {
       return;
     }
     if (!jsonKey.get("key_ops").isJsonArray()) {
-      throw new IOException("key_ops is not an array");
+      throw new GeneralSecurityException("key_ops is not an array");
     }
     JsonArray keyOps = jsonKey.get("key_ops").getAsJsonArray();
     if (keyOps.size() != 1) {
-      throw new IOException("key_ops must contain exactly one element");
+      throw new GeneralSecurityException("key_ops must contain exactly one element");
     }
     if (!keyOps.get(0).isJsonPrimitive() || !keyOps.get(0).getAsJsonPrimitive().isString()) {
-      throw new IOException("key_ops is not a string");
+      throw new GeneralSecurityException("key_ops is not a string");
     }
     if (!keyOps.get(0).getAsString().equals("verify")) {
-      throw new IOException("unexpected keyOps value: " + keyOps.get(0).getAsString());
+      throw new GeneralSecurityException("unexpected keyOps value: " + keyOps.get(0).getAsString());
     }
   }
 
-  private static KeyData convertToRsaSsaPkcs1Key(JsonObject jsonKey) throws IOException {
+  private static ProtoKeySerialization convertToRsaSsaPkcs1Key(JsonObject jsonKey)
+      throws GeneralSecurityException {
     JwtRsaSsaPkcs1Algorithm algorithm;
     switch (getStringItem(jsonKey, "alg")) {
       case "RS256":
@@ -363,7 +375,8 @@ public final class JwkSetConverter {
         algorithm = JwtRsaSsaPkcs1Algorithm.RS512;
         break;
       default:
-        throw new IOException("Unknown Rsa Algorithm: " + getStringItem(jsonKey, "alg"));
+        throw new GeneralSecurityException(
+            "Unknown Rsa Algorithm: " + getStringItem(jsonKey, "alg"));
     }
     if (jsonKey.has("p")
         || jsonKey.has("q")
@@ -388,14 +401,16 @@ public final class JwkSetConverter {
               .setValue(getStringItem(jsonKey, "kid"))
               .build());
     }
-    return KeyData.newBuilder()
-        .setTypeUrl(JWT_RSA_SSA_PKCS1_PUBLIC_KEY_URL)
-        .setValue(pkcs1PubKeyBuilder.build().toByteString())
-        .setKeyMaterialType(KeyMaterialType.ASYMMETRIC_PUBLIC)
-        .build();
+    return ProtoKeySerialization.create(
+        JWT_RSA_SSA_PKCS1_PUBLIC_KEY_URL,
+        pkcs1PubKeyBuilder.build().toByteString(),
+        KeyMaterialType.ASYMMETRIC_PUBLIC,
+        OutputPrefixType.RAW,
+        null);
   }
 
-  private static KeyData convertToRsaSsaPssKey(JsonObject jsonKey) throws IOException {
+  private static ProtoKeySerialization convertToRsaSsaPssKey(JsonObject jsonKey)
+      throws GeneralSecurityException {
     JwtRsaSsaPssAlgorithm algorithm;
     switch (getStringItem(jsonKey, "alg")) {
       case "PS256":
@@ -408,7 +423,8 @@ public final class JwkSetConverter {
         algorithm = JwtRsaSsaPssAlgorithm.PS512;
         break;
       default:
-        throw new IOException("Unknown Rsa Algorithm: " + getStringItem(jsonKey, "alg"));
+        throw new GeneralSecurityException(
+            "Unknown Rsa Algorithm: " + getStringItem(jsonKey, "alg"));
     }
     if (jsonKey.has("p")
         || jsonKey.has("q")
@@ -433,14 +449,16 @@ public final class JwkSetConverter {
               .setValue(getStringItem(jsonKey, "kid"))
               .build());
     }
-    return KeyData.newBuilder()
-        .setTypeUrl(JWT_RSA_SSA_PSS_PUBLIC_KEY_URL)
-        .setValue(pssPubKeyBuilder.build().toByteString())
-        .setKeyMaterialType(KeyMaterialType.ASYMMETRIC_PUBLIC)
-        .build();
+    return ProtoKeySerialization.create(
+        JWT_RSA_SSA_PSS_PUBLIC_KEY_URL,
+        pssPubKeyBuilder.build().toByteString(),
+        KeyMaterialType.ASYMMETRIC_PUBLIC,
+        OutputPrefixType.RAW,
+        null);
   }
 
-  private static KeyData convertToEcdsaKey(JsonObject jsonKey) throws IOException {
+  private static ProtoKeySerialization convertToEcdsaKey(JsonObject jsonKey)
+      throws GeneralSecurityException {
     JwtEcdsaAlgorithm algorithm;
     switch (getStringItem(jsonKey, "alg")) {
       case "ES256":
@@ -456,7 +474,8 @@ public final class JwkSetConverter {
         algorithm = JwtEcdsaAlgorithm.ES512;
         break;
       default:
-        throw new IOException("Unknown Ecdsa Algorithm: " + getStringItem(jsonKey, "alg"));
+        throw new GeneralSecurityException(
+            "Unknown Ecdsa Algorithm: " + getStringItem(jsonKey, "alg"));
     }
     if (jsonKey.has("d")) {
       throw new UnsupportedOperationException("importing ECDSA private keys is not implemented");
@@ -474,14 +493,17 @@ public final class JwkSetConverter {
       ecdsaPubKeyBuilder.setCustomKid(
           JwtEcdsaPublicKey.CustomKid.newBuilder().setValue(getStringItem(jsonKey, "kid")).build());
     }
-    return KeyData.newBuilder()
-        .setTypeUrl(JWT_ECDSA_PUBLIC_KEY_URL)
-        .setValue(ecdsaPubKeyBuilder.build().toByteString())
-        .setKeyMaterialType(KeyMaterialType.ASYMMETRIC_PUBLIC)
-        .build();
+    return ProtoKeySerialization.create(
+        JWT_ECDSA_PUBLIC_KEY_URL,
+        ecdsaPubKeyBuilder.build().toByteString(),
+        KeyMaterialType.ASYMMETRIC_PUBLIC,
+        OutputPrefixType.RAW,
+        null);
   }
 
-  /** @deprecated Use JwkSetConverter.fromPublicKeysetHandle(handle) instead. */
+  /**
+   * @deprecated Use JwkSetConverter.fromPublicKeysetHandle(handle) instead.
+   */
   @InlineMe(
       replacement = "JwkSetConverter.fromPublicKeysetHandle(handle)",
       imports = "com.google.crypto.tink.jwt.JwkSetConverter")
@@ -491,7 +513,9 @@ public final class JwkSetConverter {
     return fromPublicKeysetHandle(handle);
   }
 
-  /** @deprecated Use JwkSetConverter.toPublicKeysetHandle(jwkSet) instead. */
+  /**
+   * @deprecated Use JwkSetConverter.toPublicKeysetHandle(jwkSet) instead.
+   */
   @InlineMe(
       replacement = "JwkSetConverter.toPublicKeysetHandle(jwkSet)",
       imports = "com.google.crypto.tink.jwt.JwkSetConverter")

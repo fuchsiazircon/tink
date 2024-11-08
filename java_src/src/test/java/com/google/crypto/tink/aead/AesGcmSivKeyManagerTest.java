@@ -19,7 +19,6 @@ package com.google.crypto.tink.aead;
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.crypto.tink.testing.KeyTypeManagerTestUtil.testKeyTemplateCompatible;
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 
 import com.google.crypto.tink.Aead;
@@ -29,11 +28,10 @@ import com.google.crypto.tink.internal.KeyTypeManager;
 import com.google.crypto.tink.proto.AesGcmSivKey;
 import com.google.crypto.tink.proto.AesGcmSivKeyFormat;
 import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.Random;
-import com.google.crypto.tink.testing.TestUtil;
-import com.google.protobuf.ByteString;
-import com.google.protobuf.ExtensionRegistryLite;
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
 import java.security.Security;
 import java.util.Set;
@@ -52,7 +50,7 @@ public class AesGcmSivKeyManagerTest {
       manager.keyFactory();
 
   @Before
-  public void setUpConscrypt() throws Exception {
+  public void setUp() throws Exception {
     try {
       Conscrypt.checkAvailability();
       Security.addProvider(Conscrypt.newProvider());
@@ -60,6 +58,7 @@ public class AesGcmSivKeyManagerTest {
       throw new IllegalStateException(
           "Cannot test AesGcmSivKeyManager without Conscrypt Provider", cause);
     }
+    AeadConfig.register();
   }
 
   @Test
@@ -124,7 +123,7 @@ public class AesGcmSivKeyManagerTest {
     // Calls newKey multiple times and make sure that they generate different keys.
     int numTests = 50;
     for (int i = 0; i < numTests; i++) {
-      keys.add(TestUtil.hexEncode(factory.createKey(format).getKeyValue().toByteArray()));
+      keys.add(Hex.encode(factory.createKey(format).getKeyValue().toByteArray()));
     }
     assertThat(keys).hasSize(numTests);
   }
@@ -183,6 +182,35 @@ public class AesGcmSivKeyManagerTest {
   }
 
   @Test
+  public void testDeriveKey_handlesDataFragmentationCorrectly() throws Exception {
+    int keySize = 32;
+    byte randomness = 4;
+    InputStream fragmentedInputStream =
+        new InputStream() {
+          @Override
+          public int read() {
+            return 0;
+          }
+
+          @Override
+          public int read(byte[] b, int off, int len) {
+            b[off] = randomness;
+            return 1;
+          }
+        };
+
+    AesGcmSivKey key =
+        factory.deriveKey(
+            AesGcmSivKeyFormat.newBuilder().setVersion(0).setKeySize(keySize).build(),
+            fragmentedInputStream);
+
+    assertThat(key.getKeyValue()).hasSize(keySize);
+    for (int i = 0; i < keySize; ++i) {
+      assertThat(key.getKeyValue().byteAt(i)).isEqualTo(randomness);
+    }
+  }
+
+  @Test
   public void testDeriveKey_notEnoughKeyMaterial_throws() throws Exception {
     byte[] keyMaterial = Random.randBytes(31);
     AesGcmSivKeyFormat format =
@@ -222,45 +250,45 @@ public class AesGcmSivKeyManagerTest {
   @Test
   public void testAes128GcmSivTemplate() throws Exception {
     KeyTemplate template = AesGcmSivKeyManager.aes128GcmSivTemplate();
-    assertEquals(new AesGcmSivKeyManager().getKeyType(), template.getTypeUrl());
-    assertEquals(KeyTemplate.OutputPrefixType.TINK, template.getOutputPrefixType());
-    AesGcmSivKeyFormat format =
-        AesGcmSivKeyFormat.parseFrom(
-            ByteString.copyFrom(template.getValue()), ExtensionRegistryLite.getEmptyRegistry());
-    assertEquals(16, format.getKeySize());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesGcmSivParameters.builder()
+                .setKeySizeBytes(16)
+                .setVariant(AesGcmSivParameters.Variant.TINK)
+                .build());
   }
 
   @Test
   public void testRawAes128GcmSivTemplate() throws Exception {
     KeyTemplate template = AesGcmSivKeyManager.rawAes128GcmSivTemplate();
-    assertEquals(new AesGcmSivKeyManager().getKeyType(), template.getTypeUrl());
-    assertEquals(KeyTemplate.OutputPrefixType.RAW, template.getOutputPrefixType());
-    AesGcmSivKeyFormat format =
-        AesGcmSivKeyFormat.parseFrom(
-            ByteString.copyFrom(template.getValue()), ExtensionRegistryLite.getEmptyRegistry());
-    assertEquals(16, format.getKeySize());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesGcmSivParameters.builder()
+                .setKeySizeBytes(16)
+                .setVariant(AesGcmSivParameters.Variant.NO_PREFIX)
+                .build());
   }
 
   @Test
   public void testAes256GcmSivTemplate() throws Exception {
     KeyTemplate template = AesGcmSivKeyManager.aes256GcmSivTemplate();
-    assertEquals(new AesGcmSivKeyManager().getKeyType(), template.getTypeUrl());
-    assertEquals(KeyTemplate.OutputPrefixType.TINK, template.getOutputPrefixType());
-    AesGcmSivKeyFormat format =
-        AesGcmSivKeyFormat.parseFrom(
-            ByteString.copyFrom(template.getValue()), ExtensionRegistryLite.getEmptyRegistry());
-    assertEquals(32, format.getKeySize());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesGcmSivParameters.builder()
+                .setKeySizeBytes(32)
+                .setVariant(AesGcmSivParameters.Variant.TINK)
+                .build());
   }
 
   @Test
   public void testRawAes256GcmSivTemplate() throws Exception {
     KeyTemplate template = AesGcmSivKeyManager.rawAes256GcmSivTemplate();
-    assertEquals(new AesGcmSivKeyManager().getKeyType(), template.getTypeUrl());
-    assertEquals(KeyTemplate.OutputPrefixType.RAW, template.getOutputPrefixType());
-    AesGcmSivKeyFormat format =
-        AesGcmSivKeyFormat.parseFrom(
-            ByteString.copyFrom(template.getValue()), ExtensionRegistryLite.getEmptyRegistry());
-    assertEquals(32, format.getKeySize());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesGcmSivParameters.builder()
+                .setKeySizeBytes(32)
+                .setVariant(AesGcmSivParameters.Variant.NO_PREFIX)
+                .build());
   }
 
   @Test

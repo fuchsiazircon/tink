@@ -20,32 +20,30 @@ import (
 	"fmt"
 
 	"github.com/google/tink/go/core/primitiveset"
-	"github.com/google/tink/go/core/registry"
+	"github.com/google/tink/go/internal/internalregistry"
+	"github.com/google/tink/go/internal/monitoringutil"
 	"github.com/google/tink/go/keyset"
+	"github.com/google/tink/go/monitoring"
 	"github.com/google/tink/go/tink"
 )
 
 // NewHybridEncrypt returns an HybridEncrypt primitive from the given keyset handle.
-func NewHybridEncrypt(h *keyset.Handle) (tink.HybridEncrypt, error) {
-	return NewHybridEncryptWithKeyManager(h, nil /*keyManager*/)
-}
-
-// NewHybridEncryptWithKeyManager returns an HybridEncrypt primitive from the given keyset handle and custom key manager.
-//
-// Deprecated: Use [NewHybridEncrypt].
-func NewHybridEncryptWithKeyManager(h *keyset.Handle, km registry.KeyManager) (tink.HybridEncrypt, error) {
-	ps, err := h.PrimitivesWithKeyManager(km)
+func NewHybridEncrypt(handle *keyset.Handle) (tink.HybridEncrypt, error) {
+	ps, err := handle.Primitives()
 	if err != nil {
 		return nil, fmt.Errorf("hybrid_factory: cannot obtain primitive set: %s", err)
 	}
-
 	return newEncryptPrimitiveSet(ps)
 }
 
 // encryptPrimitiveSet is an HybridEncrypt implementation that uses the underlying primitive set for encryption.
 type wrappedHybridEncrypt struct {
-	ps *primitiveset.PrimitiveSet
+	ps     *primitiveset.PrimitiveSet
+	logger monitoring.Logger
 }
+
+// compile time assertion that wrappedHybridEncrypt implements the HybridEncrypt interface.
+var _ tink.HybridEncrypt = (*wrappedHybridEncrypt)(nil)
 
 func newEncryptPrimitiveSet(ps *primitiveset.PrimitiveSet) (*wrappedHybridEncrypt, error) {
 	if _, ok := (ps.Primary.Primitive).(tink.HybridEncrypt); !ok {
@@ -59,11 +57,29 @@ func newEncryptPrimitiveSet(ps *primitiveset.PrimitiveSet) (*wrappedHybridEncryp
 			}
 		}
 	}
+	logger, err := createEncryptLogger(ps)
+	if err != nil {
+		return nil, err
+	}
+	return &wrappedHybridEncrypt{
+		ps:     ps,
+		logger: logger,
+	}, nil
+}
 
-	ret := new(wrappedHybridEncrypt)
-	ret.ps = ps
-
-	return ret, nil
+func createEncryptLogger(ps *primitiveset.PrimitiveSet) (monitoring.Logger, error) {
+	if len(ps.Annotations) == 0 {
+		return &monitoringutil.DoNothingLogger{}, nil
+	}
+	keysetInfo, err := monitoringutil.KeysetInfoFromPrimitiveSet(ps)
+	if err != nil {
+		return nil, err
+	}
+	return internalregistry.GetMonitoringClient().NewLogger(&monitoring.Context{
+		KeysetInfo:  keysetInfo,
+		Primitive:   "hybrid_encrypt",
+		APIFunction: "encrypt",
+	})
 }
 
 // Encrypt encrypts the given plaintext binding contextInfo to the resulting ciphertext.
@@ -77,7 +93,15 @@ func (a *wrappedHybridEncrypt) Encrypt(plaintext, contextInfo []byte) ([]byte, e
 
 	ct, err := p.Encrypt(plaintext, contextInfo)
 	if err != nil {
+		a.logger.LogFailure()
 		return nil, err
 	}
-	return append([]byte(primary.Prefix), ct...), nil
+	a.logger.Log(primary.KeyID, len(plaintext))
+	if len(primary.Prefix) == 0 {
+		return ct, nil
+	}
+	output := make([]byte, 0, len(primary.Prefix)+len(ct))
+	output = append(output, primary.Prefix...)
+	output = append(output, ct...)
+	return output, nil
 }

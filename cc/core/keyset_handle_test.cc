@@ -33,105 +33,123 @@
 #include "tink/binary_keyset_reader.h"
 #include "tink/binary_keyset_writer.h"
 #include "tink/cleartext_keyset_handle.h"
+#include "tink/config/fips_140_2.h"
+#include "tink/config/internal/global_registry.h"
+#include "tink/config/key_gen_fips_140_2.h"
 #include "tink/config/tink_config.h"
 #include "tink/core/key_manager_impl.h"
+#include "tink/internal/fips_utils.h"
+#include "tink/internal/key_gen_configuration_impl.h"
 #include "tink/json_keyset_reader.h"
 #include "tink/json_keyset_writer.h"
+#include "tink/key_gen_configuration.h"
+#include "tink/key_status.h"
 #include "tink/primitive_set.h"
 #include "tink/primitive_wrapper.h"
 #include "tink/signature/ecdsa_sign_key_manager.h"
 #include "tink/signature/signature_key_templates.h"
-#include "tink/util/protobuf_helper.h"
 #include "tink/util/status.h"
 #include "tink/util/test_keyset_handle.h"
 #include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
+#include "proto/aes_gcm_siv.pb.h"
 #include "proto/tink.pb.h"
 
 namespace crypto {
 namespace tink {
 
-using crypto::tink::TestKeysetHandle;
-using crypto::tink::test::AddKeyData;
-using crypto::tink::test::AddLegacyKey;
-using crypto::tink::test::AddRawKey;
-using crypto::tink::test::AddTinkKey;
-using crypto::tink::test::DummyAead;
-using crypto::tink::test::IsOk;
-using crypto::tink::test::StatusIs;
-using google::crypto::tink::EcdsaKeyFormat;
-using google::crypto::tink::EncryptedKeyset;
-using google::crypto::tink::KeyData;
-using google::crypto::tink::Keyset;
-using google::crypto::tink::KeyStatusType;
-using google::crypto::tink::KeyTemplate;
-using google::crypto::tink::OutputPrefixType;
+using ::crypto::tink::TestKeysetHandle;
+using ::crypto::tink::test::AddKeyData;
+using ::crypto::tink::test::AddLegacyKey;
+using ::crypto::tink::test::AddRawKey;
+using ::crypto::tink::test::AddTinkKey;
+using ::crypto::tink::test::DummyAead;
+using ::crypto::tink::test::IsOk;
+using ::crypto::tink::test::StatusIs;
+using ::google::crypto::tink::AesGcmKey;
+using ::google::crypto::tink::AesGcmKeyFormat;
+using ::google::crypto::tink::AesGcmSivKey;
+using ::google::crypto::tink::EcdsaKeyFormat;
+using ::google::crypto::tink::EncryptedKeyset;
+using ::google::crypto::tink::KeyData;
+using ::google::crypto::tink::Keyset;
+using ::google::crypto::tink::KeyStatusType;
+using ::google::crypto::tink::KeyTemplate;
+using ::google::crypto::tink::OutputPrefixType;
 using ::testing::_;
+using ::testing::Eq;
+using ::testing::IsFalse;
+using ::testing::IsTrue;
 using ::testing::Not;
+using ::testing::SizeIs;
 
 namespace {
 
 class KeysetHandleTest : public ::testing::Test {
  protected:
   void SetUp() override {
+    Registry::Reset();
     auto status = TinkConfig::Register();
     ASSERT_TRUE(status.ok()) << status;
+
+    internal::UnSetFipsRestricted();
   }
 };
 
-// Dummy key factory that is required to create a key manager.
-class DummyAeadKeyFactory : public KeyFactory {
+using KeysetHandleDeathTest = KeysetHandleTest;
+
+// Fake AEAD key type manager for testing.
+class FakeAeadKeyManager
+    : public KeyTypeManager<AesGcmKey, AesGcmKeyFormat, List<Aead>> {
  public:
-  explicit DummyAeadKeyFactory(absl::string_view key_type)
-      : key_type_(key_type) {}
+  class AeadFactory : public PrimitiveFactory<Aead> {
+   public:
+    explicit AeadFactory(absl::string_view key_type) : key_type_(key_type) {}
 
-  util::StatusOr<std::unique_ptr<portable_proto::MessageLite>> NewKey(
-      const portable_proto::MessageLite& key_format) const override {
-    return util::Status(absl::StatusCode::kUnimplemented, "Unimplemented");
-  }
+    util::StatusOr<std::unique_ptr<Aead>> Create(
+        const AesGcmKey& key) const override {
+      return {absl::make_unique<DummyAead>(key_type_)};
+    }
 
-  util::StatusOr<std::unique_ptr<portable_proto::MessageLite>> NewKey(
-      absl::string_view serialized_key_format) const override {
-    return util::Status(absl::StatusCode::kUnimplemented, "Unimplemented");
-  }
+   private:
+    const std::string key_type_;
+  };
 
-  util::StatusOr<std::unique_ptr<KeyData>> NewKeyData(
-      absl::string_view serialized_key_format) const override {
-    auto key_data = absl::make_unique<KeyData>();
-    key_data->set_type_url(key_type_);
-    std::string serialized_key_format_str(serialized_key_format);
-    key_data->set_value(serialized_key_format_str);
-    return std::move(key_data);
-  }
-
- private:
-  const std::string key_type_;
-};
-
-// Fake Aead key manager for testing.
-class FakeAeadKeyManager : public KeyManager<Aead> {
- public:
   explicit FakeAeadKeyManager(absl::string_view key_type)
-      : key_type_(key_type), key_factory_(key_type) {}
+      : KeyTypeManager(absl::make_unique<AeadFactory>(key_type)),
+        key_type_(key_type) {}
 
-  util::StatusOr<std::unique_ptr<Aead>> GetPrimitive(
-      const KeyData& key) const override {
-    return {absl::make_unique<DummyAead>(key_type_)};
-  }
-
-  util::StatusOr<std::unique_ptr<Aead>> GetPrimitive(
-      const portable_proto::MessageLite& key) const override {
-    return util::Status(absl::StatusCode::kUnknown,
-                        "DummyAeadKeyFactory cannot construct an aead");
+  google::crypto::tink::KeyData::KeyMaterialType key_material_type()
+      const override {
+    return google::crypto::tink::KeyData::SYMMETRIC;
   }
 
   uint32_t get_version() const override { return 0; }
+
   const std::string& get_key_type() const override { return key_type_; }
-  const KeyFactory& get_key_factory() const override { return key_factory_; }
+
+  crypto::tink::util::Status ValidateKey(const AesGcmKey& key) const override {
+    return util::OkStatus();
+  }
+
+  crypto::tink::util::Status ValidateKeyFormat(
+      const AesGcmKeyFormat& key_format) const override {
+    return util::OkStatus();
+  }
+
+  crypto::tink::util::StatusOr<AesGcmKey> CreateKey(
+      const AesGcmKeyFormat& key_format) const override {
+    return AesGcmKey();
+  }
+
+  crypto::tink::util::StatusOr<AesGcmKey> DeriveKey(
+      const AesGcmKeyFormat& key_format,
+      InputStream* input_stream) const override {
+    return AesGcmKey();
+  }
 
  private:
   const std::string key_type_;
-  const DummyAeadKeyFactory key_factory_;
 };
 
 class MockAeadPrimitiveWrapper : public PrimitiveWrapper<Aead, Aead> {
@@ -145,9 +163,9 @@ class MockAeadPrimitiveWrapper : public PrimitiveWrapper<Aead, Aead> {
 Keyset GetTestKeyset() {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::SYMMETRIC, &keyset);
-  AddRawKey("some other key type", 711, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 711, key, KeyStatusType::ENABLED,
             KeyData::SYMMETRIC, &keyset);
   keyset.set_primary_key_id(42);
   return keyset;
@@ -157,9 +175,9 @@ Keyset GetTestKeyset() {
 Keyset GetPublicTestKeyset() {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::ASYMMETRIC_PUBLIC, &keyset);
-  AddRawKey("some other key type", 711, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 711, key, KeyStatusType::ENABLED,
             KeyData::REMOTE, &keyset);
   keyset.set_primary_key_id(42);
   return keyset;
@@ -168,9 +186,9 @@ Keyset GetPublicTestKeyset() {
 TEST_F(KeysetHandleTest, ReadEncryptedKeysetBinary) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::SYMMETRIC, &keyset);
-  AddRawKey("some other key type", 711, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 711, key, KeyStatusType::ENABLED,
             KeyData::SYMMETRIC, &keyset);
   keyset.set_primary_key_id(42);
 
@@ -265,12 +283,12 @@ TEST_F(KeysetHandleTest, ReadEncryptedWithAnnotations) {
   Registry::Reset();
   ASSERT_THAT(Registry::RegisterPrimitiveWrapper(std::move(primitive_wrapper)),
               IsOk());
-  ASSERT_THAT(Registry::RegisterKeyManager(
-                  absl::make_unique<FakeAeadKeyManager>("some key type"),
+  ASSERT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<FakeAeadKeyManager>("some_key_type"),
                   /*new_key_allowed=*/true),
               IsOk());
-  ASSERT_THAT(Registry::RegisterKeyManager(
-                  absl::make_unique<FakeAeadKeyManager>("some other key type"),
+  ASSERT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<FakeAeadKeyManager>("some_other_key_type"),
                   /*new_key_allowed=*/true),
               IsOk());
 
@@ -283,9 +301,9 @@ TEST_F(KeysetHandleTest, ReadEncryptedWithAnnotations) {
 TEST_F(KeysetHandleTest, ReadEncryptedKeysetJson) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::SYMMETRIC, &keyset);
-  AddRawKey("some other key type", 711, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 711, key, KeyStatusType::ENABLED,
             KeyData::SYMMETRIC, &keyset);
   keyset.set_primary_key_id(42);
 
@@ -366,9 +384,9 @@ TEST_F(KeysetHandleTest, WriteEncryptedKeyset_Json) {
   // Prepare a valid keyset handle
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::SYMMETRIC, &keyset);
-  AddRawKey("some other key type", 711, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 711, key, KeyStatusType::ENABLED,
             KeyData::SYMMETRIC, &keyset);
   keyset.set_primary_key_id(42);
   auto reader =
@@ -406,9 +424,9 @@ TEST_F(KeysetHandleTest, WriteEncryptedKeyset_Json) {
 TEST_F(KeysetHandleTest, ReadEncryptedKeysetWithAssociatedDataGoodKeyset) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::SYMMETRIC, &keyset);
-  AddRawKey("some other key type", 711, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 711, key, KeyStatusType::ENABLED,
             KeyData::SYMMETRIC, &keyset);
   keyset.set_primary_key_id(42);
 
@@ -458,12 +476,12 @@ TEST_F(KeysetHandleTest, ReadEncryptedWithAssociatedDataAndAnnotations) {
   Registry::Reset();
   ASSERT_THAT(Registry::RegisterPrimitiveWrapper(std::move(primitive_wrapper)),
               IsOk());
-  ASSERT_THAT(Registry::RegisterKeyManager(
-                  absl::make_unique<FakeAeadKeyManager>("some key type"),
+  ASSERT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<FakeAeadKeyManager>("some_key_type"),
                   /*new_key_allowed=*/true),
               IsOk());
-  ASSERT_THAT(Registry::RegisterKeyManager(
-                  absl::make_unique<FakeAeadKeyManager>("some other key type"),
+  ASSERT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<FakeAeadKeyManager>("some_other_key_type"),
                   /*new_key_allowed=*/true),
               IsOk());
 
@@ -476,9 +494,9 @@ TEST_F(KeysetHandleTest, ReadEncryptedWithAssociatedDataAndAnnotations) {
 TEST_F(KeysetHandleTest, ReadEncryptedKeysetWithAssociatedDataWrongAad) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::SYMMETRIC, &keyset);
-  AddRawKey("some other key type", 711, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 711, key, KeyStatusType::ENABLED,
             KeyData::SYMMETRIC, &keyset);
   keyset.set_primary_key_id(42);
   DummyAead aead("dummy aead 42");
@@ -497,9 +515,9 @@ TEST_F(KeysetHandleTest, ReadEncryptedKeysetWithAssociatedDataWrongAad) {
 TEST_F(KeysetHandleTest, ReadEncryptedKeysetWithAssociatedDataEmptyAad) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::SYMMETRIC, &keyset);
-  AddRawKey("some other key type", 711, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 711, key, KeyStatusType::ENABLED,
             KeyData::SYMMETRIC, &keyset);
   keyset.set_primary_key_id(42);
   DummyAead aead("dummy aead 42");
@@ -518,9 +536,9 @@ TEST_F(KeysetHandleTest, WriteEncryptedKeysetWithAssociatedData) {
   // Prepare a valid keyset handle
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::SYMMETRIC, &keyset);
-  AddRawKey("some other key type", 711, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 711, key, KeyStatusType::ENABLED,
             KeyData::SYMMETRIC, &keyset);
   keyset.set_primary_key_id(42);
   auto reader =
@@ -556,55 +574,94 @@ TEST_F(KeysetHandleTest, WriteEncryptedKeysetWithAssociatedData) {
   EXPECT_EQ(absl::StatusCode::kInvalidArgument, status.code());
 }
 
-TEST_F(KeysetHandleTest, GenerateNewKeysetHandle) {
-  const google::crypto::tink::KeyTemplate* key_templates[] = {
+TEST_F(KeysetHandleTest, GenerateNew) {
+  const google::crypto::tink::KeyTemplate* templates[] = {
       &AeadKeyTemplates::Aes128Gcm(),
       &AeadKeyTemplates::Aes256Gcm(),
       &AeadKeyTemplates::Aes128CtrHmacSha256(),
       &AeadKeyTemplates::Aes256CtrHmacSha256(),
   };
-  for (auto templ : key_templates) {
-    auto handle_result = KeysetHandle::GenerateNew(*templ);
-    EXPECT_TRUE(handle_result.ok())
-        << "Failed for template:\n " << templ->SerializeAsString()
-        << "\n with status: "<< handle_result.status();
+  KeyGenConfiguration config;
+  ASSERT_THAT(internal::KeyGenConfigurationImpl::SetGlobalRegistryMode(config),
+              IsOk());
+  for (auto templ : templates) {
+    EXPECT_THAT(KeysetHandle::GenerateNew(*templ).status(), IsOk());
+    EXPECT_THAT(KeysetHandle::GenerateNew(*templ, config).status(), IsOk());
   }
+}
+
+TEST_F(KeysetHandleTest, GenerateNewWithBespokeConfig) {
+  KeyGenConfiguration config;
+  EXPECT_THAT(
+      KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm(), config).status(),
+      StatusIs(absl::StatusCode::kNotFound));
+
+  ASSERT_THAT(internal::KeyGenConfigurationImpl::AddKeyTypeManager(
+                  absl::make_unique<AesGcmKeyManager>(), config),
+              IsOk());
+  EXPECT_THAT(
+      KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm(), config).status(),
+      IsOk());
+}
+
+TEST_F(KeysetHandleTest, GenerateNewWithGlobalRegistryConfig) {
+  KeyGenConfiguration config;
+  ASSERT_THAT(internal::KeyGenConfigurationImpl::SetGlobalRegistryMode(config),
+              IsOk());
+  EXPECT_THAT(KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm(), config),
+              IsOk());
 }
 
 TEST_F(KeysetHandleTest, GenerateNewWithAnnotations) {
   const absl::flat_hash_map<std::string, std::string> kAnnotations = {
       {"key1", "value1"}, {"key2", "value2"}};
 
-  // The template used doesn't make any different w.r.t. annotations.
-  util::StatusOr<std::unique_ptr<KeysetHandle>> keyset_handle =
+  // `handle` depends on the global registry.
+  util::StatusOr<std::unique_ptr<KeysetHandle>> handle =
       KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm(), kAnnotations);
-  ASSERT_THAT(keyset_handle, IsOk());
-  auto primitive_wrapper = absl::make_unique<MockAeadPrimitiveWrapper>();
-  absl::flat_hash_map<std::string, std::string> generated_annotations;
-  EXPECT_CALL(*primitive_wrapper, Wrap(_))
-      .WillOnce(
-          [&generated_annotations](
-              std::unique_ptr<PrimitiveSet<Aead>> generated_primitive_set) {
-            generated_annotations = generated_primitive_set->get_annotations();
-            std::unique_ptr<Aead> aead = absl::make_unique<DummyAead>("");
-            return aead;
-          });
-  Registry::Reset();
-  ASSERT_THAT(Registry::RegisterPrimitiveWrapper(std::move(primitive_wrapper)),
-              IsOk());
-  ASSERT_THAT(Registry::RegisterKeyManager(
-                  absl::make_unique<FakeAeadKeyManager>(
-                      "type.googleapis.com/google.crypto.tink.AesGcmKey"),
-                  true),
-              IsOk());
+  ASSERT_THAT(handle, IsOk());
 
-  EXPECT_THAT((*keyset_handle)->GetPrimitive<Aead>(), IsOk());
-  EXPECT_EQ(generated_annotations, kAnnotations);
-  // This is needed to cleanup mocks.
-  Registry::Reset();
+  // `config_handle` uses a config that depends on the global registry.
+  KeyGenConfiguration config;
+  ASSERT_THAT(internal::KeyGenConfigurationImpl::SetGlobalRegistryMode(config),
+              IsOk());
+  util::StatusOr<std::unique_ptr<KeysetHandle>> config_handle =
+      KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm(), config,
+                                kAnnotations);
+  ASSERT_THAT(config_handle, IsOk());
+
+  for (KeysetHandle h : {**handle, **config_handle}) {
+    auto primitive_wrapper = absl::make_unique<MockAeadPrimitiveWrapper>();
+    absl::flat_hash_map<std::string, std::string> generated_annotations;
+    EXPECT_CALL(*primitive_wrapper, Wrap(_))
+        .WillOnce(
+            [&generated_annotations](
+                std::unique_ptr<PrimitiveSet<Aead>> generated_primitive_set) {
+              generated_annotations =
+                  generated_primitive_set->get_annotations();
+              std::unique_ptr<Aead> aead = absl::make_unique<DummyAead>("");
+              return aead;
+            });
+
+    Registry::Reset();
+    ASSERT_THAT(
+        Registry::RegisterPrimitiveWrapper(std::move(primitive_wrapper)),
+        IsOk());
+    ASSERT_THAT(Registry::RegisterKeyTypeManager(
+                    absl::make_unique<FakeAeadKeyManager>(
+                        "type.googleapis.com/google.crypto.tink.AesGcmKey"),
+                    /*new_key_allowed=*/true),
+                IsOk());
+
+    EXPECT_THAT(h.GetPrimitive<Aead>(), IsOk());
+    EXPECT_EQ(generated_annotations, kAnnotations);
+
+    // This is needed to cleanup mocks.
+    Registry::Reset();
+  }
 }
 
-TEST_F(KeysetHandleTest, GenerateNewKeysetHandleErrors) {
+TEST_F(KeysetHandleTest, GenerateNewErrors) {
   KeyTemplate templ;
   templ.set_type_url("type.googleapis.com/some.unknown.KeyType");
   templ.set_output_prefix_type(OutputPrefixType::TINK);
@@ -621,7 +678,6 @@ TEST_F(KeysetHandleTest, UnknownPrefixIsInvalid) {
   EXPECT_FALSE(handle_result.ok());
 }
 
-
 void CompareKeyMetadata(const Keyset::Key& expected,
                         const Keyset::Key& actual) {
   EXPECT_EQ(expected.status(), actual.status());
@@ -630,9 +686,9 @@ void CompareKeyMetadata(const Keyset::Key& expected,
 }
 
 TEST_F(KeysetHandleTest, GetPublicKeysetHandle) {
-  { // A keyset with a single key.
-    auto handle_result = KeysetHandle::GenerateNew(
-        SignatureKeyTemplates::EcdsaP256());
+  {  // A keyset with a single key.
+    auto handle_result =
+        KeysetHandle::GenerateNew(SignatureKeyTemplates::EcdsaP256());
     ASSERT_TRUE(handle_result.ok()) << handle_result.status();
     auto handle = std::move(handle_result.value());
     auto public_handle_result = handle->GetPublicKeysetHandle();
@@ -646,7 +702,7 @@ TEST_F(KeysetHandleTest, GetPublicKeysetHandle) {
     EXPECT_EQ(KeyData::ASYMMETRIC_PUBLIC,
               public_keyset.key(0).key_data().key_material_type());
   }
-  { // A keyset with multiple keys.
+  {  // A keyset with multiple keys.
     EcdsaSignKeyManager key_manager;
     Keyset keyset;
     int key_count = 3;
@@ -684,9 +740,9 @@ TEST_F(KeysetHandleTest, GetPublicKeysetHandle) {
 }
 
 TEST_F(KeysetHandleTest, GetPublicKeysetHandleErrors) {
-  { // A keyset with a single key.
-    auto handle_result = KeysetHandle::GenerateNew(
-        AeadKeyTemplates::Aes128Eax());
+  {  // A keyset with a single key.
+    auto handle_result =
+        KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Eax());
     ASSERT_TRUE(handle_result.ok()) << handle_result.status();
     auto handle = std::move(handle_result.value());
     auto public_handle_result = handle->GetPublicKeysetHandle();
@@ -694,7 +750,7 @@ TEST_F(KeysetHandleTest, GetPublicKeysetHandleErrors) {
     EXPECT_PRED_FORMAT2(testing::IsSubstring, "ASYMMETRIC_PRIVATE",
                         std::string(public_handle_result.status().message()));
   }
-  { // A keyset with multiple keys.
+  {  // A keyset with multiple keys.
     Keyset keyset;
 
     EcdsaKeyFormat ecdsa_key_format;
@@ -760,6 +816,84 @@ TEST_F(KeysetHandleTest, GetPrimitive) {
   EXPECT_EQ(aead->Decrypt(raw_encryption, aad).value(), plaintext);
 }
 
+TEST_F(KeysetHandleTest, GetPrimitiveWithBespokeConfigSucceeds) {
+  KeyGenConfiguration key_gen_config;
+  ASSERT_THAT(internal::KeyGenConfigurationImpl::AddKeyTypeManager(
+                  absl::make_unique<AesGcmKeyManager>(), key_gen_config),
+              IsOk());
+  util::StatusOr<std::unique_ptr<KeysetHandle>> handle =
+      KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm(), key_gen_config);
+  ASSERT_THAT(handle, IsOk());
+
+  Configuration config;
+  ASSERT_THAT(internal::ConfigurationImpl::AddKeyTypeManager(
+                  absl::make_unique<AesGcmKeyManager>(), config),
+              IsOk());
+  ASSERT_THAT(internal::ConfigurationImpl::AddPrimitiveWrapper(
+                  absl::make_unique<AeadWrapper>(), config),
+              IsOk());
+
+  EXPECT_THAT((*handle)->GetPrimitive<Aead>(config).status(), IsOk());
+}
+
+TEST_F(KeysetHandleTest, GetPrimitiveWithBespokeConfigFailsIfEmpty) {
+  KeyGenConfiguration key_gen_config;
+  ASSERT_THAT(internal::KeyGenConfigurationImpl::AddKeyTypeManager(
+                  absl::make_unique<AesGcmKeyManager>(), key_gen_config),
+              IsOk());
+  util::StatusOr<std::unique_ptr<KeysetHandle>> handle =
+      KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm(), key_gen_config);
+  ASSERT_THAT(handle, IsOk());
+
+  Configuration config;
+  EXPECT_THAT((*handle)->GetPrimitive<Aead>(config).status(),
+              StatusIs(absl::StatusCode::kNotFound));
+}
+
+TEST_F(KeysetHandleTest, GetPrimitiveWithGlobalRegistryConfig) {
+  util::StatusOr<std::unique_ptr<KeysetHandle>> handle =
+      KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm(),
+                                internal::KeyGenConfigGlobalRegistry());
+  ASSERT_THAT(handle, IsOk());
+
+  // TODO(b/265705174): Replace with ConfigGlobalRegistry instance.
+  Configuration config;
+  ASSERT_THAT(internal::ConfigurationImpl::SetGlobalRegistryMode(config),
+              IsOk());
+  EXPECT_THAT((*handle)->GetPrimitive<Aead>(config), IsOk());
+}
+
+TEST_F(KeysetHandleTest, GetPrimitiveWithConfigFips1402) {
+  if (!internal::IsFipsEnabledInSsl()) {
+    GTEST_SKIP() << "Only test in FIPS mode";
+  }
+
+  util::StatusOr<std::unique_ptr<KeysetHandle>> handle =
+      KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm(),
+                                KeyGenConfigFips140_2());
+  ASSERT_THAT(handle, IsOk());
+  EXPECT_THAT((*handle)->GetPrimitive<Aead>(ConfigFips140_2()), IsOk());
+}
+
+TEST_F(KeysetHandleTest, GetPrimitiveWithConfigFips1402FailsWithNonFipsHandle) {
+  if (!internal::IsFipsEnabledInSsl()) {
+    GTEST_SKIP() << "Only test in FIPS mode";
+  }
+
+  Keyset keyset;
+  AesGcmSivKey key_proto;
+  *key_proto.mutable_key_value() = subtle::Random::GetRandomBytes(16);
+  test::AddTinkKey(AeadKeyTemplates::Aes256GcmSiv().type_url(), /*key_id=*/13,
+                   key_proto, KeyStatusType::ENABLED, KeyData::SYMMETRIC,
+                   &keyset);
+  keyset.set_primary_key_id(13);
+
+  std::unique_ptr<KeysetHandle> handle =
+      TestKeysetHandle::GetKeysetHandle(keyset);
+  EXPECT_THAT(handle->GetPrimitive<Aead>(ConfigFips140_2()).status(),
+              StatusIs(absl::StatusCode::kNotFound));
+}
+
 // Tests that GetPrimitive(nullptr) fails with a non-ok status.
 TEST_F(KeysetHandleTest, GetPrimitiveNullptrKeyManager) {
   Keyset keyset;
@@ -803,9 +937,9 @@ TEST_F(KeysetHandleTest, Copiable) {
 TEST_F(KeysetHandleTest, ReadNoSecret) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::ASYMMETRIC_PUBLIC, &keyset);
-  AddRawKey("some other key type", 711, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 711, key, KeyStatusType::ENABLED,
             KeyData::REMOTE, &keyset);
   keyset.set_primary_key_id(42);
   auto handle_result = KeysetHandle::ReadNoSecret(keyset.SerializeAsString());
@@ -841,12 +975,12 @@ TEST_F(KeysetHandleTest, ReadNoSecretWithAnnotations) {
   Registry::Reset();
   ASSERT_THAT(Registry::RegisterPrimitiveWrapper(std::move(primitive_wrapper)),
               IsOk());
-  ASSERT_THAT(Registry::RegisterKeyManager(
-                  absl::make_unique<FakeAeadKeyManager>("some key type"),
+  ASSERT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<FakeAeadKeyManager>("some_key_type"),
                   /*new_key_allowed=*/true),
               IsOk());
-  ASSERT_THAT(Registry::RegisterKeyManager(
-                  absl::make_unique<FakeAeadKeyManager>("some other key type"),
+  ASSERT_THAT(Registry::RegisterKeyTypeManager(
+                  absl::make_unique<FakeAeadKeyManager>("some_other_key_type"),
                   /*new_key_allowed=*/true),
               IsOk());
 
@@ -859,7 +993,7 @@ TEST_F(KeysetHandleTest, ReadNoSecretWithAnnotations) {
 TEST_F(KeysetHandleTest, ReadNoSecretFailForTypeUnknown) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::UNKNOWN_KEYMATERIAL, &keyset);
   keyset.set_primary_key_id(42);
   auto result = KeysetHandle::ReadNoSecret(keyset.SerializeAsString());
@@ -869,7 +1003,7 @@ TEST_F(KeysetHandleTest, ReadNoSecretFailForTypeUnknown) {
 TEST_F(KeysetHandleTest, ReadNoSecretFailForTypeSymmetric) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::SYMMETRIC, &keyset);
   keyset.set_primary_key_id(42);
   auto result = KeysetHandle::ReadNoSecret(keyset.SerializeAsString());
@@ -879,7 +1013,7 @@ TEST_F(KeysetHandleTest, ReadNoSecretFailForTypeSymmetric) {
 TEST_F(KeysetHandleTest, ReadNoSecretFailForTypeAssymmetricPrivate) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::ASYMMETRIC_PRIVATE, &keyset);
   keyset.set_primary_key_id(42);
   auto result = KeysetHandle::ReadNoSecret(keyset.SerializeAsString());
@@ -889,13 +1023,13 @@ TEST_F(KeysetHandleTest, ReadNoSecretFailForTypeAssymmetricPrivate) {
 TEST_F(KeysetHandleTest, ReadNoSecretFailForHidden) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::ASYMMETRIC_PUBLIC, &keyset);
   for (int i = 0; i < 10; ++i) {
     AddTinkKey(absl::StrCat("more key type", i), i, key, KeyStatusType::ENABLED,
                KeyData::ASYMMETRIC_PUBLIC, &keyset);
   }
-  AddRawKey("some other key type", 10, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 10, key, KeyStatusType::ENABLED,
             KeyData::ASYMMETRIC_PRIVATE, &keyset);
   for (int i = 0; i < 10; ++i) {
     AddRawKey(absl::StrCat("more key type", i + 100), i + 100, key,
@@ -916,9 +1050,9 @@ TEST_F(KeysetHandleTest, ReadNoSecretFailForInvalidString) {
 TEST_F(KeysetHandleTest, WriteNoSecret) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::ASYMMETRIC_PUBLIC, &keyset);
-  AddRawKey("some other key type", 711, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 711, key, KeyStatusType::ENABLED,
             KeyData::REMOTE, &keyset);
   keyset.set_primary_key_id(42);
 
@@ -935,7 +1069,7 @@ TEST_F(KeysetHandleTest, WriteNoSecret) {
 TEST_F(KeysetHandleTest, WriteNoSecretFailForTypeUnknown) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::UNKNOWN_KEYMATERIAL, &keyset);
   keyset.set_primary_key_id(42);
 
@@ -952,7 +1086,7 @@ TEST_F(KeysetHandleTest, WriteNoSecretFailForTypeUnknown) {
 TEST_F(KeysetHandleTest, WriteNoSecretFailForTypeSymmetric) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::SYMMETRIC, &keyset);
   keyset.set_primary_key_id(42);
 
@@ -969,7 +1103,7 @@ TEST_F(KeysetHandleTest, WriteNoSecretFailForTypeSymmetric) {
 TEST_F(KeysetHandleTest, WriteNoSecretFailForTypeAssymmetricPrivate) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::ASYMMETRIC_PRIVATE, &keyset);
   keyset.set_primary_key_id(42);
 
@@ -986,13 +1120,13 @@ TEST_F(KeysetHandleTest, WriteNoSecretFailForTypeAssymmetricPrivate) {
 TEST_F(KeysetHandleTest, WriteNoSecretFailForHidden) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::ASYMMETRIC_PUBLIC, &keyset);
   for (int i = 0; i < 10; ++i) {
     AddTinkKey(absl::StrCat("more key type", i), i, key, KeyStatusType::ENABLED,
                KeyData::ASYMMETRIC_PUBLIC, &keyset);
   }
-  AddRawKey("some other key type", 10, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 10, key, KeyStatusType::ENABLED,
             KeyData::ASYMMETRIC_PRIVATE, &keyset);
   for (int i = 0; i < 10; ++i) {
     AddRawKey(absl::StrCat("more key type", i + 100), i + 100, key,
@@ -1014,13 +1148,13 @@ TEST_F(KeysetHandleTest, WriteNoSecretFailForHidden) {
 TEST_F(KeysetHandleTest, GetKeysetInfo) {
   Keyset keyset;
   Keyset::Key key;
-  AddTinkKey("some key type", 42, key, KeyStatusType::ENABLED,
+  AddTinkKey("some_key_type", 42, key, KeyStatusType::ENABLED,
              KeyData::ASYMMETRIC_PUBLIC, &keyset);
   for (int i = 0; i < 10; ++i) {
     AddTinkKey(absl::StrCat("more key type", i), i, key, KeyStatusType::ENABLED,
                KeyData::ASYMMETRIC_PUBLIC, &keyset);
   }
-  AddRawKey("some other key type", 10, key, KeyStatusType::ENABLED,
+  AddRawKey("some_other_key_type", 10, key, KeyStatusType::ENABLED,
             KeyData::ASYMMETRIC_PRIVATE, &keyset);
   for (int i = 0; i < 10; ++i) {
     AddRawKey(absl::StrCat("more key type", i + 100), i + 100, key,
@@ -1040,6 +1174,192 @@ TEST_F(KeysetHandleTest, GetKeysetInfo) {
     EXPECT_EQ(key.key_id(), key_info.key_id());
     EXPECT_EQ(key.output_prefix_type(), key_info.output_prefix_type());
   }
+}
+
+TEST_F(KeysetHandleTest, GetEntryFromSingleKeyKeyset) {
+  Keyset keyset;
+  Keyset::Key key;
+  AddTinkKey("first_key_type", 11, key, KeyStatusType::ENABLED,
+             KeyData::SYMMETRIC, &keyset);
+  keyset.set_primary_key_id(11);
+  std::unique_ptr<KeysetHandle> handle =
+      TestKeysetHandle::GetKeysetHandle(keyset);
+  ASSERT_THAT(handle->Validate(), IsOk());
+  ASSERT_THAT(*handle, SizeIs(1));
+
+  ASSERT_THAT(handle->ValidateAt(0), IsOk());
+  KeysetHandle::Entry entry = (*handle)[0];
+
+  EXPECT_THAT(entry.GetId(), Eq(11));
+  EXPECT_THAT(entry.GetStatus(), Eq(KeyStatus::kEnabled));
+  EXPECT_THAT(entry.IsPrimary(), IsTrue());
+  EXPECT_THAT(entry.GetKey()->GetIdRequirement(), Eq(11));
+  EXPECT_THAT(entry.GetKey()->GetParameters().HasIdRequirement(), IsTrue());
+}
+
+TEST_F(KeysetHandleTest, GetEntryFromMultipleKeyKeyset) {
+  Keyset keyset;
+  Keyset::Key key;
+  AddRawKey("first_key_type", 11, key, KeyStatusType::DISABLED,
+            KeyData::SYMMETRIC, &keyset);
+  AddTinkKey("second_key_type", 22, key, KeyStatusType::ENABLED,
+             KeyData::SYMMETRIC, &keyset);
+  AddRawKey("third_key_type", 33, key, KeyStatusType::DESTROYED,
+            KeyData::SYMMETRIC, &keyset);
+  keyset.set_primary_key_id(22);
+
+  std::unique_ptr<KeysetHandle> handle =
+      TestKeysetHandle::GetKeysetHandle(keyset);
+  ASSERT_THAT(handle->Validate(), IsOk());
+  ASSERT_THAT(*handle, SizeIs(3));
+
+  ASSERT_THAT(handle->ValidateAt(0), IsOk());
+  KeysetHandle::Entry entry0 = (*handle)[0];
+  EXPECT_THAT(entry0.GetId(), Eq(11));
+  EXPECT_THAT(entry0.GetStatus(), Eq(KeyStatus::kDisabled));
+  EXPECT_THAT(entry0.IsPrimary(), IsFalse());
+  EXPECT_THAT(entry0.GetKey()->GetIdRequirement(), Eq(absl::nullopt));
+  EXPECT_THAT(entry0.GetKey()->GetParameters().HasIdRequirement(), IsFalse());
+
+  ASSERT_THAT(handle->ValidateAt(1), IsOk());
+  KeysetHandle::Entry entry1 = (*handle)[1];
+  EXPECT_THAT(entry1.GetId(), Eq(22));
+  EXPECT_THAT(entry1.GetStatus(), Eq(KeyStatus::kEnabled));
+  EXPECT_THAT(entry1.IsPrimary(), IsTrue());
+  EXPECT_THAT(entry1.GetKey()->GetIdRequirement(), Eq(22));
+  EXPECT_THAT(entry1.GetKey()->GetParameters().HasIdRequirement(), IsTrue());
+
+  ASSERT_THAT(handle->ValidateAt(2), IsOk());
+  KeysetHandle::Entry entry2 = (*handle)[2];
+  EXPECT_THAT(entry2.GetId(), Eq(33));
+  EXPECT_THAT(entry2.GetStatus(), Eq(KeyStatus::kDestroyed));
+  EXPECT_THAT(entry2.IsPrimary(), IsFalse());
+  EXPECT_THAT(entry2.GetKey()->GetIdRequirement(), Eq(absl::nullopt));
+  EXPECT_THAT(entry2.GetKey()->GetParameters().HasIdRequirement(), IsFalse());
+}
+
+TEST_F(KeysetHandleDeathTest, EntryWithIndexOutOfBoundsCrashes) {
+  Keyset keyset;
+  Keyset::Key key;
+  AddTinkKey("first_key_type", 11, key, KeyStatusType::ENABLED,
+             KeyData::SYMMETRIC, &keyset);
+  keyset.set_primary_key_id(11);
+  std::unique_ptr<KeysetHandle> handle =
+      TestKeysetHandle::GetKeysetHandle(keyset);
+  ASSERT_THAT(handle->Validate(), IsOk());
+  ASSERT_THAT(*handle, SizeIs(1));
+
+  EXPECT_DEATH_IF_SUPPORTED((*handle)[-1],
+                            "Invalid index -1 for keyset of size 1");
+  EXPECT_DEATH_IF_SUPPORTED((*handle)[1],
+                            "Invalid index 1 for keyset of size 1");
+}
+
+TEST_F(KeysetHandleDeathTest, EntryWithUnknownStatusFails) {
+  Keyset keyset;
+  Keyset::Key key;
+  AddTinkKey("first_key_type", 11, key, KeyStatusType::UNKNOWN_STATUS,
+             KeyData::SYMMETRIC, &keyset);
+  keyset.set_primary_key_id(11);
+  std::unique_ptr<KeysetHandle> handle =
+      TestKeysetHandle::GetKeysetHandle(keyset);
+  ASSERT_THAT(*handle, SizeIs(1));
+
+  EXPECT_THAT(handle->Validate(), StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(handle->ValidateAt(0),
+              StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_DEATH_IF_SUPPORTED((*handle)[0], "Invalid key status type.");
+}
+
+TEST_F(KeysetHandleDeathTest, EntryWithUnprintableTypeUrlFails) {
+  Keyset keyset;
+  Keyset::Key key;
+  AddRawKey("invalid key type url with spaces", 11, key, KeyStatusType::ENABLED,
+            KeyData::SYMMETRIC, &keyset);
+  keyset.set_primary_key_id(11);
+
+  std::unique_ptr<KeysetHandle> handle =
+      TestKeysetHandle::GetKeysetHandle(keyset);
+  ASSERT_THAT(*handle, SizeIs(1));
+
+  EXPECT_THAT(handle->Validate(),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
+  EXPECT_THAT(handle->ValidateAt(0),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
+  EXPECT_DEATH_IF_SUPPORTED((*handle)[0],
+                            "Non-printable ASCII character in type URL.");
+}
+
+TEST_F(KeysetHandleTest, GetPrimary) {
+  Keyset keyset;
+  Keyset::Key key;
+  AddTinkKey("first_key_type", 11, key, KeyStatusType::ENABLED,
+             KeyData::SYMMETRIC, &keyset);
+  AddTinkKey("first_key_type", 22, key, KeyStatusType::ENABLED,
+             KeyData::SYMMETRIC, &keyset);
+  AddTinkKey("first_key_type", 33, key, KeyStatusType::ENABLED,
+             KeyData::SYMMETRIC, &keyset);
+  keyset.set_primary_key_id(33);
+  std::unique_ptr<KeysetHandle> handle =
+      TestKeysetHandle::GetKeysetHandle(keyset);
+  ASSERT_THAT(handle->Validate(), IsOk());
+  ASSERT_THAT(*handle, SizeIs(3));
+
+  util::StatusOr<KeysetHandle::Entry> primary = handle->GetPrimary();
+  ASSERT_THAT(primary, IsOk());
+
+  EXPECT_THAT(primary->GetId(), Eq(33));
+  EXPECT_THAT(primary->GetStatus(), Eq(KeyStatus::kEnabled));
+  EXPECT_THAT(primary->IsPrimary(), IsTrue());
+}
+
+TEST_F(KeysetHandleDeathTest, NonexistentPrimaryFails) {
+  Keyset keyset;
+  Keyset::Key key;
+  AddTinkKey("first_key_type", 11, key, KeyStatusType::ENABLED,
+             KeyData::SYMMETRIC, &keyset);
+  std::unique_ptr<KeysetHandle> handle =
+      TestKeysetHandle::GetKeysetHandle(keyset);
+  ASSERT_THAT(*handle, SizeIs(1));
+
+  EXPECT_THAT(handle->Validate(),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
+  EXPECT_DEATH_IF_SUPPORTED(handle->GetPrimary(), "Keyset has no primary");
+}
+
+TEST_F(KeysetHandleDeathTest, MultiplePrimariesFail) {
+  Keyset keyset;
+  Keyset::Key key;
+  AddTinkKey("first_key_type", 11, key, KeyStatusType::ENABLED,
+             KeyData::SYMMETRIC, &keyset);
+  AddTinkKey("second_key_type", 11, key, KeyStatusType::ENABLED,
+             KeyData::SYMMETRIC, &keyset);
+  // Multiple primaries since two distinct keys share the same key id.
+  keyset.set_primary_key_id(11);
+  std::unique_ptr<KeysetHandle> handle =
+      TestKeysetHandle::GetKeysetHandle(keyset);
+  ASSERT_THAT(*handle, SizeIs(2));
+
+  EXPECT_THAT(handle->Validate(),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
+  EXPECT_DEATH_IF_SUPPORTED(handle->GetPrimary(),
+                            "Keyset has more than one primary");
+}
+
+TEST_F(KeysetHandleDeathTest, GetDisabledPrimaryFails) {
+  Keyset keyset;
+  Keyset::Key key;
+  AddTinkKey("first_key_type", 11, key, KeyStatusType::DISABLED,
+             KeyData::SYMMETRIC, &keyset);
+  keyset.set_primary_key_id(11);
+  std::unique_ptr<KeysetHandle> handle =
+      TestKeysetHandle::GetKeysetHandle(keyset);
+  ASSERT_THAT(*handle, SizeIs(1));
+
+  EXPECT_THAT(handle->Validate(),
+              StatusIs(absl::StatusCode::kFailedPrecondition));
+  EXPECT_DEATH_IF_SUPPORTED(handle->GetPrimary(),
+                            "Keyset has primary that is not enabled");
 }
 
 }  // namespace
