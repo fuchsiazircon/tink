@@ -28,20 +28,13 @@
 #include "tink/util/status.h"
 #include "proto/config.pb.h"
 
-using google::crypto::tink::RegistryConfig;
-
 namespace crypto {
 namespace tink {
 
 // static
-const RegistryConfig& HybridConfig::Latest() {
-  static const RegistryConfig* config = new RegistryConfig();
-  return *config;
-}
-
-// static
 util::Status HybridConfig::Register() {
   auto status = AeadConfig::Register();
+  if (!status.ok()) return status;
 
   // Register primitive wrappers.
   status = Registry::RegisterPrimitiveWrapper(

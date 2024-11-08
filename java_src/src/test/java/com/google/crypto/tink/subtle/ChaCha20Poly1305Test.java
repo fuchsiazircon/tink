@@ -95,7 +95,7 @@ public class ChaCha20Poly1305Test {
   }
 
   @Test
-  /** BC had a bug, where GCM failed for messages of size > 8192 */
+  /* BC had a bug, where GCM failed for messages of size > 8192 */
   public void testLongMessages() throws Exception {
     Assume.assumeFalse(TinkFips.useOnlyFips());
     Assume.assumeFalse(TestUtil.isAndroid()); // Doesn't work on Android
@@ -230,7 +230,7 @@ public class ChaCha20Poly1305Test {
     final int samples = 1 << 10;
     for (int i = 0; i < samples; i++) {
       byte[] ct = aead.encrypt(message, aad);
-      String ctHex = TestUtil.hexEncode(ct);
+      String ctHex = Hex.encode(ct);
       assertFalse(ciphertexts.contains(ctHex));
       ciphertexts.add(ctHex);
     }

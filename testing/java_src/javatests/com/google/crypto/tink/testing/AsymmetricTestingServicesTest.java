@@ -19,11 +19,15 @@ package com.google.crypto.tink.testing;
 import static com.google.common.truth.Truth.assertThat;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.Assert.assertThrows;
 
 import com.google.crypto.tink.config.TinkConfig;
 import com.google.crypto.tink.hybrid.EciesAeadHkdfPrivateKeyManager;
 import com.google.crypto.tink.internal.KeyTemplateProtoConverter;
 import com.google.crypto.tink.signature.EcdsaSignKeyManager;
+import com.google.crypto.tink.testing.proto.AnnotatedKeyset;
+import com.google.crypto.tink.testing.proto.CreationRequest;
+import com.google.crypto.tink.testing.proto.CreationResponse;
 import com.google.crypto.tink.testing.proto.HybridDecryptRequest;
 import com.google.crypto.tink.testing.proto.HybridDecryptResponse;
 import com.google.crypto.tink.testing.proto.HybridEncryptRequest;
@@ -58,23 +62,19 @@ public final class AsymmetricTestingServicesTest {
   HybridGrpc.HybridBlockingStub hybridStub;
   SignatureGrpc.SignatureBlockingStub signatureStub;
 
-
   @Before
   public void setUp() throws Exception {
     TinkConfig.register();
     String serverName = InProcessServerBuilder.generateName();
-    server = InProcessServerBuilder
-        .forName(serverName)
-        .directExecutor()
-        .addService(new KeysetServiceImpl())
-        .addService(new HybridServiceImpl())
-        .addService(new SignatureServiceImpl())
-        .build()
-        .start();
-    channel = InProcessChannelBuilder
-        .forName(serverName)
-        .directExecutor()
-        .build();
+    server =
+        InProcessServerBuilder.forName(serverName)
+            .directExecutor()
+            .addService(new KeysetServiceImpl())
+            .addService(new HybridServiceImpl())
+            .addService(new SignatureServiceImpl())
+            .build()
+            .start();
+    channel = InProcessChannelBuilder.forName(serverName).directExecutor().build();
     keysetStub = KeysetGrpc.newBlockingStub(channel);
     hybridStub = HybridGrpc.newBlockingStub(channel);
     signatureStub = SignatureGrpc.newBlockingStub(channel);
@@ -102,6 +102,72 @@ public final class AsymmetricTestingServicesTest {
     return keysetStub.public_(request);
   }
 
+  @Test
+  public void hybridDecryptCreateKeyset_success() throws Exception {
+    byte[] template =
+        KeyTemplateProtoConverter.toByteArray(
+            EciesAeadHkdfPrivateKeyManager.eciesP256HkdfHmacSha256Aes128GcmTemplate());
+    KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
+    assertThat(keysetResponse.getErr()).isEmpty();
+    CreationResponse response =
+        hybridStub.createHybridDecrypt(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(keysetResponse.getKeyset())
+                        .build())
+                .build());
+    assertThat(response.getErr()).isEmpty();
+  }
+
+  @Test
+  public void hybridDecryptCreateKeyset_fails() throws Exception {
+    CreationResponse response =
+        hybridStub.createHybridDecrypt(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(ByteString.copyFrom(new byte[] {(byte) 0x80}))
+                        .build())
+                .build());
+    assertThat(response.getErr()).isNotEmpty();
+  }
+
+
+  @Test
+  public void hybridEncryptCreateKeyset_success() throws Exception {
+    byte[] template = KeyTemplateProtoConverter.toByteArray(
+        EciesAeadHkdfPrivateKeyManager.eciesP256HkdfHmacSha256Aes128GcmTemplate());
+    KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
+    assertThat(keysetResponse.getErr()).isEmpty();
+    byte[] privateKeyset = keysetResponse.getKeyset().toByteArray();
+
+    KeysetPublicResponse pubResponse = publicKeyset(keysetStub, privateKeyset);
+    assertThat(pubResponse.getErr()).isEmpty();
+    CreationResponse response =
+        hybridStub.createHybridEncrypt(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(pubResponse.getPublicKeyset())
+                        .build())
+                .build());
+    assertThat(response.getErr()).isEmpty();
+  }
+
+  @Test
+  public void hybridEncryptCreateKeyset_fails() throws Exception {
+    CreationResponse response =
+        hybridStub.createHybridEncrypt(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(ByteString.copyFrom(new byte[] {(byte) 0x80}))
+                        .build())
+                .build());
+    assertThat(response.getErr()).isNotEmpty();
+  }
+
   private static HybridEncryptResponse hybridEncrypt(
       HybridGrpc.HybridBlockingStub hybridStub,
       byte[] publicKeyset,
@@ -109,7 +175,10 @@ public final class AsymmetricTestingServicesTest {
       byte[] contextInfo) {
     HybridEncryptRequest encRequest =
         HybridEncryptRequest.newBuilder()
-            .setPublicKeyset(ByteString.copyFrom(publicKeyset))
+            .setPublicAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(publicKeyset))
+                    .build())
             .setPlaintext(ByteString.copyFrom(plaintext))
             .setContextInfo(ByteString.copyFrom(contextInfo))
             .build();
@@ -123,7 +192,10 @@ public final class AsymmetricTestingServicesTest {
       byte[] contextInfo) {
     HybridDecryptRequest decRequest =
         HybridDecryptRequest.newBuilder()
-            .setPrivateKeyset(ByteString.copyFrom(privateKeyset))
+            .setPrivateAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(privateKeyset))
+                    .build())
             .setCiphertext(ByteString.copyFrom(ciphertext))
             .setContextInfo(ByteString.copyFrom(contextInfo))
             .build();
@@ -166,17 +238,17 @@ public final class AsymmetricTestingServicesTest {
   }
 
   @Test
-  public void hybridEncrypt_failsOnBadKeyset() throws Exception {
+  public void hybridEncrypt_errorOnBadKeyset() throws Exception {
     byte[] badKeyset = "bad keyset".getBytes(UTF_8);
     byte[] plaintext = "The quick brown fox jumps over the lazy dog".getBytes(UTF_8);
     byte[] contextInfo = "hybrid_encrypt_bad_keyset".getBytes(UTF_8);
-    HybridEncryptResponse encResponse =
-        hybridEncrypt(hybridStub, badKeyset, plaintext, contextInfo);
-    assertThat(encResponse.getErr()).isNotEmpty();
+    assertThrows(
+        io.grpc.StatusRuntimeException.class,
+        () -> hybridEncrypt(hybridStub, badKeyset, plaintext, contextInfo));
   }
 
   @Test
-  public void hybridDecrypt_failsOnBadCiphertext() throws Exception {
+  public void hybridDecrypt_errorOnBadCiphertext() throws Exception {
     byte[] template = KeyTemplateProtoConverter.toByteArray(
         EciesAeadHkdfPrivateKeyManager.eciesP256HkdfHmacSha256Aes128GcmTemplate());
     byte[] badCiphertext = "bad ciphertext".getBytes(UTF_8);
@@ -190,9 +262,9 @@ public final class AsymmetricTestingServicesTest {
     assertThat(pubResponse.getErr()).isEmpty();
     byte[] publicKeyset = pubResponse.getPublicKeyset().toByteArray();
 
-    HybridDecryptResponse decResponse =
-        hybridDecrypt(hybridStub, publicKeyset, badCiphertext, contextInfo);
-    assertThat(decResponse.getErr()).isNotEmpty();
+    assertThrows(
+        io.grpc.StatusRuntimeException.class,
+        () -> hybridDecrypt(hybridStub, publicKeyset, badCiphertext, contextInfo));
   }
 
   @Test
@@ -216,16 +288,84 @@ public final class AsymmetricTestingServicesTest {
     byte[] ciphertext = encResponse.getCiphertext().toByteArray();
 
     byte[] badKeyset = "bad keyset".getBytes(UTF_8);
-    HybridDecryptResponse decResponse =
-        hybridDecrypt(hybridStub, badKeyset, ciphertext, contextInfo);
-    assertThat(decResponse.getErr()).isNotEmpty();
+    assertThrows(
+        io.grpc.StatusRuntimeException.class,
+        () -> hybridDecrypt(hybridStub, badKeyset, ciphertext, contextInfo));
+  }
+
+  @Test
+  public void publicKeySignCreateKeyset_success() throws Exception {
+    byte[] template = KeyTemplateProtoConverter.toByteArray(
+        EcdsaSignKeyManager.ecdsaP256Template());
+    KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
+    assertThat(keysetResponse.getErr()).isEmpty();
+    CreationResponse response =
+        signatureStub.createPublicKeySign(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(keysetResponse.getKeyset())
+                        .build())
+                .build());
+    assertThat(response.getErr()).isEmpty();
+  }
+
+  @Test
+  public void publicKeySignCreateKeyset_fails() throws Exception {
+    CreationResponse response =
+        signatureStub.createPublicKeySign(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(ByteString.copyFrom(new byte[] {(byte) 0x80}))
+                        .build())
+                .build());
+    assertThat(response.getErr()).isNotEmpty();
+  }
+
+
+  @Test
+  public void publicKeyVerifyCreateKeyset_success() throws Exception {
+    byte[] template = KeyTemplateProtoConverter.toByteArray(
+        EcdsaSignKeyManager.ecdsaP256Template());
+    KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
+    assertThat(keysetResponse.getErr()).isEmpty();
+    byte[] privateKeyset = keysetResponse.getKeyset().toByteArray();
+
+    KeysetPublicResponse pubResponse = publicKeyset(keysetStub, privateKeyset);
+    assertThat(pubResponse.getErr()).isEmpty();
+    CreationResponse response =
+        signatureStub.createPublicKeyVerify(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(pubResponse.getPublicKeyset())
+                        .build())
+                .build());
+    assertThat(response.getErr()).isEmpty();
+  }
+
+  @Test
+  public void publicKeyVerifyCreateKeyset_fails() throws Exception {
+    CreationResponse response =
+        signatureStub.createPublicKeyVerify(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(ByteString.copyFrom(new byte[] {(byte) 0x80}))
+                        .build())
+                .build());
+    assertThat(response.getErr()).isNotEmpty();
   }
 
   private static SignatureSignResponse signatureSign(
       SignatureGrpc.SignatureBlockingStub signatureStub, byte[] privateKeyset, byte[] data) {
     SignatureSignRequest request =
         SignatureSignRequest.newBuilder()
-            .setPrivateKeyset(ByteString.copyFrom(privateKeyset))
+            .setPrivateAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(privateKeyset))
+                    .build())
             .setData(ByteString.copyFrom(data))
             .build();
     return signatureStub.sign(request);
@@ -238,7 +378,10 @@ public final class AsymmetricTestingServicesTest {
       byte[] data) {
     SignatureVerifyRequest request =
         SignatureVerifyRequest.newBuilder()
-            .setPublicKeyset(ByteString.copyFrom(publicKeyset))
+            .setPublicAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(publicKeyset))
+                    .build())
             .setSignature(ByteString.copyFrom(signature))
             .setData(ByteString.copyFrom(data))
             .build();

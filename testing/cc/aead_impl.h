@@ -14,8 +14,8 @@
 //
 ///////////////////////////////////////////////////////////////////////////////
 
-#ifndef TINK_TESTING_SERIVCES_AEAD_IMPL_H_
-#define TINK_TESTING_SERIVCES_AEAD_IMPL_H_
+#ifndef TINK_TESTING_AEAD_IMPL_H_
+#define TINK_TESTING_AEAD_IMPL_H_
 
 #include <grpcpp/grpcpp.h>
 #include <grpcpp/server_context.h>
@@ -28,6 +28,10 @@ namespace tink_testing_api {
 // An Aead Service.
 class AeadImpl final : public Aead::Service {
  public:
+  grpc::Status Create(grpc::ServerContext* context,
+                      const CreationRequest* request,
+                      CreationResponse* response) override;
+
   grpc::Status Encrypt(grpc::ServerContext* context,
                        const AeadEncryptRequest* request,
                        AeadEncryptResponse* response) override;
@@ -39,4 +43,4 @@ class AeadImpl final : public Aead::Service {
 
 }  // namespace tink_testing_api
 
-#endif  // TINK_TESTING_SERIVCES_AEAD_IMPL_H_
+#endif  // TINK_TESTING_AEAD_IMPL_H_

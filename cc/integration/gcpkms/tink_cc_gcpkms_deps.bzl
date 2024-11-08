@@ -27,25 +27,25 @@ def tink_cc_gcpkms_deps():
 
     # gRPC needs rules_apple, which in turn needs rules_swift and apple_support.
     if not native.existing_rule("build_bazel_rules_apple"):
-        # Release from 2022-05-02.
+        # Release from 2022-09-16.
         http_archive(
             name = "build_bazel_rules_apple",
-            sha256 = "12865e5944f09d16364aa78050366aca9dc35a32a018fa35f5950238b08bf744",
-            url = "https://github.com/bazelbuild/rules_apple/releases/download/0.34.2/rules_apple.0.34.2.tar.gz",
+            sha256 = "90e3b5e8ff942be134e64a83499974203ea64797fd620eddeb71b3a8e1bff681",
+            url = "https://github.com/bazelbuild/rules_apple/releases/download/1.1.2/rules_apple.1.1.2.tar.gz",
         )
     if not native.existing_rule("build_bazel_rules_swift"):
-        # Release from 2022-03-23.
+        # Release from 2022-09-16.
         http_archive(
             name = "build_bazel_rules_swift",
-            sha256 = "a2fd565e527f83fb3f9eb07eb9737240e668c9242d3bc318712efa54a7deda97",
-            url = "https://github.com/bazelbuild/rules_swift/releases/download/0.27.0/rules_swift.0.27.0.tar.gz",
+            sha256 = "51efdaf85e04e51174de76ef563f255451d5a5cd24c61ad902feeadafc7046d9",
+            url = "https://github.com/bazelbuild/rules_swift/releases/download/1.2.0/rules_swift.1.2.0.tar.gz",
         )
     if not native.existing_rule("build_bazel_apple_support"):
-        # Release from 2022-02-03.
+        # Release from 2022-10-31.
         http_archive(
             name = "build_bazel_apple_support",
-            sha256 = "5bbce1b2b9a3d4b03c0697687023ef5471578e76f994363c641c5f50ff0c7268",
-            url = "https://github.com/bazelbuild/apple_support/releases/download/0.13.0/apple_support.0.13.0.tar.gz",
+            sha256 = "2e3dc4d0000e8c2f5782ea7bb53162f37c485b5d8dc62bb3d7d7fc7c276f0d00",
+            url = "https://github.com/bazelbuild/apple_support/releases/download/1.3.2/apple_support.1.3.2.tar.gz",
         )
 
     if not native.existing_rule("com_google_googleapis"):
@@ -57,7 +57,7 @@ def tink_cc_gcpkms_deps():
             url = "https://github.com/googleapis/googleapis/archive/2f9af297c84c55c8b871ba4495e01ade42476c92.tar.gz",
         )
 
-    if "upb" not in native.existing_rules():
+    if not native.existing_rule("upb"):
         # Matches version embedded in com_github_grpc_grpc from 2022-05-11.
         http_archive(
             name = "upb",
@@ -66,7 +66,7 @@ def tink_cc_gcpkms_deps():
             url = "https://github.com/protocolbuffers/upb/archive/bef53686ec702607971bd3ea4d4fefd80c6cc6e8.tar.gz",
         )
 
-    if "envoy_api" not in native.existing_rules():
+    if not native.existing_rule("envoy_api"):
         # Matches version embedded in com_github_grpc_grpc from 2022-05-11.
         http_archive(
             name = "envoy_api",
@@ -75,7 +75,7 @@ def tink_cc_gcpkms_deps():
             url = "https://github.com/envoyproxy/data-plane-api/archive/9c42588c956220b48eb3099d186487c2f04d32ec.tar.gz",
         )
 
-    if "com_envoyproxy_protoc_gen_validate" not in native.existing_rules():
+    if not native.existing_rule("com_envoyproxy_protoc_gen_validate"):
         # Matches version embedded in com_github_grpc_grpc from 2022-05-11.
         http_archive(
             name = "com_envoyproxy_protoc_gen_validate",
@@ -88,7 +88,7 @@ def tink_cc_gcpkms_deps():
             patch_args = ["-p1"],
         )
 
-    if "bazel_gazelle" not in native.existing_rules():
+    if not native.existing_rule("bazel_gazelle"):
         # Matches version embedded in com_github_grpc_grpc from 2022-05-11.
         http_archive(
             name = "bazel_gazelle",
@@ -116,24 +116,4 @@ def tink_cc_gcpkms_deps():
             sha256 = "c1b80883511ceb1e433fb2d4b2f6d85dca0c62a265a6a3e6695144610d6f65b8",
             strip_prefix = "grpc-java-1.46.0",
             url = "https://github.com/grpc/grpc-java/archive/v1.46.0.tar.gz",
-        )
-
-    if not native.existing_rule("curl"):
-        # Release from 2016-05-30.
-        http_archive(
-            name = "curl",
-            url = "https://mirror.bazel.build/curl.haxx.se/download/curl-7.49.1.tar.gz",
-            sha256 = "ff3e80c1ca6a068428726cd7dd19037a47cc538ce58ef61c59587191039b2ca6",
-            strip_prefix = "curl-7.49.1",
-            build_file = "@tink_cc_awskms//:third_party/curl.BUILD.bazel",
-        )
-
-    if not native.existing_rule("zlib"):
-        # Releaes from 2022-03-27.
-        http_archive(
-            name = "zlib",
-            url = "https://mirror.bazel.build/zlib.net/zlib-1.2.12.tar.gz",
-            sha256 = "91844808532e5ce316b3c010929493c0244f3d37593afd6de04f71821d5136d9",
-            strip_prefix = "zlib-1.2.12",
-            build_file = "@tink_cc_awskms//:third_party/zlib.BUILD.bazel",
         )

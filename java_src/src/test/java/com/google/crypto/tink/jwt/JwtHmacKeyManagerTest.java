@@ -22,6 +22,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertThrows;
 
 import com.google.crypto.tink.CleartextKeysetHandle;
+import com.google.crypto.tink.Key;
 import com.google.crypto.tink.KeyTemplate;
 import com.google.crypto.tink.KeyTemplates;
 import com.google.crypto.tink.KeysetHandle;
@@ -35,6 +36,7 @@ import com.google.crypto.tink.proto.KeyStatusType;
 import com.google.crypto.tink.proto.Keyset;
 import com.google.crypto.tink.proto.OutputPrefixType;
 import com.google.crypto.tink.subtle.Base64;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.PrfHmacJce;
 import com.google.crypto.tink.subtle.PrfMac;
 import com.google.crypto.tink.subtle.Random;
@@ -158,7 +160,7 @@ public class JwtHmacKeyManagerTest {
     int numKeys = 100;
     Set<String> keys = new TreeSet<>();
     for (int i = 0; i < numKeys; ++i) {
-      keys.add(TestUtil.hexEncode(factory.createKey(keyFormat).getKeyValue().toByteArray()));
+      keys.add(Hex.encode(factory.createKey(keyFormat).getKeyValue().toByteArray()));
     }
     assertThat(keys).hasSize(numKeys);
   }
@@ -196,49 +198,73 @@ public class JwtHmacKeyManagerTest {
   @Test
   public void testHs256Template() throws Exception {
     KeyTemplate template = KeyTemplates.get("JWT_HS256");
-    assertThat(template.getTypeUrl()).isEqualTo(manager.getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.TINK);
-    JwtHmacKeyFormat format =
-        JwtHmacKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(32);
-    assertThat(format.getAlgorithm()).isEqualTo(JwtHmacAlgorithm.HS256);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            JwtHmacParameters.builder()
+                .setKeySizeBytes(32)
+                .setKidStrategy(JwtHmacParameters.KidStrategy.BASE64_ENCODED_KEY_ID)
+                .setAlgorithm(JwtHmacParameters.Algorithm.HS256)
+                .build());
   }
 
   @Test
   public void testHs384Template() throws Exception {
     KeyTemplate template = KeyTemplates.get("JWT_HS384");
-    assertThat(template.getTypeUrl()).isEqualTo(new JwtHmacKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.TINK);
-    JwtHmacKeyFormat format =
-        JwtHmacKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(48);
-    assertThat(format.getAlgorithm()).isEqualTo(JwtHmacAlgorithm.HS384);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            JwtHmacParameters.builder()
+                .setKeySizeBytes(48)
+                .setKidStrategy(JwtHmacParameters.KidStrategy.BASE64_ENCODED_KEY_ID)
+                .setAlgorithm(JwtHmacParameters.Algorithm.HS384)
+                .build());
   }
 
   @Test
   public void testHs512Template() throws Exception {
     KeyTemplate template = KeyTemplates.get("JWT_HS512");
-    assertThat(template.getTypeUrl()).isEqualTo(new JwtHmacKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.TINK);
-    JwtHmacKeyFormat format =
-        JwtHmacKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(64);
-    assertThat(format.getAlgorithm()).isEqualTo(JwtHmacAlgorithm.HS512);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            JwtHmacParameters.builder()
+                .setKeySizeBytes(64)
+                .setKidStrategy(JwtHmacParameters.KidStrategy.BASE64_ENCODED_KEY_ID)
+                .setAlgorithm(JwtHmacParameters.Algorithm.HS512)
+                .build());
   }
 
   @Test
-  public void testRawHs256Template() throws Exception {
+  public void testHs256RawTemplate() throws Exception {
     KeyTemplate template = KeyTemplates.get("JWT_HS256_RAW");
-    assertThat(template.getTypeUrl()).isEqualTo(manager.getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    JwtHmacKeyFormat format =
-        JwtHmacKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            JwtHmacParameters.builder()
+                .setKeySizeBytes(32)
+                .setKidStrategy(JwtHmacParameters.KidStrategy.IGNORED)
+                .setAlgorithm(JwtHmacParameters.Algorithm.HS256)
+                .build());
+  }
 
-    assertThat(format.getKeySize()).isEqualTo(32);
-    assertThat(format.getAlgorithm()).isEqualTo(JwtHmacAlgorithm.HS256);
+  @Test
+  public void testHs384RawTemplate() throws Exception {
+    KeyTemplate template = KeyTemplates.get("JWT_HS384_RAW");
+    assertThat(template.toParameters())
+        .isEqualTo(
+            JwtHmacParameters.builder()
+                .setKeySizeBytes(48)
+                .setKidStrategy(JwtHmacParameters.KidStrategy.IGNORED)
+                .setAlgorithm(JwtHmacParameters.Algorithm.HS384)
+                .build());
+  }
+
+  @Test
+  public void testHs512RawTemplate() throws Exception {
+    KeyTemplate template = KeyTemplates.get("JWT_HS512_RAW");
+    assertThat(template.toParameters())
+        .isEqualTo(
+            JwtHmacParameters.builder()
+                .setKeySizeBytes(64)
+                .setKidStrategy(JwtHmacParameters.KidStrategy.IGNORED)
+                .setAlgorithm(JwtHmacParameters.Algorithm.HS512)
+                .build());
   }
 
   @Test
@@ -247,6 +273,21 @@ public class JwtHmacKeyManagerTest {
     testKeyTemplateCompatible(manager, KeyTemplates.get("JWT_HS384"));
     testKeyTemplateCompatible(manager, KeyTemplates.get("JWT_HS512"));
     testKeyTemplateCompatible(manager, KeyTemplates.get("JWT_HS512_RAW"));
+  }
+
+  @Test
+  public void createKeysetHandle_works() throws Exception {
+    KeysetHandle handle = KeysetHandle.generateNew(KeyTemplates.get("JWT_HS256"));
+    Key key = handle.getAt(0).getKey();
+    assertThat(key).isInstanceOf(com.google.crypto.tink.jwt.JwtHmacKey.class);
+    com.google.crypto.tink.jwt.JwtHmacKey jwtHmacKey = (com.google.crypto.tink.jwt.JwtHmacKey) key;
+    assertThat(jwtHmacKey.getParameters())
+        .isEqualTo(
+            JwtHmacParameters.builder()
+                .setKeySizeBytes(32)
+                .setAlgorithm(JwtHmacParameters.Algorithm.HS256)
+                .setKidStrategy(JwtHmacParameters.KidStrategy.BASE64_ENCODED_KEY_ID)
+                .build());
   }
 
   // Note: we use Theory as a parametrized test -- different from what the Theory framework intends.
@@ -615,16 +656,20 @@ public class JwtHmacKeyManagerTest {
     JsonObject normalHeader = new JsonObject();
     normalHeader.addProperty("alg", "HS256");
     String normalSignedCompact = generateSignedCompact(rawPrimitive, normalHeader, payload);
-    primitive.verifyMacAndDecode(normalSignedCompact, validator);
+    Object unused = primitive.verifyMacAndDecode(normalSignedCompact, validator);
 
     // valid token, with "typ" set in the header
     JsonObject goodHeader = new JsonObject();
     goodHeader.addProperty("alg", "HS256");
     goodHeader.addProperty("typ", "typeHeader");
     String goodSignedCompact = generateSignedCompact(rawPrimitive, goodHeader, payload);
-    primitive.verifyMacAndDecode(
-        goodSignedCompact,
-        JwtValidator.newBuilder().expectTypeHeader("typeHeader").allowMissingExpiration().build());
+    unused =
+        primitive.verifyMacAndDecode(
+            goodSignedCompact,
+            JwtValidator.newBuilder()
+                .expectTypeHeader("typeHeader")
+                .allowMissingExpiration()
+                .build());
 
     // invalid token with an empty header
     JsonObject emptyHeader = new JsonObject();
@@ -647,7 +692,7 @@ public class JwtHmacKeyManagerTest {
     headerWithUnknownKid.addProperty("kid", "unknown");
     String tokenWithUnknownKid = generateSignedCompact(
         rawPrimitive, headerWithUnknownKid, payload);
-    primitive.verifyMacAndDecode(tokenWithUnknownKid, validator);
+    unused = primitive.verifyMacAndDecode(tokenWithUnknownKid, validator);
   }
 
   @Test
@@ -675,7 +720,7 @@ public class JwtHmacKeyManagerTest {
     normalHeader.addProperty("alg", "HS256");
     normalHeader.addProperty("kid", kid);
     String normalToken = generateSignedCompact(rawPrimitive, normalHeader, payload);
-    primitive.verifyMacAndDecode(normalToken, validator);
+    Object unused = primitive.verifyMacAndDecode(normalToken, validator);
 
     // valid token, with "typ" set in the header
     JsonObject headerWithTyp = new JsonObject();
@@ -683,9 +728,13 @@ public class JwtHmacKeyManagerTest {
     headerWithTyp.addProperty("typ", "typeHeader");
     headerWithTyp.addProperty("kid", kid);
     String tokenWithTyp = generateSignedCompact(rawPrimitive, headerWithTyp, payload);
-    primitive.verifyMacAndDecode(
-        tokenWithTyp,
-        JwtValidator.newBuilder().expectTypeHeader("typeHeader").allowMissingExpiration().build());
+    unused =
+        primitive.verifyMacAndDecode(
+            tokenWithTyp,
+            JwtValidator.newBuilder()
+                .expectTypeHeader("typeHeader")
+                .allowMissingExpiration()
+                .build());
 
     // invalid token without algorithm
     JsonObject headerWithoutAlg = new JsonObject();
@@ -876,8 +925,6 @@ public class JwtHmacKeyManagerTest {
     KeysetHandle handleWithKid =
         CleartextKeysetHandle.fromKeyset(keyset.toBuilder().setKey(0, keyWithKid).build());
 
-    JwtMac jwtMacWithKid = handleWithKid.getPrimitive(JwtMac.class);
-    RawJwt rawToken = RawJwt.newBuilder().setJwtId("jwtId").withoutExpiration().build();
-    assertThrows(JwtInvalidException.class, () -> jwtMacWithKid.computeMacAndEncode(rawToken));
+    assertThrows(GeneralSecurityException.class, () -> handleWithKid.getPrimitive(JwtMac.class));
   }
 }

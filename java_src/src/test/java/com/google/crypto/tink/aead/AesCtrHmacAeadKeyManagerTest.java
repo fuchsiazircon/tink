@@ -18,9 +18,7 @@ package com.google.crypto.tink.aead;
 
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.crypto.tink.testing.KeyTypeManagerTestUtil.testKeyTemplateCompatible;
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
 
 import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KeyTemplate;
@@ -34,12 +32,15 @@ import com.google.crypto.tink.proto.HmacKeyFormat;
 import com.google.crypto.tink.proto.HmacParams;
 import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
 import com.google.crypto.tink.subtle.EncryptThenAuthenticate;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.Random;
-import com.google.crypto.tink.testing.TestUtil;
-import com.google.protobuf.ExtensionRegistryLite;
+import com.google.protobuf.ByteString;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
 import java.util.Set;
 import java.util.TreeSet;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -50,6 +51,11 @@ public class AesCtrHmacAeadKeyManagerTest {
   private final AesCtrHmacAeadKeyManager manager = new AesCtrHmacAeadKeyManager();
   private final KeyTypeManager.KeyFactory<AesCtrHmacAeadKeyFormat, AesCtrHmacAeadKey> factory =
       manager.keyFactory();
+
+  @Before
+  public void register() throws Exception {
+    AeadConfig.register();
+  }
 
   @Test
   public void basics() throws Exception {
@@ -90,6 +96,21 @@ public class AesCtrHmacAeadKeyManagerTest {
         .setHmacKeyFormat(createHmacKeyFormat());
   }
 
+  private static AesCtrHmacAeadKeyFormat createKeyFormatForKeySize(int keySize) {
+    return AesCtrHmacAeadKeyFormat.newBuilder()
+        .setAesCtrKeyFormat(
+            AesCtrKeyFormat.newBuilder()
+                .setKeySize(keySize)
+                .setParams(AesCtrParams.newBuilder().setIvSize(16))
+                .build())
+        .setHmacKeyFormat(
+            HmacKeyFormat.newBuilder()
+                .setParams(HmacParams.newBuilder().setHash(HashType.SHA256).setTagSize(32).build())
+                .setKeySize(keySize)
+                .build())
+        .build();
+  }
+
   @Test
   public void validateKeyFormat_valid() throws Exception {
     factory.validateKeyFormat(createKeyFormat().build());
@@ -125,14 +146,149 @@ public class AesCtrHmacAeadKeyManagerTest {
   }
 
   @Test
+  public void deriveKey_size32() throws Exception {
+    final int keySize = 32;
+    AesCtrHmacAeadKeyFormat keyFormat = createKeyFormatForKeySize(keySize);
+    byte[] keyMaterial = Random.randBytes(100);
+
+    AesCtrHmacAeadKey key = factory.deriveKey(keyFormat, new ByteArrayInputStream(keyMaterial));
+
+    assertThat(key.getAesCtrKey().getKeyValue()).isNotEqualTo(key.getHmacKey().getKeyValue());
+    assertThat(key.getAesCtrKey().getKeyValue())
+        .isEqualTo(ByteString.copyFrom(keyMaterial, 0, keySize));
+    assertThat(key.getHmacKey().getKeyValue())
+        .isEqualTo(ByteString.copyFrom(keyMaterial, keySize, keySize));
+  }
+
+  @Test
+  public void deriveKey_size16() throws Exception {
+    final int keySize = 16;
+    AesCtrHmacAeadKeyFormat keyFormat = createKeyFormatForKeySize(keySize);
+    byte[] keyMaterial = Random.randBytes(100);
+
+    AesCtrHmacAeadKey key = factory.deriveKey(keyFormat, new ByteArrayInputStream(keyMaterial));
+
+    assertThat(key.getAesCtrKey().getKeyValue()).isNotEqualTo(key.getHmacKey().getKeyValue());
+    assertThat(key.getAesCtrKey().getKeyValue())
+        .isEqualTo(ByteString.copyFrom(keyMaterial, 0, keySize));
+    assertThat(key.getHmacKey().getKeyValue())
+        .isEqualTo(ByteString.copyFrom(keyMaterial, keySize, keySize));
+  }
+
+  @Test
+  public void deriveKey_handlesDataFragmentationCorrectly() throws Exception {
+    int keySize = 32;
+    byte randomness = 4;
+    AesCtrHmacAeadKeyFormat keyFormat = createKeyFormatForKeySize(keySize);
+    InputStream fragmentedInputStream =
+        new InputStream() {
+          @Override
+          public int read() {
+            return 0;
+          }
+
+          @Override
+          // Will fill one byte per each `read` call, see:
+          // google3/third_party/tink/java_src/src/main/java/com/google/crypto/tink/internal/KeyTypeManager.java;l=255;rcl=531814261.
+          public int read(byte[] b, int off, int len) {
+            b[off] = randomness;
+            return 1;
+          }
+        };
+
+    AesCtrHmacAeadKey key = factory.deriveKey(keyFormat, fragmentedInputStream);
+
+    assertThat(key.getAesCtrKey().getKeyValue()).hasSize(keySize);
+    assertThat(key.getHmacKey().getKeyValue()).hasSize(keySize);
+    for (int i = 0; i < keySize; ++i) {
+      assertThat(key.getAesCtrKey().getKeyValue().byteAt(i)).isEqualTo(randomness);
+      assertThat(key.getHmacKey().getKeyValue().byteAt(i)).isEqualTo(randomness);
+    }
+  }
+
+  @Test
+  public void deriveKey_notEnoughAesCtrKeyMaterial_throws() throws Exception {
+    final int keySize = 32;
+    AesCtrHmacAeadKeyFormat keyFormat = createKeyFormatForKeySize(keySize);
+    byte[] keyMaterial = Random.randBytes(keySize - 1);
+
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.deriveKey(keyFormat, new ByteArrayInputStream(keyMaterial)));
+  }
+
+  @Test
+  public void deriveKey_notEnoughHmacKeyMaterial_throws() throws Exception {
+    final int keySize = 32;
+    AesCtrHmacAeadKeyFormat keyFormat = createKeyFormatForKeySize(keySize);
+    byte[] keyMaterial = Random.randBytes(keySize + keySize - 1);
+
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.deriveKey(keyFormat, new ByteArrayInputStream(keyMaterial)));
+  }
+
+  @Test
+  public void deriveKey_badVersion_throws() throws Exception {
+    final int keySize = 32;
+    AesCtrHmacAeadKeyFormat keyFormat =
+        AesCtrHmacAeadKeyFormat.newBuilder()
+            .setAesCtrKeyFormat(
+                AesCtrKeyFormat.newBuilder()
+                    .setKeySize(keySize)
+                    .setParams(AesCtrParams.newBuilder().setIvSize(16))
+                    .build())
+            .setHmacKeyFormat(
+                HmacKeyFormat.newBuilder()
+                    .setVersion(1)
+                    .setParams(
+                        HmacParams.newBuilder().setHash(HashType.SHA256).setTagSize(32).build())
+                    .setKeySize(keySize)
+                    .build())
+            .build();
+    byte[] keyMaterial = Random.randBytes(keySize + keySize);
+
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.deriveKey(keyFormat, new ByteArrayInputStream(keyMaterial)));
+  }
+
+  @Test
+  public void deriveKey_justEnoughKeyMaterial() throws Exception {
+    final int keySize = 32;
+    AesCtrHmacAeadKeyFormat keyFormat =
+        AesCtrHmacAeadKeyFormat.newBuilder()
+            .setAesCtrKeyFormat(
+                AesCtrKeyFormat.newBuilder()
+                    .setKeySize(keySize)
+                    .setParams(AesCtrParams.newBuilder().setIvSize(16))
+                    .build())
+            .setHmacKeyFormat(
+                HmacKeyFormat.newBuilder()
+                    .setParams(
+                        HmacParams.newBuilder().setHash(HashType.SHA256).setTagSize(32).build())
+                    .setKeySize(keySize)
+                    .build())
+            .build();
+    byte[] keyMaterial = Random.randBytes(keySize + keySize);
+
+    AesCtrHmacAeadKey key = factory.deriveKey(keyFormat, new ByteArrayInputStream(keyMaterial));
+
+    assertThat(key.getAesCtrKey().getKeyValue()).isNotEqualTo(key.getHmacKey().getKeyValue());
+    assertThat(key.getAesCtrKey().getKeyValue())
+        .isEqualTo(ByteString.copyFrom(keyMaterial, 0, keySize));
+    assertThat(key.getHmacKey().getKeyValue())
+        .isEqualTo(ByteString.copyFrom(keyMaterial, keySize, keySize));
+  }
+
+  @Test
   public void createKey_multipleTimes_distinctAesKeys() throws Exception {
     AesCtrHmacAeadKeyFormat format = createKeyFormat().build();
     Set<String> keys = new TreeSet<>();
     // Calls newKey multiple times and make sure that they generate different keys.
     int numTests = 50;
     for (int i = 0; i < numTests; i++) {
-      keys.add(
-          TestUtil.hexEncode(factory.createKey(format).getAesCtrKey().getKeyValue().toByteArray()));
+      keys.add(Hex.encode(factory.createKey(format).getAesCtrKey().getKeyValue().toByteArray()));
     }
     assertThat(keys).hasSize(numTests);
   }
@@ -144,8 +300,7 @@ public class AesCtrHmacAeadKeyManagerTest {
     // Calls newKey multiple times and make sure that they generate different keys.
     int numTests = 50;
     for (int i = 0; i < numTests; i++) {
-      keys.add(
-          TestUtil.hexEncode(factory.createKey(format).getHmacKey().getKeyValue().toByteArray()));
+      keys.add(Hex.encode(factory.createKey(format).getHmacKey().getKeyValue().toByteArray()));
     }
     assertThat(keys).hasSize(numTests);
   }
@@ -176,43 +331,31 @@ public class AesCtrHmacAeadKeyManagerTest {
   @Test
   public void testAes128CtrHmacSha256Template() throws Exception {
     KeyTemplate template = AesCtrHmacAeadKeyManager.aes128CtrHmacSha256Template();
-    assertEquals(new AesCtrHmacAeadKeyManager().getKeyType(), template.getTypeUrl());
-    assertEquals(KeyTemplate.OutputPrefixType.TINK, template.getOutputPrefixType());
-    AesCtrHmacAeadKeyFormat format =
-        AesCtrHmacAeadKeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertTrue(format.hasAesCtrKeyFormat());
-    assertTrue(format.getAesCtrKeyFormat().hasParams());
-    assertEquals(16, format.getAesCtrKeyFormat().getKeySize());
-    assertEquals(16, format.getAesCtrKeyFormat().getParams().getIvSize());
-
-    assertTrue(format.hasHmacKeyFormat());
-    assertTrue(format.getHmacKeyFormat().hasParams());
-    assertEquals(32, format.getHmacKeyFormat().getKeySize());
-    assertEquals(16, format.getHmacKeyFormat().getParams().getTagSize());
-    assertEquals(HashType.SHA256, format.getHmacKeyFormat().getParams().getHash());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesCtrHmacAeadParameters.builder()
+                .setAesKeySizeBytes(16)
+                .setHmacKeySizeBytes(32)
+                .setIvSizeBytes(16)
+                .setTagSizeBytes(16)
+                .setHashType(AesCtrHmacAeadParameters.HashType.SHA256)
+                .setVariant(AesCtrHmacAeadParameters.Variant.TINK)
+                .build());
   }
 
   @Test
   public void testAes256CtrHmacSha256Template() throws Exception {
     KeyTemplate template = AesCtrHmacAeadKeyManager.aes256CtrHmacSha256Template();
-    assertEquals(new AesCtrHmacAeadKeyManager().getKeyType(), template.getTypeUrl());
-    assertEquals(KeyTemplate.OutputPrefixType.TINK, template.getOutputPrefixType());
-    AesCtrHmacAeadKeyFormat format =
-        AesCtrHmacAeadKeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertTrue(format.hasAesCtrKeyFormat());
-    assertTrue(format.getAesCtrKeyFormat().hasParams());
-    assertEquals(32, format.getAesCtrKeyFormat().getKeySize());
-    assertEquals(16, format.getAesCtrKeyFormat().getParams().getIvSize());
-
-    assertTrue(format.hasHmacKeyFormat());
-    assertTrue(format.getHmacKeyFormat().hasParams());
-    assertEquals(32, format.getHmacKeyFormat().getKeySize());
-    assertEquals(32, format.getHmacKeyFormat().getParams().getTagSize());
-    assertEquals(HashType.SHA256, format.getHmacKeyFormat().getParams().getHash());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesCtrHmacAeadParameters.builder()
+                .setAesKeySizeBytes(32)
+                .setHmacKeySizeBytes(32)
+                .setIvSizeBytes(16)
+                .setTagSizeBytes(32)
+                .setHashType(AesCtrHmacAeadParameters.HashType.SHA256)
+                .setVariant(AesCtrHmacAeadParameters.Variant.TINK)
+                .build());
   }
 
   @Test
