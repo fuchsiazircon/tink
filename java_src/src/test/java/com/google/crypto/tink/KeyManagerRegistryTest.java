@@ -33,7 +33,6 @@ import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
 import com.google.protobuf.InvalidProtocolBufferException;
-import com.google.protobuf.MessageLite;
 import java.security.GeneralSecurityException;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -54,22 +53,7 @@ public final class KeyManagerRegistryTest {
     private final String typeUrl;
 
     @Override
-    public Primitive1 getPrimitive(ByteString proto) throws GeneralSecurityException {
-      throw new UnsupportedOperationException("Not needed for test");
-    }
-
-    @Override
-    public Primitive1 getPrimitive(MessageLite proto) throws GeneralSecurityException {
-      throw new UnsupportedOperationException("Not needed for test");
-    }
-
-    @Override
-    public MessageLite newKey(ByteString template) throws GeneralSecurityException {
-      throw new UnsupportedOperationException("Not needed for test");
-    }
-
-    @Override
-    public MessageLite newKey(MessageLite template) throws GeneralSecurityException {
+    public Primitive1 getPrimitive(ByteString serializedKey) throws GeneralSecurityException {
       throw new UnsupportedOperationException("Not needed for test");
     }
 
@@ -79,18 +63,8 @@ public final class KeyManagerRegistryTest {
     }
 
     @Override
-    public boolean doesSupport(String typeUrl) {
-      throw new UnsupportedOperationException("Not needed for test");
-    }
-
-    @Override
     public String getKeyType() {
       return this.typeUrl;
-    }
-
-    @Override
-    public int getVersion() {
-      throw new UnsupportedOperationException("Not needed for test");
     }
 
     @Override
@@ -156,7 +130,6 @@ public final class KeyManagerRegistryTest {
     KeyManagerRegistry registry = new KeyManagerRegistry();
     assertThrows(
         GeneralSecurityException.class, () -> registry.getKeyManager("customTypeUrl", Aead.class));
-    assertThrows(GeneralSecurityException.class, () -> registry.getKeyManager("customTypeUrl"));
     assertThrows(
         GeneralSecurityException.class, () -> registry.getUntypedKeyManager("customTypeUrl"));
     assertThat(registry.typeUrlExists("customTypeUrl")).isFalse();
@@ -299,48 +272,9 @@ public final class KeyManagerRegistryTest {
     KeyManager<?> registered = new TestKeyManager("typeUrl");
     registry.registerKeyManager(registered);
     KeyManager<Primitive1> aeadManager1 = registry.getKeyManager("typeUrl", Primitive1.class);
-    KeyManager<Primitive1> aeadManager2 = registry.getKeyManager("typeUrl");
     KeyManager<?> manager = registry.getUntypedKeyManager("typeUrl");
     assertThat(aeadManager1).isSameInstanceAs(registered);
-    assertThat(aeadManager2).isSameInstanceAs(registered);
     assertThat(manager).isSameInstanceAs(registered);
-  }
-
-  // The method "parseKeyData" only works if a KeyTypeManager was registered -- KeyManager objects
-  // do not support this.
-  @Test
-  public void testParseKeyData_keyTypeManager_works() throws Exception {
-    if (TinkFipsUtil.useOnlyFips()) {
-      assumeTrue(
-          "If FIPS is required, we can only register managers if the fips module is available",
-          TinkFipsUtil.fipsModuleAvailable());
-    }
-
-    KeyManagerRegistry registry = new KeyManagerRegistry();
-    registry.registerKeyManager(new TestKeyTypeManager("typeUrl"));
-    AesGcmKey key = AesGcmKey.newBuilder().setVersion(13).build();
-    KeyData keyData =
-        KeyData.newBuilder()
-            .setTypeUrl("typeUrl")
-            .setValue(key.toByteString())
-            .setKeyMaterialType(KeyMaterialType.SYMMETRIC)
-            .build();
-    assertThat(registry.parseKeyData(keyData)).isEqualTo(key);
-  }
-
-  @Test
-  public void testParseKeyData_keyManager_returnsNull() throws Exception {
-    assumeFalse("Unable to test KeyManagers in Fips mode", TinkFipsUtil.useOnlyFips());
-    KeyManagerRegistry registry = new KeyManagerRegistry();
-    registry.registerKeyManager(new TestKeyManager("typeUrl"));
-    AesGcmKey key = AesGcmKey.newBuilder().setVersion(13).build();
-    KeyData keyData =
-        KeyData.newBuilder()
-            .setTypeUrl("typeUrl")
-            .setValue(key.toByteString())
-            .setKeyMaterialType(KeyMaterialType.SYMMETRIC)
-            .build();
-    assertThat(registry.parseKeyData(keyData)).isNull();
   }
 
   private static class TestPublicKeyTypeManager extends KeyTypeManager<Ed25519PublicKey> {

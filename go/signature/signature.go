@@ -24,6 +24,7 @@ import (
 	"fmt"
 
 	"github.com/google/tink/go/core/registry"
+	"github.com/google/tink/go/internal/internalregistry"
 )
 
 func init() {
@@ -39,6 +40,9 @@ func init() {
 	if err := registry.RegisterKeyManager(new(ed25519SignerKeyManager)); err != nil {
 		panic(fmt.Sprintf("signature.init() failed: %v", err))
 	}
+	if err := internalregistry.AllowKeyDerivation(ed25519SignerTypeURL); err != nil {
+		panic(fmt.Sprintf("signature.init() failed: %v", err))
+	}
 	if err := registry.RegisterKeyManager(new(ed25519VerifierKeyManager)); err != nil {
 		panic(fmt.Sprintf("signature.init() failed: %v", err))
 	}
@@ -48,6 +52,14 @@ func init() {
 		panic(fmt.Sprintf("signature.init() failed: %v", err))
 	}
 	if err := registry.RegisterKeyManager(new(rsaSSAPKCS1VerifierKeyManager)); err != nil {
+		panic(fmt.Sprintf("signature.init() failed: %v", err))
+	}
+
+	// RSA SSA PSS
+	if err := registry.RegisterKeyManager(new(rsaSSAPSSSignerKeyManager)); err != nil {
+		panic(fmt.Sprintf("signature.init() failed: %v", err))
+	}
+	if err := registry.RegisterKeyManager(new(rsaSSAPSSVerifierKeyManager)); err != nil {
 		panic(fmt.Sprintf("signature.init() failed: %v", err))
 	}
 }

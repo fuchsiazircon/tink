@@ -22,18 +22,20 @@ import static org.junit.Assert.assertThrows;
 import com.google.crypto.tink.KeyTemplate;
 import com.google.crypto.tink.StreamingAead;
 import com.google.crypto.tink.internal.KeyTypeManager;
+import com.google.crypto.tink.internal.Util;
 import com.google.crypto.tink.proto.AesCtrHmacStreamingKey;
 import com.google.crypto.tink.proto.AesCtrHmacStreamingKeyFormat;
 import com.google.crypto.tink.proto.AesCtrHmacStreamingParams;
 import com.google.crypto.tink.proto.HashType;
 import com.google.crypto.tink.proto.HmacParams;
 import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.testing.StreamingTestUtil;
-import com.google.crypto.tink.testing.TestUtil;
-import com.google.protobuf.ExtensionRegistryLite;
+import com.google.protobuf.ByteString;
 import java.security.GeneralSecurityException;
 import java.util.Set;
 import java.util.TreeSet;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -44,6 +46,11 @@ public class AesCtrHmacStreamingKeyManagerTest {
   private final AesCtrHmacStreamingKeyManager manager = new AesCtrHmacStreamingKeyManager();
   private final KeyTypeManager.KeyFactory<AesCtrHmacStreamingKeyFormat, AesCtrHmacStreamingKey>
       factory = manager.keyFactory();
+
+  @Before
+  public void register() throws Exception {
+    StreamingAeadConfig.register();
+  }
 
   // Returns an HmacParams.Builder with valid parameters
   private static HmacParams.Builder createHmacParams() {
@@ -62,6 +69,14 @@ public class AesCtrHmacStreamingKeyManagerTest {
   // Returns an AesCtrHmacStreamingKeyFormat.Builder with valid parameters
   private static AesCtrHmacStreamingKeyFormat.Builder createKeyFormat() {
     return AesCtrHmacStreamingKeyFormat.newBuilder().setKeySize(32).setParams(createParams());
+  }
+
+  // Returns a valid AesCtrHmacStreamingKey.Builder
+  private static AesCtrHmacStreamingKey.Builder createKey() {
+    return AesCtrHmacStreamingKey.newBuilder()
+        .setParams(createParams())
+        .setVersion(0)
+        .setKeyValue(ByteString.copyFrom("This is a 32 byte random key.   ", Util.UTF_8));
   }
 
   @Test
@@ -168,6 +183,33 @@ public class AesCtrHmacStreamingKeyManagerTest {
   }
 
   @Test
+  public void validateKeyFormat_ciphertextSegmentSizeOverflow_throws() throws Exception {
+    // ciphertext_segment_size is uint in the proto, so we check that overflows make the manager
+    // fail.
+    AesCtrHmacStreamingKeyFormat format =
+        createKeyFormat()
+            .setParams(createParams().setCiphertextSegmentSize(Integer.MIN_VALUE).build())
+            .build();
+
+    assertThrows(GeneralSecurityException.class, () -> factory.validateKeyFormat(format));
+  }
+
+  @Test
+  public void validateKey_validKey_works() throws Exception {
+    AesCtrHmacStreamingKey key = createKey().build();
+
+    manager.validateKey(key);
+  }
+
+  @Test
+  public void validateKey_badHkdfHashType_throws() throws Exception {
+    AesCtrHmacStreamingKey key =
+        createKey().setParams(createParams().setHkdfHashType(HashType.SHA224)).build();
+
+    assertThrows(GeneralSecurityException.class, () -> manager.validateKey(key));
+  }
+
+  @Test
   public void createKey_values() throws Exception {
     AesCtrHmacStreamingKeyFormat format = createKeyFormat().build();
     AesCtrHmacStreamingKey key = factory.createKey(format);
@@ -196,7 +238,7 @@ public class AesCtrHmacStreamingKeyManagerTest {
     // Calls newKey multiple times and make sure that they generate different keys.
     int numTests = 100;
     for (int i = 0; i < numTests; i++) {
-      keys.add(TestUtil.hexEncode(factory.createKey(keyFormat).getKeyValue().toByteArray()));
+      keys.add(Hex.encode(factory.createKey(keyFormat).getKeyValue().toByteArray()));
     }
     assertThat(keys).hasSize(numTests);
   }
@@ -204,69 +246,61 @@ public class AesCtrHmacStreamingKeyManagerTest {
   @Test
   public void testAes128CtrHmacSha2564KBTemplate() throws Exception {
     KeyTemplate template = AesCtrHmacStreamingKeyManager.aes128CtrHmacSha2564KBTemplate();
-    assertThat(template.getTypeUrl()).isEqualTo(new AesCtrHmacStreamingKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    AesCtrHmacStreamingKeyFormat format =
-        AesCtrHmacStreamingKeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(16);
-    assertThat(format.getParams().getDerivedKeySize()).isEqualTo(16);
-    assertThat(format.getParams().getHkdfHashType()).isEqualTo(HashType.SHA256);
-    assertThat(format.getParams().getHmacParams().getHash()).isEqualTo(HashType.SHA256);
-    assertThat(format.getParams().getHmacParams().getTagSize()).isEqualTo(32);
-    assertThat(format.getParams().getCiphertextSegmentSize()).isEqualTo(4096);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesCtrHmacStreamingParameters.builder()
+                .setKeySizeBytes(16)
+                .setDerivedKeySizeBytes(16)
+                .setHkdfHashType(AesCtrHmacStreamingParameters.HashType.SHA256)
+                .setHmacHashType(AesCtrHmacStreamingParameters.HashType.SHA256)
+                .setHmacTagSizeBytes(32)
+                .setCiphertextSegmentSizeBytes(4 * 1024)
+                .build());
   }
 
   @Test
   public void testAes128CtrHmacSha2561MBTemplate() throws Exception {
     KeyTemplate template = AesCtrHmacStreamingKeyManager.aes128CtrHmacSha2561MBTemplate();
-    assertThat(template.getTypeUrl()).isEqualTo(new AesCtrHmacStreamingKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    AesCtrHmacStreamingKeyFormat format =
-        AesCtrHmacStreamingKeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(16);
-    assertThat(format.getParams().getDerivedKeySize()).isEqualTo(16);
-    assertThat(format.getParams().getHkdfHashType()).isEqualTo(HashType.SHA256);
-    assertThat(format.getParams().getHmacParams().getHash()).isEqualTo(HashType.SHA256);
-    assertThat(format.getParams().getHmacParams().getTagSize()).isEqualTo(32);
-    assertThat(format.getParams().getCiphertextSegmentSize()).isEqualTo(1 << 20);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesCtrHmacStreamingParameters.builder()
+                .setKeySizeBytes(16)
+                .setDerivedKeySizeBytes(16)
+                .setHkdfHashType(AesCtrHmacStreamingParameters.HashType.SHA256)
+                .setHmacHashType(AesCtrHmacStreamingParameters.HashType.SHA256)
+                .setHmacTagSizeBytes(32)
+                .setCiphertextSegmentSizeBytes(1024 * 1024)
+                .build());
   }
 
   @Test
   public void testAes256CtrHmacSha2564KBTemplate() throws Exception {
     KeyTemplate template = AesCtrHmacStreamingKeyManager.aes256CtrHmacSha2564KBTemplate();
-    assertThat(template.getTypeUrl()).isEqualTo(new AesCtrHmacStreamingKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    AesCtrHmacStreamingKeyFormat format =
-        AesCtrHmacStreamingKeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(32);
-    assertThat(format.getParams().getDerivedKeySize()).isEqualTo(32);
-    assertThat(format.getParams().getHkdfHashType()).isEqualTo(HashType.SHA256);
-    assertThat(format.getParams().getHmacParams().getHash()).isEqualTo(HashType.SHA256);
-    assertThat(format.getParams().getHmacParams().getTagSize()).isEqualTo(32);
-    assertThat(format.getParams().getCiphertextSegmentSize()).isEqualTo(4096);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesCtrHmacStreamingParameters.builder()
+                .setKeySizeBytes(32)
+                .setDerivedKeySizeBytes(32)
+                .setHkdfHashType(AesCtrHmacStreamingParameters.HashType.SHA256)
+                .setHmacHashType(AesCtrHmacStreamingParameters.HashType.SHA256)
+                .setHmacTagSizeBytes(32)
+                .setCiphertextSegmentSizeBytes(4 * 1024)
+                .build());
   }
 
   @Test
   public void testAes256CtrHmacSha2561MBTemplate() throws Exception {
     KeyTemplate template = AesCtrHmacStreamingKeyManager.aes256CtrHmacSha2561MBTemplate();
-    assertThat(template.getTypeUrl()).isEqualTo(new AesCtrHmacStreamingKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    AesCtrHmacStreamingKeyFormat format =
-        AesCtrHmacStreamingKeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(32);
-    assertThat(format.getParams().getDerivedKeySize()).isEqualTo(32);
-    assertThat(format.getParams().getHkdfHashType()).isEqualTo(HashType.SHA256);
-    assertThat(format.getParams().getHmacParams().getHash()).isEqualTo(HashType.SHA256);
-    assertThat(format.getParams().getHmacParams().getTagSize()).isEqualTo(32);
-    assertThat(format.getParams().getCiphertextSegmentSize()).isEqualTo(1 << 20);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesCtrHmacStreamingParameters.builder()
+                .setKeySizeBytes(32)
+                .setDerivedKeySizeBytes(32)
+                .setHkdfHashType(AesCtrHmacStreamingParameters.HashType.SHA256)
+                .setHmacHashType(AesCtrHmacStreamingParameters.HashType.SHA256)
+                .setHmacTagSizeBytes(32)
+                .setCiphertextSegmentSizeBytes(1024 * 1024)
+                .build());
   }
 
   @Test

@@ -14,6 +14,7 @@ source_set("aead_util") {
     "aead_util.h",
   ]
   public_deps = [
+    "//third_party/abseil-cpp/absl/container:flat_hash_set",
     "//third_party/abseil-cpp/absl/status:status",
     "//third_party/boringssl:crypto",
     "//third_party/tink/cc/util:errors",
@@ -60,13 +61,11 @@ source_set("cord_aes_gcm_boringssl") {
     ":aead_util",
     "//third_party/abseil-cpp/absl/status:status",
     "//third_party/abseil-cpp/absl/strings:cord",
-    "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/boringssl:crypto",
     "//third_party/tink/cc/aead:cord_aead",
     "//third_party/tink/cc/internal:ssl_unique_ptr",
     "//third_party/tink/cc/subtle:random",
     "//third_party/tink/cc/subtle:subtle_util",
-    "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",

@@ -17,6 +17,7 @@
 package com.google.crypto.tink.aead;
 
 import static com.google.common.truth.Truth.assertThat;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 
 import com.google.crypto.tink.Aead;
@@ -44,23 +45,17 @@ public class AeadConfigTest {
   public void aaaTestInitialization() throws Exception {
     Assume.assumeFalse(TinkFips.useOnlyFips());
 
-    GeneralSecurityException e =
-        assertThrows(GeneralSecurityException.class, () -> Registry.getCatalogue("tinkmac"));
-    assertThat(e.toString()).contains("no catalogue found");
-    assertThat(e.toString()).contains("MacConfig.register()");
-    e = assertThrows(GeneralSecurityException.class, () -> Registry.getCatalogue("tinkaead"));
-    assertThat(e.toString()).contains("no catalogue found");
-    assertThat(e.toString()).contains("AeadConfig.register()");
     // Before registration, key manager should be absent.
     String typeUrl = "type.googleapis.com/google.crypto.tink.AesCtrHmacAeadKey";
-    e = assertThrows(GeneralSecurityException.class, () -> Registry.getUntypedKeyManager(typeUrl));
+    GeneralSecurityException e =
+        assertThrows(GeneralSecurityException.class, () -> Registry.getUntypedKeyManager(typeUrl));
     assertThat(e.toString()).contains("No key manager found");
 
     // Initialize the config.
     AeadConfig.register();
 
     // After registration the key manager should be present.
-    Registry.getKeyManager(typeUrl, Aead.class);
+    assertNotNull(Registry.getKeyManager(typeUrl, Aead.class));
 
     // Running init() manually again should succeed.
     AeadConfig.register();
@@ -85,7 +80,7 @@ public class AeadConfigTest {
     };
 
     for (String typeUrl : keyTypeUrls) {
-      Registry.getKeyManager(typeUrl, Aead.class);
+      assertNotNull(Registry.getKeyManager(typeUrl, Aead.class));
     }
   }
 
@@ -103,7 +98,7 @@ public class AeadConfigTest {
     };
 
     for (String typeUrl : keyTypeUrls) {
-      Registry.getKeyManager(typeUrl, Aead.class);
+      assertNotNull(Registry.getKeyManager(typeUrl, Aead.class));
     }
   }
 
