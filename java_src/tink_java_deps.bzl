@@ -3,26 +3,26 @@
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
 
 TINK_MAVEN_ARTIFACTS = [
+    "com.google.protobuf:protobuf-java:3.19.6",
+    "com.google.protobuf:protobuf-javalite:3.19.6",
     "com.amazonaws:aws-java-sdk-core:1.12.182",
     "com.amazonaws:aws-java-sdk-kms:1.12.182",
-    "androidx.annotation:annotation:1.3.0",
+    "androidx.annotation:annotation:1.5.0",
     "com.google.auto:auto-common:1.2.1",
     "com.google.auto.service:auto-service:1.0.1",
     "com.google.auto.service:auto-service-annotations:1.0.1",
-    "com.google.api-client:google-api-client:1.33.2",
-    "com.google.apis:google-api-services-cloudkms:v1-rev108-1.25.0",
+    "com.google.api-client:google-api-client:2.2.0",
+    "com.google.apis:google-api-services-cloudkms:v1-rev20221107-2.0.0",
     "com.google.auth:google-auth-library-oauth2-http:1.5.3",
-    "com.google.code.findbugs:jsr305:3.0.1",
-    "com.google.code.gson:gson:2.8.9",
-    "com.google.errorprone:error_prone_annotations:2.10.0",
-    "com.google.http-client:google-http-client:1.39.0",
-    "com.google.http-client:google-http-client-gson:1.39.0",
-    "com.google.oauth-client:google-oauth-client:1.30.1",
+    "com.google.code.findbugs:jsr305:3.0.2",
+    "com.google.code.gson:gson:2.10.1",
+    "com.google.errorprone:error_prone_annotations:2.18.0",
+    "com.google.http-client:google-http-client:1.43.1",
+    "com.google.http-client:google-http-client-gson:1.43.1",
+    "com.google.oauth-client:google-oauth-client:1.34.1",
     "com.google.truth:truth:0.44",
-    "joda-time:joda-time:2.10.3",
-    "junit:junit:4.13",
-    "org.conscrypt:conscrypt-openjdk-uber:2.4.0",
-    "org.mockito:mockito-core:2.23.0",
+    "junit:junit:4.13.2",
+    "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
     "org.ow2.asm:asm:7.0",
     "org.ow2.asm:asm-commons:7.0",
     "org.pantsbuild:jarjar:1.7.2",
@@ -62,27 +62,12 @@ def tink_java_deps():
     #   * @com_google_protobuf//:java_toolchain
     # This statement defines the @com_google_protobuf repo.
     if not native.existing_rule("com_google_protobuf"):
-        # Release from 2021-06-08.
+        # Release X.21.9 from 2022-10-26.
         http_archive(
             name = "com_google_protobuf",
-            strip_prefix = "protobuf-3.19.3",
-            urls = ["https://github.com/protocolbuffers/protobuf/archive/v3.19.3.zip"],
-            sha256 = "6b6bf5cd8d0cca442745c4c3c9f527c83ad6ef35a405f64db5215889ac779b42",
-        )
-
-    # -------------------------------------------------------------------------
-    # Remote Build Execution (RBE).
-    # -------------------------------------------------------------------------
-    if not native.existing_rule("bazel_toolchains"):
-        # Latest bazel_toolchains package on 2021-10-13.
-        http_archive(
-            name = "bazel_toolchains",
-            sha256 = "179ec02f809e86abf56356d8898c8bd74069f1bd7c56044050c2cd3d79d0e024",
-            strip_prefix = "bazel-toolchains-4.1.0",
-            urls = [
-                "https://mirror.bazel.build/github.com/bazelbuild/bazel-toolchains/releases/download/4.1.0/bazel-toolchains-4.1.0.tar.gz",
-                "https://github.com/bazelbuild/bazel-toolchains/releases/download/4.1.0/bazel-toolchains-4.1.0.tar.gz",
-            ],
+            strip_prefix = "protobuf-21.9",
+            urls = ["https://github.com/protocolbuffers/protobuf/archive/refs/tags/v21.9.zip"],
+            sha256 = "5babb8571f1cceafe0c18e13ddb3be556e87e12ceea3463d6b0d0064e6cc1ac3",
         )
 
     # -------------------------------------------------------------------------

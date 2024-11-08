@@ -17,15 +17,18 @@ import os
 import subprocess
 import time
 
-from typing import List, Optional
+from typing import List, Optional, Type, TypeVar
 from absl import logging
 import grpc
 import portpicker
+import tink
 
 from tink.proto import tink_pb2
 from util import _primitives
-from proto import testing_api_pb2
-from proto import testing_api_pb2_grpc
+from protos import testing_api_pb2
+from protos import testing_api_pb2_grpc
+
+P = TypeVar('P')
 
 # Server paths are relative to a root folder where all the server are located.
 # It can be set manually as follows:
@@ -76,6 +79,22 @@ SUPPORTED_LANGUAGES_BY_PRIMITIVE = {
     'jwt': ['cc', 'java', 'go', 'python'],
 }
 
+# Needed in golang, because there key URIs are not optional.
+GCP_KEY_URI_PREFIX = (
+    'gcp-kms://projects/tink-test-infrastructure/locations/global/'
+    'keyRings/unit-and-integration-testing/cryptoKeys/')
+AWS_KEY_URI_PREFIX = 'aws-kms://arn:aws:kms:us-east-2:235739564943:'
+
+GCP_CREDENTIALS_PATH = os.path.join(
+    os.environ['TEST_SRCDIR'] if 'TEST_SRCDIR' in os.environ else '',
+    'cross_language_test/testdata/gcp/credential.json')
+AWS_CREDENTIALS_INI_PATH = os.path.join(
+    os.environ['TEST_SRCDIR'] if 'TEST_SRCDIR' in os.environ else '',
+    'cross_language_test/testdata/aws/credentials.ini')
+AWS_CREDENTIALS_CRED_PATH = os.path.join(
+    os.environ['TEST_SRCDIR'] if 'TEST_SRCDIR' in os.environ else '',
+    'cross_language_test/testdata/aws/credentials.cred')
+
 _RELATIVE_ROOT_PATH = 'tink_base/testing'
 
 
@@ -123,12 +142,37 @@ def _server_path(lang: str) -> str:
 
 
 def _server_cmd(lang: str, port: int) -> List[str]:
+  """Returns the server command."""
+  if lang == 'java':
+    # Java expects a .cred file. Others a .ini file.
+    aws_credentials_path = AWS_CREDENTIALS_CRED_PATH
+  else:
+    aws_credentials_path = AWS_CREDENTIALS_INI_PATH
+
   server_path = _server_path(lang)
+  # TODO(b/249015767): Refactor KMS integration to pass credentials via gRPC.
+  server_args = [
+      '--port',
+      '%d' % port, '--gcp_credentials_path', GCP_CREDENTIALS_PATH,
+      '--aws_credentials_path', aws_credentials_path
+  ]
+  if lang == 'go':
+    # in all languages except go, the key URI parameters are optional.
+    # in go, they are required, but can be a prefix.
+    server_args.extend([
+        '--gcp_key_uri', GCP_KEY_URI_PREFIX,
+        '--aws_key_uri', AWS_KEY_URI_PREFIX])
+
   if lang == 'java' and server_path.endswith('.jar'):
     java_path = os.path.join(_root_path(), _JAVA_PATH)
-    return [java_path, '-jar', server_path, '--port', '%d' % port]
+    return [java_path, '-jar', server_path] + server_args
   else:
-    return [server_path, '--port', '%d' % port]
+    return [server_path] + server_args
+
+
+def _get_file_content(filename: str) -> str:
+  with open(filename, 'r') as f:
+    return f.read()
 
 
 class _TestingServers():
@@ -148,18 +192,13 @@ class _TestingServers():
     self._signature_stub = {}
     self._prf_stub = {}
     self._jwt_stub = {}
+    self._test_name = test_name
+
     for lang in LANGUAGES:
       port = portpicker.pick_unused_port()
       cmd = _server_cmd(lang, port)
       logging.info('cmd = %s', cmd)
-      try:
-        output_dir = os.environ['TEST_UNDECLARED_OUTPUTS_DIR']
-      except KeyError as e:
-        raise RuntimeError(
-            'Could not start %s server, TEST_UNDECLARED_OUTPUTS_DIR environment'
-            'variable must be set') from e
-      output_file = '%s-%s-%s' % (test_name, lang, 'server.log')
-      output_path = os.path.join(output_dir, output_file)
+      output_path = self._get_output_path(lang)
       logging.info('writing server output to %s', output_path)
       try:
         self._output_file[lang] = open(output_path, 'w+')
@@ -168,8 +207,9 @@ class _TestingServers():
         raise RuntimeError('Could not start %s server' % lang) from e
       self._server[lang] = subprocess.Popen(
           cmd, stdout=self._output_file[lang], stderr=subprocess.STDOUT)
-      logging.info('%s server started on port %d with pid: %d.',
-                   lang, port, self._server[lang].pid)
+      logging.info('%s server started on port %d with pid: %d. Log output: %s',
+                   lang, port, self._server[lang].pid,
+                   self._output_file[lang].name)
       self._channel[lang] = grpc.secure_channel(
           '[::]:%d' % port, grpc.local_channel_credentials())
     for lang in LANGUAGES:
@@ -178,9 +218,10 @@ class _TestingServers():
       except Exception as e:
         logging.info('Timeout while connecting to server %s', lang)
         self._server[lang].kill()
-        out, err = self._server[lang].communicate()
-        raise RuntimeError('Could not start %s server, output=%s, err=%s' %
-                           (lang, out, err)) from e
+        _, _ = self._server[lang].communicate()
+        raise RuntimeError(
+            'Could not start %s server, output=%s' %
+            (lang, _get_file_content(self._output_file[lang].name))) from e
       self._metadata_stub[lang] = testing_api_pb2_grpc.MetadataStub(
           self._channel[lang])
       self._keyset_stub[lang] = testing_api_pb2_grpc.KeysetStub(
@@ -190,6 +231,16 @@ class _TestingServers():
         stub_name = '_%s_stub' % primitive
         getattr(self, stub_name)[lang] = _PRIMITIVE_STUBS[primitive](
             self._channel[lang])
+
+  def _get_output_path(self, lang) -> str:
+    try:
+      output_dir = os.environ['TEST_UNDECLARED_OUTPUTS_DIR']
+    except KeyError as e:
+      raise RuntimeError(
+          'Could not start %s server, TEST_UNDECLARED_OUTPUTS_DIR environment'
+          'variable must be set') from e
+    output_file = '%s-%s-%s' % (self._test_name, lang, 'server.log')
+    return os.path.join(output_dir, output_file)
 
   def keyset_stub(self, lang) -> testing_api_pb2_grpc.KeysetStub:
     return self._keyset_stub[lang]
@@ -237,6 +288,20 @@ class _TestingServers():
       self._output_file[lang].close()
     logging.info('All servers stopped.')
 
+    print()
+    print()
+    for lang in LANGUAGES:
+      total_reps = 1 + 100 // len(lang + ' ')
+      length = total_reps * len(lang + ' ') - 1
+      print('=' * length)
+      print((lang + ' ') * total_reps)
+      print('v' * length)
+      with open(self._get_output_path(lang)) as f:
+        print(f.read())
+      print('^' * length)
+      print((lang + ' ') * total_reps)
+      print('=' * length)
+      print()
 
 _ts = None
 
@@ -258,45 +323,34 @@ def start(output_files_prefix: str) -> None:
     else:
       logging.warning('server in lang %s has no tink version.', lang)
   unique_versions = list(set(versions.values()))
-  if not unique_versions:
-    raise ValueError('tink version unknown')
-  if len(unique_versions) > 1:
-    raise ValueError('tink_version in testing servers are inconsistent: %s' %
-                     versions)
   logging.info('Tink version: %s', unique_versions[0])
 
 
 def stop() -> None:
   """Stops all servers."""
-  global _ts
   _ts.stop()
 
 
 def key_template(lang: str, template_name: str) -> tink_pb2.KeyTemplate:
   """Returns the key template of template_name, implemented in lang."""
-  global _ts
   return _primitives.key_template(_ts.keyset_stub(lang), template_name)
 
 
 def new_keyset(lang: str, template: tink_pb2.KeyTemplate) -> bytes:
   """Returns a new KeysetHandle, implemented in lang."""
-  global _ts
   return _primitives.new_keyset(_ts.keyset_stub(lang), template)
 
 
 def public_keyset(lang: str, private_keyset: bytes) -> bytes:
   """Returns a public keyset handle, implemented in lang."""
-  global _ts
   return _primitives.public_keyset(_ts.keyset_stub(lang), private_keyset)
 
 
 def keyset_to_json(lang: str, keyset: bytes) -> str:
-  global _ts
   return _primitives.keyset_to_json(_ts.keyset_stub(lang), keyset)
 
 
 def keyset_from_json(lang: str, json_keyset: str) -> bytes:
-  global _ts
   return _primitives.keyset_from_json(_ts.keyset_stub(lang), json_keyset)
 
 
@@ -304,7 +358,6 @@ def keyset_read_encrypted(lang: str, encrypted_keyset: bytes,
                           master_keyset: bytes,
                           associated_data: Optional[bytes],
                           keyset_reader_type: str) -> bytes:
-  global _ts
   return _primitives.keyset_read_encrypted(
       _ts.keyset_stub(lang), encrypted_keyset, master_keyset, associated_data,
       keyset_reader_type)
@@ -313,95 +366,65 @@ def keyset_read_encrypted(lang: str, encrypted_keyset: bytes,
 def keyset_write_encrypted(lang: str, keyset: bytes, master_keyset: bytes,
                            associated_data: Optional[bytes],
                            keyset_writer_type: str) -> bytes:
-  global _ts
   return _primitives.keyset_write_encrypted(
       _ts.keyset_stub(lang), keyset, master_keyset, associated_data,
       keyset_writer_type)
 
 
 def jwk_set_to_keyset(lang: str, jwk_set: str) -> bytes:
-  global _ts
   return _primitives.jwk_set_to_keyset(_ts.jwt_stub(lang), jwk_set)
 
 
 def jwk_set_from_keyset(lang: str, keyset: bytes) -> str:
-  global _ts
   return _primitives.jwk_set_from_keyset(_ts.jwt_stub(lang), keyset)
 
 
-def aead(lang: str, keyset: bytes) -> _primitives.Aead:
-  """Returns an AEAD primitive, implemented in lang."""
-  global _ts
-  return _primitives.Aead(lang, _ts.aead_stub(lang), keyset)
+def remote_primitive(lang: str, keyset: bytes, primitive_class: Type[P]) -> P:
+  """Creates a primitive from a keyset backed by the given language.
 
+  Internally, this does an RPC to the server specified by 'lang' in order to
+  try to 'Create' the primitive. If the RPC returns with an error, a TinkError
+  is returned. Otherwise, an instance of the primitive is returned which
+  forwards calls to the service implemented in the language.
 
-def deterministic_aead(lang: str,
-                       keyset: bytes) -> _primitives.DeterministicAead:
-  """Returns a DeterministicAEAD primitive, implemented in lang."""
-  global _ts
-  return _primitives.DeterministicAead(lang, _ts.daead_stub(lang), keyset)
+  Args:
+    lang: specification of the language to use
+    keyset: the serialized keyset
+    primitive_class: the type of the primitive
 
+  Returns:
+    A primitive to be used.
 
-def streaming_aead(lang: str, key_handle: bytes) -> _primitives.StreamingAead:
-  """Returns a StreamingAEAD primitive, implemented in lang."""
-  global _ts
-  return _primitives.StreamingAead(
-      lang, _ts.streaming_aead_stub(lang), key_handle)
+  Raises:
+    TinkError if creation fails.
+  """
 
-
-def hybrid_encrypt(lang: str, pub_keyset: bytes) -> _primitives.HybridEncrypt:
-  """Returns a HybridEncrypt  primitive, implemented in lang."""
-  global _ts
-  return _primitives.HybridEncrypt(lang, _ts.hybrid_stub(lang), pub_keyset)
-
-
-def hybrid_decrypt(lang: str, priv_keyset: bytes) -> _primitives.HybridDecrypt:
-  """Returns a HybridDecrypt primitive, implemented in lang."""
-  global _ts
-  return _primitives.HybridDecrypt(lang, _ts.hybrid_stub(lang), priv_keyset)
-
-
-def mac(lang: str, keyset: bytes) -> _primitives.Mac:
-  """Returns a MAC primitive, implemented in lang."""
-  global _ts
-  return _primitives.Mac(lang, _ts.mac_stub(lang), keyset)
-
-
-def public_key_sign(lang: str,
-                    priv_keyset: bytes) -> _primitives.PublicKeySign:
-  """Returns an PublicKeySign primitive, implemented in lang."""
-  global _ts
-  return _primitives.PublicKeySign(lang, _ts.signature_stub(lang), priv_keyset)
-
-
-def public_key_verify(lang: str,
-                      pub_keyset: bytes) -> _primitives.PublicKeyVerify:
-  """Returns an PublicKeyVerify primitive, implemented in lang."""
-  global _ts
-  return _primitives.PublicKeyVerify(lang, _ts.signature_stub(lang), pub_keyset)
-
-
-def prf_set(lang: str, keyset: bytes) -> _primitives.PrfSet:
-  """Returns an PrfSet primitive, implemented in lang."""
-  global _ts
-  return _primitives.PrfSet(lang, _ts.prf_stub(lang), keyset)
-
-
-def jwt_mac(lang: str, keyset: bytes) -> _primitives.JwtMac:
-  """Returns a JwtMac primitive, implemented in lang."""
-  global _ts
-  return _primitives.JwtMac(lang, _ts.jwt_stub(lang), keyset)
-
-
-def jwt_public_key_sign(lang: str,
-                        keyset: bytes) -> _primitives.JwtPublicKeySign:
-  """Returns a JwtPublicKeySign primitive, implemented in lang."""
-  global _ts
-  return _primitives.JwtPublicKeySign(lang, _ts.jwt_stub(lang), keyset)
-
-
-def jwt_public_key_verify(lang: str,
-                          keyset: bytes) -> _primitives.JwtPublicKeyVerify:
-  """Returns a JwtPublicKeyVerify primitive, implemented in lang."""
-  global _ts
-  return _primitives.JwtPublicKeyVerify(lang, _ts.jwt_stub(lang), keyset)
+  if primitive_class == tink.aead.Aead:
+    return _primitives.Aead(lang, _ts.aead_stub(lang), keyset, None)
+  if primitive_class == tink.daead.DeterministicAead:
+    return _primitives.DeterministicAead(lang, _ts.daead_stub(lang), keyset,
+                                         None)
+  if primitive_class == tink.streaming_aead.StreamingAead:
+    return _primitives.StreamingAead(lang, _ts.streaming_aead_stub(lang),
+                                     keyset)
+  if primitive_class == tink.hybrid.HybridDecrypt:
+    return _primitives.HybridDecrypt(lang, _ts.hybrid_stub(lang), keyset, None)
+  if primitive_class == tink.hybrid.HybridEncrypt:
+    return _primitives.HybridEncrypt(lang, _ts.hybrid_stub(lang), keyset, None)
+  if primitive_class == tink.mac.Mac:
+    return _primitives.Mac(lang, _ts.mac_stub(lang), keyset, None)
+  if primitive_class == tink.signature.PublicKeySign:
+    return _primitives.PublicKeySign(lang, _ts.signature_stub(lang), keyset,
+                                     None)
+  if primitive_class == tink.signature.PublicKeyVerify:
+    return _primitives.PublicKeyVerify(lang, _ts.signature_stub(lang), keyset,
+                                       None)
+  if primitive_class == tink.prf.PrfSet:
+    return _primitives.PrfSet(lang, _ts.prf_stub(lang), keyset, None)
+  if primitive_class == tink.jwt.JwtMac:
+    return _primitives.JwtMac(lang, _ts.jwt_stub(lang), keyset)
+  if primitive_class == tink.jwt.JwtPublicKeySign:
+    return _primitives.JwtPublicKeySign(lang, _ts.jwt_stub(lang), keyset)
+  if primitive_class == tink.jwt.JwtPublicKeyVerify:
+    return _primitives.JwtPublicKeyVerify(lang, _ts.jwt_stub(lang), keyset)
+  raise ValueError('Unsupported P in remote_primitive: ' + str(primitive_class))

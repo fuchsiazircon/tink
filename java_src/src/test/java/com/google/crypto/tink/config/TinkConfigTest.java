@@ -17,9 +17,9 @@
 package com.google.crypto.tink.config;
 
 import static com.google.common.truth.Truth.assertThat;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 
-import com.google.crypto.tink.Config;
 import com.google.crypto.tink.Registry;
 import java.security.GeneralSecurityException;
 import org.junit.FixMethodOrder;
@@ -37,40 +37,13 @@ import org.junit.runners.MethodSorters;
 public class TinkConfigTest {
   @Test
   public void aaaTestInitialization() throws Exception {
-    GeneralSecurityException e =
-        assertThrows(GeneralSecurityException.class, () -> Registry.getCatalogue("tinkmac"));
-    assertThat(e.toString()).contains("no catalogue found");
-    assertThat(e.toString()).contains("MacConfig.register()");
-    e = assertThrows(GeneralSecurityException.class, () -> Registry.getCatalogue("tinkaead"));
-    assertThat(e.toString()).contains("no catalogue found");
-    assertThat(e.toString()).contains("AeadConfig.register()");
-    e =
-        assertThrows(
-            GeneralSecurityException.class, () -> Registry.getCatalogue("tinkhybriddecrypt"));
-    assertThat(e.toString()).contains("no catalogue found");
-    assertThat(e.toString()).contains("HybridConfig.register()");
-    e =
-        assertThrows(
-            GeneralSecurityException.class, () -> Registry.getCatalogue("tinkhybridencrypt"));
-    assertThat(e.toString()).contains("no catalogue found");
-    assertThat(e.toString()).contains("HybridConfig.register()");
-    e =
-        assertThrows(
-            GeneralSecurityException.class, () -> Registry.getCatalogue("tinkpublickeysign"));
-    assertThat(e.toString()).contains("no catalogue found");
-    assertThat(e.toString()).contains("SignatureConfig.register()");
-    e =
-        assertThrows(
-            GeneralSecurityException.class, () -> Registry.getCatalogue("tinkpublickeyverify"));
-    assertThat(e.toString()).contains("no catalogue found");
-    assertThat(e.toString()).contains("SignatureConfig.register()");
     String macTypeUrl = "type.googleapis.com/google.crypto.tink.HmacKey";
     String aeadTypeUrl = "type.googleapis.com/google.crypto.tink.AesCtrHmacAeadKey";
     String daeadTypeUrl = "type.googleapis.com/google.crypto.tink.AesSivKey";
     String hybridTypeUrl = "type.googleapis.com/google.crypto.tink.EciesAeadHkdfPrivateKey";
     String signTypeUrl = "type.googleapis.com/google.crypto.tink.EcdsaPrivateKey";
     String streamingAeadTypeUrl = "type.googleapis.com/google.crypto.tink.AesCtrHmacStreamingKey";
-    e =
+    GeneralSecurityException e =
         assertThrows(
             GeneralSecurityException.class, () -> Registry.getUntypedKeyManager(macTypeUrl));
     assertThat(e.toString()).contains("No key manager found");
@@ -100,12 +73,11 @@ public class TinkConfigTest {
     TinkConfig.register();
 
     // After registration the key managers should be present.
-    Config.register(TinkConfig.TINK_1_1_0);
-    Registry.getUntypedKeyManager(macTypeUrl);
-    Registry.getUntypedKeyManager(aeadTypeUrl);
-    Registry.getUntypedKeyManager(daeadTypeUrl);
-    Registry.getUntypedKeyManager(hybridTypeUrl);
-    Registry.getUntypedKeyManager(signTypeUrl);
-    Registry.getUntypedKeyManager(streamingAeadTypeUrl);
+    assertNotNull(Registry.getUntypedKeyManager(macTypeUrl));
+    assertNotNull(Registry.getUntypedKeyManager(aeadTypeUrl));
+    assertNotNull(Registry.getUntypedKeyManager(daeadTypeUrl));
+    assertNotNull(Registry.getUntypedKeyManager(hybridTypeUrl));
+    assertNotNull(Registry.getUntypedKeyManager(signTypeUrl));
+    assertNotNull(Registry.getUntypedKeyManager(streamingAeadTypeUrl));
   }
 }

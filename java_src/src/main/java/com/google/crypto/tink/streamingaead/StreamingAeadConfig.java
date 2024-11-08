@@ -42,7 +42,9 @@ public final class StreamingAeadConfig {
   public static final String AES_GCM_HKDF_STREAMINGAEAD_TYPE_URL =
       new AesGcmHkdfStreamingKeyManager().getKeyType();
 
-  /** @deprecated */
+  /**
+   * @deprecated
+   */
   @Deprecated
   public static final RegistryConfig TINK_1_1_0 = RegistryConfig.getDefaultInstance();
 

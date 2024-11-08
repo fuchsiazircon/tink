@@ -18,11 +18,16 @@ package com.google.crypto.tink.subtle;
 
 import com.google.crypto.tink.PublicKeyVerify;
 import com.google.crypto.tink.config.internal.TinkFipsUtil;
+import com.google.crypto.tink.internal.Ed25519;
+import com.google.crypto.tink.internal.Field25519;
 import com.google.crypto.tink.util.Bytes;
 import java.security.GeneralSecurityException;
 
 /**
  * Ed25519 verifying.
+ *
+ * <p>The first call to this function may take longer, because Ed25519Constants needs to be
+ * initialized.
  *
  * <h3>Usage</h3>
  *
@@ -61,6 +66,7 @@ public final class Ed25519Verify implements PublicKeyVerify {
           String.format("Given public key's length is not %s.", PUBLIC_KEY_LEN));
     }
     this.publicKey = Bytes.copyFrom(publicKey);
+    Ed25519.init();
   }
 
   @Override

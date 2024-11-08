@@ -18,6 +18,7 @@ package com.google.crypto.tink;
 
 import com.google.crypto.tink.config.internal.TinkFipsUtil;
 import com.google.crypto.tink.internal.KeyTypeManager;
+import com.google.crypto.tink.internal.MutablePrimitiveRegistry;
 import com.google.crypto.tink.internal.PrivateKeyTypeManager;
 import com.google.crypto.tink.proto.KeyData;
 import com.google.protobuf.ByteString;
@@ -91,9 +92,6 @@ public final class Registry {
   private static final ConcurrentMap<String, Catalogue<?>> catalogueMap =
       new ConcurrentHashMap<>(); //  name -> catalogue mapping
 
-  private static final ConcurrentMap<Class<?>, PrimitiveWrapper<?, ?>> primitiveWrapperMap =
-      new ConcurrentHashMap<>();
-
   private static final ConcurrentMap<String, KeyTemplate> keyTemplateMap =
       new ConcurrentHashMap<>(); // name -> KeyTemplate mapping
 
@@ -144,10 +142,10 @@ public final class Registry {
    */
   static synchronized void reset() {
     keyManagerRegistry.set(new KeyManagerRegistry());
+    MutablePrimitiveRegistry.resetGlobalInstanceTestOnly();
     keyDeriverMap.clear();
     newKeyAllowedMap.clear();
     catalogueMap.clear();
-    primitiveWrapperMap.clear();
     keyTemplateMap.clear();
   }
 
@@ -163,8 +161,8 @@ public final class Registry {
    * @deprecated Catalogues are no longer supported.
    */
   @Deprecated
-  public static synchronized void addCatalogue(String catalogueName, Catalogue<?> catalogue)
-      throws GeneralSecurityException {
+  public static synchronized void addCatalogue(
+      String catalogueName, Catalogue<?> catalogue) throws GeneralSecurityException {
     if (catalogueName == null) {
       throw new IllegalArgumentException("catalogueName must be non-null.");
     }
@@ -368,12 +366,11 @@ public final class Registry {
    *         <li>The key manager was already registered, but it contains new key templates.
    *         <li>The key manager is new, but it contains existing key templates.
    */
-  private static synchronized <KeyProtoT extends MessageLite, KeyFormatProtoT extends MessageLite>
-      void ensureKeyManagerInsertable(
-          String typeUrl,
-          Map<String, KeyTypeManager.KeyFactory.KeyFormat<KeyFormatProtoT>> keyFormats,
-          boolean newKeyAllowed)
-          throws GeneralSecurityException {
+  private static synchronized <KeyFormatProtoT extends MessageLite> void ensureKeyManagerInsertable(
+      String typeUrl,
+      Map<String, KeyTypeManager.KeyFactory.KeyFormat<KeyFormatProtoT>> keyFormats,
+      boolean newKeyAllowed)
+      throws GeneralSecurityException {
     if (newKeyAllowed && newKeyAllowedMap.containsKey(typeUrl) && !newKeyAllowedMap.get(typeUrl)) {
       throw new GeneralSecurityException("New keys are already disallowed for key type " + typeUrl);
     }
@@ -485,27 +482,7 @@ public final class Registry {
    */
   public static synchronized <B, P> void registerPrimitiveWrapper(
       final PrimitiveWrapper<B, P> wrapper) throws GeneralSecurityException {
-    if (wrapper == null) {
-      throw new IllegalArgumentException("wrapper must be non-null");
-    }
-    Class<P> classObject = wrapper.getPrimitiveClass();
-    if (primitiveWrapperMap.containsKey(classObject)) {
-      @SuppressWarnings("unchecked") // We know that we only inserted objects of the correct type.
-      PrimitiveWrapper<?, P> existingWrapper =
-          (PrimitiveWrapper<?, P>) primitiveWrapperMap.get(classObject);
-      if (!wrapper.getClass().getName().equals(existingWrapper.getClass().getName())) {
-        logger.warning(
-            "Attempted overwrite of a registered PrimitiveWrapper for type " + classObject);
-        throw new GeneralSecurityException(
-            String.format(
-                "PrimitiveWrapper for primitive (%s) is already registered to be %s, "
-                    + "cannot be re-registered with %s",
-                classObject.getName(),
-                existingWrapper.getClass().getName(),
-                wrapper.getClass().getName()));
-      }
-    }
-    primitiveWrapperMap.put(classObject, wrapper);
+    MutablePrimitiveRegistry.globalInstance().registerPrimitiveWrapper(wrapper);
   }
 
   /**
@@ -514,19 +491,21 @@ public final class Registry {
    *     typeUrl} instead.
    */
   @Deprecated
-  public static <P> KeyManager<P> getKeyManager(String typeUrl) throws GeneralSecurityException {
-    return keyManagerRegistry.get().getKeyManager(typeUrl);
+  public static <P> KeyManager<P> getKeyManager(String typeUrl)
+      throws GeneralSecurityException {
+    @SuppressWarnings("unchecked") // Unavoidable for the API we implement (hence it is deprecated)
+    KeyManager<P> result = (KeyManager<P>) getUntypedKeyManager(typeUrl);
+    return result;
   }
 
-  /** @return a {@link KeyManager} for the given {@code typeUrl} (if found). */
+  /** Returns a {@link KeyManager} for the given {@code typeUrl} (if found). */
   public static <P> KeyManager<P> getKeyManager(String typeUrl, Class<P> primitiveClass)
       throws GeneralSecurityException {
     return keyManagerRegistry.get().getKeyManager(typeUrl, primitiveClass);
   }
 
-  /** @return a {@link KeyManager} for the given {@code typeUrl} (if found). */
-  public static KeyManager<?> getUntypedKeyManager(String typeUrl)
-      throws GeneralSecurityException {
+  /** Returns a {@link KeyManager} for the given {@code typeUrl} (if found). */
+  public static KeyManager<?> getUntypedKeyManager(String typeUrl) throws GeneralSecurityException {
     return keyManagerRegistry.get().getUntypedKeyManager(typeUrl);
   }
 
@@ -573,7 +552,9 @@ public final class Registry {
    * {@link KeyManager#newKey} with {@code keyTemplate} as the parameter.
    *
    * @return a new key
+   * @deprecated Use {@code newKeyData} instead.
    */
+  @Deprecated
   public static synchronized MessageLite newKey(
       com.google.crypto.tink.proto.KeyTemplate keyTemplate) throws GeneralSecurityException {
     KeyManager<?> manager = getUntypedKeyManager(keyTemplate.getTypeUrl());
@@ -592,7 +573,9 @@ public final class Registry {
    * {@link KeyManager#newKey} with {@code format} as the parameter.
    *
    * @return a new key
+   * @deprecated Use {@code newKeyData} instead.
    */
+  @Deprecated
   public static synchronized MessageLite newKey(String typeUrl, MessageLite format)
       throws GeneralSecurityException {
     KeyManager<?> manager = getKeyManager(typeUrl);
@@ -651,14 +634,14 @@ public final class Registry {
    * KeyManager#getPrimitive} with {@code key} as the parameter.
    *
    * @return a new primitive
-   * @deprecated Use {@code getPrimitive(typeUrl, key, P.class)} instead.
+   * @deprecated Use {@code getPrimitive(typeUrl, serializedKey, P.class)} instead.
    */
-  @Deprecated
   @SuppressWarnings("TypeParameterUnusedInFormals")
+  @Deprecated
   public static <P> P getPrimitive(String typeUrl, MessageLite key)
       throws GeneralSecurityException {
-    KeyManager<P> manager = keyManagerRegistry.get().getKeyManager(typeUrl);
-    return manager.getPrimitive(key);
+    KeyManager<P> manager = getKeyManager(typeUrl);
+    return manager.getPrimitive(key.toByteString());
   }
 
   /**
@@ -668,11 +651,13 @@ public final class Registry {
    * KeyManager#getPrimitive} with {@code key} as the parameter.
    *
    * @return a new primitive
+   * @deprecated Use {@code getPrimitive(typeUrl, serializedKey, Primitive.class} instead.
    */
-  public static <P> P getPrimitive(String typeUrl, MessageLite key, Class<P> primitiveClass)
-      throws GeneralSecurityException {
+  @Deprecated
+  public static <P> P getPrimitive(
+      String typeUrl, MessageLite key, Class<P> primitiveClass) throws GeneralSecurityException {
     KeyManager<P> manager = keyManagerRegistry.get().getKeyManager(typeUrl, primitiveClass);
-    return manager.getPrimitive(key);
+    return manager.getPrimitive(key.toByteString());
   }
 
   /**
@@ -684,11 +669,11 @@ public final class Registry {
    * @return a new primitive
    * @deprecated Use {@code getPrimitive(typeUrl, serializedKey, Primitive.class} instead.
    */
-  @Deprecated
   @SuppressWarnings("TypeParameterUnusedInFormals")
+  @Deprecated
   public static <P> P getPrimitive(String typeUrl, ByteString serializedKey)
       throws GeneralSecurityException {
-    KeyManager<P> manager = keyManagerRegistry.get().getKeyManager(typeUrl);
+    KeyManager<P> manager = getKeyManager(typeUrl);
     return manager.getPrimitive(serializedKey);
   }
 
@@ -716,8 +701,8 @@ public final class Registry {
    * @deprecated Use {@code getPrimitive(typeUrl, serializedKey, Primitive.class)} instead.
    * @return a new primitive
    */
-  @Deprecated
   @SuppressWarnings("TypeParameterUnusedInFormals")
+  @Deprecated
   public static <P> P getPrimitive(String typeUrl, byte[] serializedKey)
       throws GeneralSecurityException {
     return getPrimitive(typeUrl, ByteString.copyFrom(serializedKey));
@@ -745,8 +730,8 @@ public final class Registry {
    * @return a new primitive
    * @deprecated Use {@code getPrimitive(keyData, Primitive.class)} instead.
    */
-  @Deprecated
   @SuppressWarnings("TypeParameterUnusedInFormals")
+  @Deprecated
   public static <P> P getPrimitive(KeyData keyData) throws GeneralSecurityException {
     return getPrimitive(keyData.getTypeUrl(), keyData.getValue());
   }
@@ -764,28 +749,18 @@ public final class Registry {
     return getPrimitive(keyData.getTypeUrl(), keyData.getValue(), primitiveClass);
   }
 
+  static <KeyT extends Key, P> P getFullPrimitive(KeyT key, Class<P> primitiveClass)
+      throws GeneralSecurityException {
+    return MutablePrimitiveRegistry.globalInstance().getPrimitive(key, primitiveClass);
+  }
+
   /**
    * Looks up the globally registered PrimitiveWrapper for this primitive and wraps the given
    * PrimitiveSet with it.
    */
   public static <B, P> P wrap(PrimitiveSet<B> primitiveSet, Class<P> clazz)
       throws GeneralSecurityException {
-    @SuppressWarnings("unchecked") // We know that we inserted Class<P> -> PrimitiveWrapper<?, P>
-    PrimitiveWrapper<?, P> wrapper = (PrimitiveWrapper<?, P>) primitiveWrapperMap.get(clazz);
-    if (wrapper == null) {
-      throw new GeneralSecurityException(
-          "No wrapper found for " + primitiveSet.getPrimitiveClass().getName());
-    }
-    if (!wrapper.getInputPrimitiveClass().equals(primitiveSet.getPrimitiveClass())) {
-      throw new GeneralSecurityException(
-          "Wrong input primitive class, expected "
-              + wrapper.getInputPrimitiveClass()
-              + ", got "
-              + primitiveSet.getPrimitiveClass());
-    }
-    @SuppressWarnings("unchecked") // We just checked correctness
-    P result = ((PrimitiveWrapper<B, P>) wrapper).wrap(primitiveSet);
-    return result;
+    return MutablePrimitiveRegistry.globalInstance().wrap(primitiveSet, clazz);
   }
 
   public static <P> P wrap(PrimitiveSet<P> primitiveSet)
@@ -819,21 +794,11 @@ public final class Registry {
    */
   @Nullable
   public static Class<?> getInputPrimitive(Class<?> wrappedPrimitive) {
-    PrimitiveWrapper<?, ?> wrapper = primitiveWrapperMap.get(wrappedPrimitive);
-    if (wrapper == null) {
+    try {
+      return MutablePrimitiveRegistry.globalInstance().getInputPrimitiveClass(wrappedPrimitive);
+    } catch (GeneralSecurityException e) {
       return null;
     }
-    return wrapper.getInputPrimitiveClass();
-  }
-
-  /**
-   * Returns the key proto in the keyData if a corresponding key type manager was registered.
-   * Returns null if the key type was registered with a {@link KeyManager} (and not a {@link
-   * KeyTypeManager}).
-   */
-  static MessageLite parseKeyData(KeyData keyData)
-      throws GeneralSecurityException, InvalidProtocolBufferException {
-    return keyManagerRegistry.get().parseKeyData(keyData);
   }
 
   /**
@@ -842,6 +807,10 @@ public final class Registry {
    * @throws GeneralSecurityException if any key manager has already been registered.
    */
   public static synchronized void restrictToFipsIfEmpty() throws GeneralSecurityException {
+    // If we are already using FIPS mode, do nothing.
+    if (TinkFipsUtil.useOnlyFips()) {
+      return;
+    }
     if (keyManagerRegistry.get().isEmpty()) {
       TinkFipsUtil.setFipsRestricted();
       return;
