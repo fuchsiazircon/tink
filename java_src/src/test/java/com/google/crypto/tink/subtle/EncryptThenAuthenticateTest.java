@@ -21,10 +21,8 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 
 import com.google.crypto.tink.Aead;
-import com.google.crypto.tink.testing.TestUtil;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
-import javax.crypto.Cipher;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -50,10 +48,10 @@ public class EncryptThenAuthenticateTest {
         int ivSize,
         int tagLength) {
       try {
-        this.encKey = TestUtil.hexDecode(encKey);
-        this.macKey = TestUtil.hexDecode(macKey);
-        this.ciphertext = TestUtil.hexDecode(ciphertext);
-        this.aad = TestUtil.hexDecode(aad);
+        this.encKey = Hex.decode(encKey);
+        this.macKey = Hex.decode(macKey);
+        this.ciphertext = Hex.decode(ciphertext);
+        this.aad = Hex.decode(aad);
         this.macAlg = macAlg;
         this.ivSize = ivSize;
         this.tagLength = tagLength;
@@ -110,18 +108,8 @@ public class EncryptThenAuthenticateTest {
   public void testRFCVectors() throws Exception {
     for (int i = 0; i < rfcTestVectors.length; i++) {
       RFCTestVector t = rfcTestVectors[i];
-      if (Cipher.getMaxAllowedKeyLength("AES") < 256 && t.encKey.length > 16) {
-        System.out.println(
-            "Unlimited Strength Jurisdiction Policy Files are required"
-                + " but not installed. Skip tests with keys larger than 128 bits.");
-        continue;
-      }
       Aead aead = getAead(t.macKey, t.encKey, t.ivSize, t.tagLength, t.macAlg);
-      try {
-        aead.decrypt(t.ciphertext, t.aad);
-      } catch (GeneralSecurityException e) {
-        fail("Ciphertext and aad are valid, shouldn't reach here: " + i + " " + e);
-      }
+      Object unused = aead.decrypt(t.ciphertext, t.aad);
     }
   }
 

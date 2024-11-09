@@ -15,12 +15,12 @@
 
 import datetime
 import io
-
+import textwrap
 from typing import Iterable, Tuple
 
+from absl import flags
 from absl.testing import absltest
 from absl.testing import parameterized
-
 import tink
 from tink import aead
 from tink import daead
@@ -31,9 +31,45 @@ from tink import prf
 from tink import signature
 from tink import streaming_aead
 
+from tink.proto import tink_pb2
+from util import key_util
+from util import test_keys
 from util import testing_servers
 
 _SUPPORTED_LANGUAGES = testing_servers.SUPPORTED_LANGUAGES_BY_PRIMITIVE
+
+_HEX_TEMPLATE = flags.DEFINE_string(
+    'hex_template',
+    aead.aead_key_templates.AES256_GCM.SerializeToString().hex(),
+    'The template in hex format to use in the create_keyset test.'
+)
+
+_FORCE_FAILURE_FOR_ADDING_KEY_TO_DB = flags.DEFINE_boolean(
+    'force_failure_for_adding_key_to_db', False,
+    'Set to force a message which helps to add a new key to the DB.')
+
+_MESSAGE_TEMPLATE = '''
+Please add the following to _test_keys_db.py:
+COPY PASTE START ===============================================================
+db.add_key(
+    template=r"""
+{template_text_format}""",
+    key=r"""
+{key_text_format}""")
+COPY PASTE END =================================================================
+'''
+
+
+def setUpModule():
+  aead.register()
+  daead.register()
+  hybrid.register()
+  jwt.register_jwt_mac()
+  jwt.register_jwt_signature()
+  mac.register()
+  prf.register()
+  signature.register()
+  streaming_aead.register()
 
 
 class TestingServersConfigTest(absltest.TestCase):
@@ -84,6 +120,51 @@ class TestingServersTest(parameterized.TestCase):
     self.assertEqual(template.type_url,
                      'type.googleapis.com/google.crypto.tink.AesGcmKey')
 
+  @parameterized.parameters(testing_servers.LANGUAGES)
+  def test_new_keyset(self, lang):
+    """Tests that we can create a new keyset in each language.
+
+    This test also serves to add new keys to the _test_keys_db -- see the
+    comments there.
+
+    Args:
+      lang: language to use for the test
+    """
+    template = tink_pb2.KeyTemplate().FromString(
+        bytes.fromhex(_HEX_TEMPLATE.value))
+    keyset = testing_servers.new_keyset(lang, template)
+    parsed_keyset = tink_pb2.Keyset.FromString(keyset)
+    self.assertLen(parsed_keyset.key, 1)
+    if _FORCE_FAILURE_FOR_ADDING_KEY_TO_DB.value:
+      self.fail(
+          _MESSAGE_TEMPLATE.format(
+              template_text_format=textwrap.indent(
+                  key_util.text_format(template), ' ' * 6),
+              key_text_format=textwrap.indent(
+                  key_util.text_format(parsed_keyset.key[0]), ' ' * 6)))
+
+  @parameterized.parameters([
+      aead.Aead, daead.DeterministicAead, streaming_aead.StreamingAead,
+      hybrid.HybridDecrypt, hybrid.HybridEncrypt, mac.Mac,
+      signature.PublicKeySign, signature.PublicKeyVerify, prf.PrfSet,
+      jwt.JwtMac, jwt.JwtPublicKeySign, jwt.JwtPublicKeyVerify
+  ])
+  def test_create_with_correct_keyset(self, primitive):
+    keyset = test_keys.some_keyset_for_primitive(primitive)
+    _ = testing_servers.remote_primitive('python', keyset, primitive)
+
+  @parameterized.parameters([
+      aead.Aead, daead.DeterministicAead, streaming_aead.StreamingAead,
+      hybrid.HybridDecrypt, hybrid.HybridEncrypt, mac.Mac,
+      signature.PublicKeySign, signature.PublicKeyVerify, prf.PrfSet,
+      jwt.JwtMac, jwt.JwtPublicKeySign, jwt.JwtPublicKeyVerify
+  ])
+  def test_create_with_incorrect_keyset(self, primitive):
+    wrong_primitive = aead.Aead if primitive == mac.Mac else mac.Mac
+    keyset = test_keys.some_keyset_for_primitive(wrong_primitive)
+    with self.assertRaises(tink.TinkError):
+      testing_servers.remote_primitive('python', keyset, primitive)
+
   @parameterized.parameters(encrypted_keyset_test_cases())
   def test_read_write_encrypted_keyset(self, lang, keyset_reader_type,
                                        keyset_writer_type):
@@ -124,7 +205,7 @@ class TestingServersTest(parameterized.TestCase):
                                         aead.aead_key_templates.AES128_GCM)
     plaintext = b'The quick brown fox jumps over the lazy dog'
     associated_data = b'associated_data'
-    aead_primitive = testing_servers.aead(lang, keyset)
+    aead_primitive = testing_servers.remote_primitive(lang, keyset, aead.Aead)
     ciphertext = aead_primitive.encrypt(plaintext, associated_data)
     output = aead_primitive.decrypt(ciphertext, associated_data)
     self.assertEqual(output, plaintext)
@@ -138,7 +219,8 @@ class TestingServersTest(parameterized.TestCase):
         lang, daead.deterministic_aead_key_templates.AES256_SIV)
     plaintext = b'The quick brown fox jumps over the lazy dog'
     associated_data = b'associated_data'
-    daead_primitive = testing_servers.deterministic_aead(lang, keyset)
+    daead_primitive = testing_servers.remote_primitive(lang, keyset,
+                                                       daead.DeterministicAead)
     ciphertext = daead_primitive.encrypt_deterministically(
         plaintext, associated_data)
     output = daead_primitive.decrypt_deterministically(
@@ -155,7 +237,8 @@ class TestingServersTest(parameterized.TestCase):
     plaintext = b'The quick brown fox jumps over the lazy dog'
     plaintext_stream = io.BytesIO(plaintext)
     associated_data = b'associated_data'
-    streaming_aead_primitive = testing_servers.streaming_aead(lang, keyset)
+    streaming_aead_primitive = testing_servers.remote_primitive(
+        lang, keyset, streaming_aead.StreamingAead)
     ciphertext_stream = streaming_aead_primitive.new_encrypting_stream(
         plaintext_stream, associated_data)
     output_stream = streaming_aead_primitive.new_decrypting_stream(
@@ -171,7 +254,7 @@ class TestingServersTest(parameterized.TestCase):
     keyset = testing_servers.new_keyset(
         lang, mac.mac_key_templates.HMAC_SHA256_128BITTAG)
     data = b'The quick brown fox jumps over the lazy dog'
-    mac_primitive = testing_servers.mac(lang, keyset)
+    mac_primitive = testing_servers.remote_primitive(lang, keyset, mac.Mac)
     mac_value = mac_primitive.compute_mac(data)
     mac_primitive.verify_mac(mac_value, data)
 
@@ -184,11 +267,13 @@ class TestingServersTest(parameterized.TestCase):
         lang,
         hybrid.hybrid_key_templates.ECIES_P256_HKDF_HMAC_SHA256_AES128_GCM)
     public_handle = testing_servers.public_keyset(lang, private_handle)
-    enc_primitive = testing_servers.hybrid_encrypt(lang, public_handle)
+    enc_primitive = testing_servers.remote_primitive(lang, public_handle,
+                                                     hybrid.HybridEncrypt)
     data = b'The quick brown fox jumps over the lazy dog'
     context_info = b'context'
     ciphertext = enc_primitive.encrypt(data, context_info)
-    dec_primitive = testing_servers.hybrid_decrypt(lang, private_handle)
+    dec_primitive = testing_servers.remote_primitive(lang, private_handle,
+                                                     hybrid.HybridDecrypt)
     output = dec_primitive.decrypt(ciphertext, context_info)
     self.assertEqual(output, data)
 
@@ -200,10 +285,12 @@ class TestingServersTest(parameterized.TestCase):
     private_handle = testing_servers.new_keyset(
         lang, signature.signature_key_templates.ED25519)
     public_handle = testing_servers.public_keyset(lang, private_handle)
-    sign_primitive = testing_servers.public_key_sign(lang, private_handle)
+    sign_primitive = testing_servers.remote_primitive(lang, private_handle,
+                                                      signature.PublicKeySign)
     data = b'The quick brown fox jumps over the lazy dog'
     signature_value = sign_primitive.sign(data)
-    verify_primitive = testing_servers.public_key_verify(lang, public_handle)
+    verify_primitive = testing_servers.remote_primitive(
+        lang, public_handle, signature.PublicKeyVerify)
     verify_primitive.verify(signature_value, data)
 
     with self.assertRaises(tink.TinkError):
@@ -214,7 +301,8 @@ class TestingServersTest(parameterized.TestCase):
     keyset = testing_servers.new_keyset(lang,
                                         prf.prf_key_templates.HMAC_SHA256)
     input_data = b'The quick brown fox jumps over the lazy dog'
-    prf_set_primitive = testing_servers.prf_set(lang, keyset)
+    prf_set_primitive = testing_servers.remote_primitive(
+        lang, keyset, prf.PrfSet)
     output = prf_set_primitive.primary().compute(input_data, output_length=15)
     self.assertLen(output, 15)
 
@@ -225,7 +313,8 @@ class TestingServersTest(parameterized.TestCase):
   def test_jwt_mac(self, lang):
     keyset = testing_servers.new_keyset(lang, jwt.jwt_hs256_template())
 
-    jwt_mac_primitive = testing_servers.jwt_mac(lang, keyset)
+    jwt_mac_primitive = testing_servers.remote_primitive(
+        lang, keyset, jwt.JwtMac)
 
     now = datetime.datetime.now(tz=datetime.timezone.utc)
     token = jwt.new_raw_jwt(
@@ -257,8 +346,10 @@ class TestingServersTest(parameterized.TestCase):
     private_keyset = testing_servers.new_keyset(lang, jwt.jwt_es256_template())
     public_keyset = testing_servers.public_keyset(lang, private_keyset)
 
-    signer = testing_servers.jwt_public_key_sign(lang, private_keyset)
-    verifier = testing_servers.jwt_public_key_verify(lang, public_keyset)
+    signer = testing_servers.remote_primitive(lang, private_keyset,
+                                              jwt.JwtPublicKeySign)
+    verifier = testing_servers.remote_primitive(lang, public_keyset,
+                                                jwt.JwtPublicKeyVerify)
 
     now = datetime.datetime.now(tz=datetime.timezone.utc)
     token = jwt.new_raw_jwt(
@@ -291,7 +382,8 @@ class TestingServersTest(parameterized.TestCase):
     public_keyset = testing_servers.public_keyset(lang, private_keyset)
 
     # sign and export public key
-    signer = testing_servers.jwt_public_key_sign(lang, private_keyset)
+    signer = testing_servers.remote_primitive(lang, private_keyset,
+                                              jwt.JwtPublicKeySign)
     now = datetime.datetime.now(tz=datetime.timezone.utc)
     token = jwt.new_raw_jwt(
         jwt_id='jwt_id', expiration=now + datetime.timedelta(seconds=100))
@@ -302,8 +394,8 @@ class TestingServersTest(parameterized.TestCase):
     imported_public_keyset = testing_servers.jwk_set_to_keyset(
         lang, public_jwk_set)
 
-    verifier = testing_servers.jwt_public_key_verify(lang,
-                                                     imported_public_keyset)
+    verifier = testing_servers.remote_primitive(lang, imported_public_keyset,
+                                                jwt.JwtPublicKeyVerify)
     validator = jwt.new_validator(fixed_now=now)
     verified_jwt = verifier.verify_and_decode(compact, validator)
     self.assertEqual(verified_jwt.jwt_id(), 'jwt_id')

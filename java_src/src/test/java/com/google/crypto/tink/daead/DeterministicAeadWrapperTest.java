@@ -36,7 +36,6 @@ import com.google.crypto.tink.testing.TestUtil;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.List;
-import javax.crypto.Cipher;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -55,14 +54,7 @@ public class DeterministicAeadWrapperTest {
 
   @Before
   public void setUp2() throws Exception {
-    if (Cipher.getMaxAllowedKeyLength("AES") < 256) {
-      System.out.println(
-          "Unlimited Strength Jurisdiction Policy Files are required"
-              + " but not installed. Skip all DeterministicAeadFactory tests");
-      keySizeInBytes = new Integer[] {};
-    } else {
-      keySizeInBytes = new Integer[] {64};
-    }
+    keySizeInBytes = new Integer[] {64};
   }
 
   @Test
@@ -255,8 +247,8 @@ public class DeterministicAeadWrapperTest {
 
     byte[] ciphertext = daead.encryptDeterministically(plaintext, associatedData);
 
-    daead.decryptDeterministically(ciphertext, associatedData);
-    daead.decryptDeterministically(ciphertext2, associatedData);
+    Object unused = daead.decryptDeterministically(ciphertext, associatedData);
+    unused = daead.decryptDeterministically(ciphertext2, associatedData);
     assertThrows(
         GeneralSecurityException.class,
         () -> daead.decryptDeterministically(ciphertext, new byte[0]));

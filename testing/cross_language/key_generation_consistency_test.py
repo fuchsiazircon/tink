@@ -32,7 +32,7 @@ from tink.proto import common_pb2
 from tink.proto import ecdsa_pb2
 from tink.proto import jwt_hmac_pb2
 from tink.proto import tink_pb2
-from util import supported_key_types
+import tink_config
 from util import testing_servers
 
 # Test cases that succeed in a language but should fail
@@ -394,8 +394,8 @@ class KeyGenerationConsistencyTest(parameterized.TestCase):
                       rsa_ssa_pkcs1_test_cases(),
                       rsa_ssa_pss_test_cases()))
   def test_key_generation_consistency(self, name, template):
-    supported_langs = supported_key_types.SUPPORTED_LANGUAGES[
-        supported_key_types.KEY_TYPE_FROM_URL[template.type_url]]
+    supported_langs = tink_config.supported_languages_for_key_type(
+        tink_config.key_type_from_type_url(template.type_url))
     failures = 0
     results = {}
     for lang in supported_langs:

@@ -146,10 +146,7 @@ public final class HmacPrfKeyManager extends KeyTypeManager<HmacPrfKey> {
         Validators.validateVersion(format.getVersion(), getVersion());
         byte[] pseudorandomness = new byte[format.getKeySize()];
         try {
-          int read = inputStream.read(pseudorandomness);
-          if (read != format.getKeySize()) {
-            throw new GeneralSecurityException("Not enough pseudorandomness given");
-          }
+          readFully(inputStream, pseudorandomness);
           return HmacPrfKey.newBuilder()
               .setVersion(getVersion())
               .setParams(format.getParams())
@@ -187,6 +184,7 @@ public final class HmacPrfKeyManager extends KeyTypeManager<HmacPrfKey> {
 
   public static void register(boolean newKeyAllowed) throws GeneralSecurityException {
     Registry.registerKeyManager(new HmacPrfKeyManager(), newKeyAllowed);
+    HmacPrfProtoSerialization.register();
   }
 
   @Override
@@ -203,10 +201,7 @@ public final class HmacPrfKeyManager extends KeyTypeManager<HmacPrfKey> {
    *   <li>Hash function: SHA256
    *   <li>Prefix type: {@link KeyTemplate.OutputPrefixType#RAW}
    * </ul>
-   *
-   * @deprecated use {@code KeyTemplates.get("HMAC_SHA256_PRF")}
    */
-  @Deprecated
   public static final KeyTemplate hmacSha256Template() {
     return createTemplate(32, HashType.SHA256);
   }
@@ -220,10 +215,7 @@ public final class HmacPrfKeyManager extends KeyTypeManager<HmacPrfKey> {
    *   <li>Hash function: SHA512
    *   <li>Prefix type: {@link KeyTemplate.OutputPrefixType#RAW}
    * </ul>
-   *
-   * @deprecated use {@code KeyTemplates.get("HMAC_SHA512_PRF")}
    */
-  @Deprecated
   public static final KeyTemplate hmacSha512Template() {
     return createTemplate(64, HashType.SHA512);
   }

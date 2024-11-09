@@ -216,14 +216,10 @@ tink_cc_library(
     absl::strings
     crypto
     tink::core::public_key_sign
-    tink::internal::bn_util
-    tink::internal::ec_util
-    tink::internal::err_util
     tink::internal::fips_utils
     tink::internal::md_util
-    tink::internal::ssl_unique_ptr
     tink::internal::util
-    tink::util::errors
+    tink::signature::internal::ecdsa_raw_sign_boringssl
     tink::util::statusor
 )
 
@@ -648,6 +644,7 @@ tink_cc_library(
     tink::internal::test_file_util
     tink::util::status
     tink::util::statusor
+  TESTONLY
 )
 
 tink_cc_library(
@@ -728,6 +725,7 @@ tink_cc_library(
     tink::core::output_stream
     tink::util::status
     tink::util::statusor
+  TESTONLY
 )
 
 tink_cc_library(
@@ -741,6 +739,7 @@ tink_cc_library(
     tink::core::aead
     tink::aead::cord_aead
     tink::util::status
+  TESTONLY
 )
 
 tink_cc_library(
@@ -753,12 +752,12 @@ tink_cc_library(
     absl::strings
     tink::core::random_access_stream
     tink::core::streaming_aead
+    tink::internal::test_random_access_stream
     tink::util::buffer
-    tink::util::file_random_access_stream
     tink::util::istream_input_stream
     tink::util::ostream_output_stream
     tink::util::status
-    tink::util::test_util
+  TESTONLY
 )
 
 tink_cc_library(
@@ -771,6 +770,7 @@ tink_cc_library(
     tink::core::hybrid_decrypt
     tink::core::hybrid_encrypt
     tink::util::status
+  TESTONLY
 )
 
 tink_cc_library(
@@ -946,7 +946,7 @@ tink_cc_test(
     absl::status
     absl::strings
     tink::core::mac
-    tink::config::tink_fips
+    tink::internal::fips_utils
     tink::util::secret_data
     tink::util::status
     tink::util::statusor
@@ -965,9 +965,8 @@ tink_cc_test(
     absl::status
     absl::strings
     tink::aead::internal::wycheproof_aead
-    tink::config::tink_fips
+    tink::internal::fips_utils
     tink::util::secret_data
-    tink::util::status
     tink::util::statusor
     tink::util::test_matchers
 )
@@ -1097,7 +1096,7 @@ tink_cc_test(
     tink::subtle::random
     gmock
     absl::status
-    tink::config::tink_fips
+    tink::internal::fips_utils
     tink::util::secret_data
     tink::util::status
     tink::util::statusor
@@ -1137,8 +1136,8 @@ tink_cc_test(
     absl::status
     tink::core::public_key_sign
     tink::core::public_key_verify
-    tink::config::tink_fips
     tink::internal::ec_util
+    tink::internal::fips_utils
     tink::util::status
     tink::util::statusor
     tink::util::test_matchers
@@ -1162,7 +1161,7 @@ tink_cc_test(
     rapidjson
     tink::core::public_key_sign
     tink::core::public_key_verify
-    tink::config::tink_fips
+    tink::internal::fips_utils
     tink::util::status
     tink::util::statusor
     tink::util::test_matchers
@@ -1230,8 +1229,8 @@ tink_cc_test(
     rapidjson
     tink::core::public_key_sign
     tink::core::public_key_verify
-    tink::config::tink_fips
     tink::internal::err_util
+    tink::internal::fips_utils
     tink::internal::rsa_util
     tink::internal::ssl_unique_ptr
     tink::util::status
@@ -1250,7 +1249,7 @@ tink_cc_test(
     absl::status
     absl::strings
     crypto
-    tink::config::tink_fips
+    tink::internal::fips_utils
     tink::internal::rsa_util
     tink::internal::ssl_unique_ptr
     tink::util::test_matchers
@@ -1273,8 +1272,8 @@ tink_cc_test(
     rapidjson
     tink::core::public_key_sign
     tink::core::public_key_verify
-    tink::config::tink_fips
     tink::internal::err_util
+    tink::internal::fips_utils
     tink::internal::rsa_util
     tink::internal::ssl_unique_ptr
     tink::util::status
@@ -1293,7 +1292,7 @@ tink_cc_test(
     absl::status
     absl::strings
     crypto
-    tink::config::tink_fips
+    tink::internal::fips_utils
     tink::internal::rsa_util
     tink::internal::ssl_unique_ptr
     tink::util::test_matchers
@@ -1457,11 +1456,10 @@ tink_cc_test(
     tink::core::output_stream
     tink::core::random_access_stream
     tink::core::streaming_aead
-    tink::util::file_random_access_stream
+    tink::internal::test_random_access_stream
     tink::util::ostream_output_stream
     tink::util::status
     tink::util::test_matchers
-    tink::util::test_util
 )
 
 tink_cc_test(

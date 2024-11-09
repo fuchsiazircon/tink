@@ -22,13 +22,15 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import com.google.crypto.tink.Aead;
-import com.google.crypto.tink.CleartextKeysetHandle;
+import com.google.crypto.tink.InsecureSecretKeyAccess;
 import com.google.crypto.tink.KeysetHandle;
 import com.google.crypto.tink.PrimitiveSet;
 import com.google.crypto.tink.Registry;
+import com.google.crypto.tink.TinkProtoKeysetFormat;
 import com.google.crypto.tink.aead.AeadConfig;
 import com.google.crypto.tink.daead.DeterministicAeadConfig;
 import com.google.crypto.tink.hybrid.HybridKeyTemplates;
+import com.google.crypto.tink.internal.KeyTemplateProtoConverter;
 import com.google.crypto.tink.mac.MacConfig;
 import com.google.crypto.tink.monitoring.MonitoringAnnotations;
 import com.google.crypto.tink.prf.PrfConfig;
@@ -74,9 +76,11 @@ import com.google.crypto.tink.streamingaead.StreamingAeadConfig;
 import com.google.crypto.tink.subtle.EllipticCurves;
 import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.Random;
+import com.google.errorprone.annotations.InlineMe;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
 import com.google.protobuf.MessageLite;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
@@ -106,7 +110,7 @@ public final class TestUtil {
   }
 
   // This GCP KMS CryptoKey is restricted to the service account in {@code SERVICE_ACCOUNT_FILE}.
-  public static final String RESTRICTED_CRYPTO_KEY_URI =
+  public static final String GCP_KMS_TEST_KEY_URI =
       String.format(
           "gcp-kms://projects/%s/locations/%s/keyRings/%s/cryptoKeys/%s",
           "tink-test-infrastructure", "global", "unit-and-integration-testing", "aead-key");
@@ -116,11 +120,11 @@ public final class TestUtil {
   public static final String SERVICE_ACCOUNT_FILE = "testdata/gcp/credential.json";
 
   // This AWS KMS CryptoKey is restricted to Google use only and {@code AWS_CREDS}.
-  public static final String AWS_CRYPTO_URI =
+  public static final String AWS_KMS_TEST_KEY_URI =
       "aws-kms://arn:aws:kms:us-east-2:235739564943:key/3ee50705-5a82-4f5b-9753-05c4f473922f";
 
   // This is a credential for the AWS service account with granted access to
-  // {@code AWS_CRYPTO_URI}.
+  // {@code AWS_KMS_TEST_KEY_URI}.
   public static final String AWS_CREDS = "testdata/aws/credentials.cred";
 
   /** A dummy Aead-implementation that just throws exception. */
@@ -167,14 +171,25 @@ public final class TestUtil {
     return builder.build();
   }
 
-  /** @return a {@code Keyset} from a {@code handle}. */
+  /**
+   * @return a {@code Keyset} from a {@code handle}.
+   * @deprecated The return value of this function is a Keyset and typically should not be used.
+   *     Instead, operate on the KeysetHandle directly.
+   */
+  @Deprecated
   public static Keyset getKeyset(final KeysetHandle handle) {
-    return CleartextKeysetHandle.getKeyset(handle);
+    try {
+      return Keyset.parseFrom(
+          TinkProtoKeysetFormat.serializeKeyset(handle, InsecureSecretKeyAccess.get()),
+          ExtensionRegistryLite.getEmptyRegistry());
+    } catch (GeneralSecurityException | IOException e) {
+      throw new RuntimeException(e);
+    }
   }
 
   /** @return a keyset handle from a {@code keyset}. */
   public static KeysetHandle createKeysetHandle(Keyset keyset) throws Exception {
-    return CleartextKeysetHandle.parseFrom(keyset.toByteArray());
+    return TinkProtoKeysetFormat.parseKeyset(keyset.toByteArray(), InsecureSecretKeyAccess.get());
   }
 
   /** @return a keyset from a list of keys. The first key is primary. */
@@ -215,7 +230,11 @@ public final class TestUtil {
         .build();
   }
 
-  /** @return a {@code HkdfPrfKey}. */
+  /**
+   * @return a {@code HkdfPrfKey}.
+   * @deprecated Do not use this function
+   */
+  @Deprecated
   public static HkdfPrfKey createPrfKey(byte[] keyValue) throws Exception {
     HkdfPrfParams params = HkdfPrfParams.newBuilder().setHash(HashType.SHA256).build();
 
@@ -302,7 +321,11 @@ public final class TestUtil {
         KeyData.KeyMaterialType.SYMMETRIC);
   }
 
-  /** @return a {@code KeyData} containing a {@code AesCtrHmacAeadKey}. */
+  /**
+   * @return a {@code KeyData} containing a {@code AesCtrHmacAeadKey}.
+   * @deprecated Do not use this function
+   */
+  @Deprecated
   public static KeyData createAesCtrHmacAeadKeyData(
       byte[] aesCtrKeyValue, int ivSize, byte[] hmacKeyValue, int tagSize) throws Exception {
     AesCtrKey aesCtrKey = createAesCtrKey(aesCtrKeyValue, ivSize);
@@ -328,8 +351,13 @@ public final class TestUtil {
     return createKeyData(keyProto, AeadConfig.AES_GCM_TYPE_URL, KeyData.KeyMaterialType.SYMMETRIC);
   }
 
-  /** @return a {@code KeyData} containing a {@code AesEaxKey}. */
-  public static KeyData createAesEaxKeyData(byte[] keyValue, int ivSizeInBytes) throws Exception {
+  /**
+   * @return a {@code KeyData} containing a {@code AesEaxKey}.
+   * @deprecated DO not use this function.
+   */
+  @Deprecated
+  public static KeyData createAesEaxKeyData(byte[] keyValue, int ivSizeInBytes)
+      throws Exception {
     AesEaxKey keyProto =
         AesEaxKey.newBuilder()
             .setKeyValue(ByteString.copyFrom(keyValue))
@@ -514,7 +542,9 @@ public final class TestUtil {
   /**
    * @return a {@code KeyData} containing a {@code EciesAeadHkdfPrivateKey} with the specified key
    *     material and parameters.
+   * @deprecated Do not use this function
    */
+  @Deprecated
   public static EciesAeadHkdfPrivateKey createEciesAeadHkdfPrivKey(
       EciesAeadHkdfPublicKey pubKey, byte[] privKeyValue) throws Exception {
     final int version = 0;
@@ -525,7 +555,11 @@ public final class TestUtil {
         .build();
   }
 
-  /** @return a {@code EciesAeadHkdfPublicKey} with the specified key material and parameters. */
+  /**
+   * @return a {@code EciesAeadHkdfPublicKey} with the specified key material and parameters.
+   * @deprecated Do not use this function.
+   */
+  @Deprecated
   public static EciesAeadHkdfPublicKey createEciesAeadHkdfPubKey(
       EllipticCurveType curve,
       HashType hashType,
@@ -556,12 +590,28 @@ public final class TestUtil {
     assertArrayEquals(plaintext, decrypted);
   }
 
-  /** Decodes hex string. */
+  /**
+   * Decodes hex string.
+   *
+   * @deprecated Usages should be inlined.
+   */
+  @InlineMe(
+      replacement = "Hex.decode(hexData)",
+      imports = {"com.google.crypto.tink.subtle.Hex"})
+  @Deprecated
   public static byte[] hexDecode(String hexData) {
     return Hex.decode(hexData);
   }
 
-  /** Encodes bytes to hex string. */
+  /**
+   * Encodes bytes to hex string.
+   *
+   * @deprecated Usages should be inlined.
+   */
+  @InlineMe(
+      replacement = "Hex.encode(data)",
+      imports = {"com.google.crypto.tink.subtle.Hex"})
+  @Deprecated
   public static String hexEncode(byte[] data) {
     return Hex.encode(data);
   }
@@ -592,11 +642,11 @@ public final class TestUtil {
    * Check that this is running in Remote Build Execution.
    *
    * @return true if running on Remote Build Execution.
+   * @deprecated This isn't supported anymore
    */
+  @Deprecated
   public static boolean isRemoteBuildExecution() {
-    // This check depends on the system property rbe being set to 1.
-    // The property is set in kokoro/presubmit-remote.sh via bazel: --jvmopt=-Drbe=1.
-    return "1".equals(System.getProperty("rbe"));
+    return false;
   }
 
   /**
@@ -607,7 +657,13 @@ public final class TestUtil {
     return false;
   }
 
-  /** Returns whether we should skip a test with some AES key size. */
+  /**
+   * Returns whether we should skip a test with some AES key size.
+   *
+   * @deprecated Do not call this function. If you have any instance, you probably want to use
+   *     "false" instead.
+   */
+  @Deprecated
   public static boolean shouldSkipTestWithAesKeySize(int keySizeInBytes)
       throws NoSuchAlgorithmException {
     int maxKeySize = Cipher.getMaxAllowedKeyLength("AES/CTR/NoPadding");
@@ -641,24 +697,36 @@ public final class TestUtil {
     assertTrue(message, e.getMessage().contains(contains));
   }
 
-  /** Asserts that {@code key} is generated from {@code keyTemplate}. */
-  public static void assertHmacKey(com.google.crypto.tink.KeyTemplate keyTemplate, Keyset.Key key)
-      throws Exception {
+  /**
+   * Asserts that {@code key} is generated from {@code keyTemplate}.
+   *
+   * @deprecated Do not use this function.
+   */
+  @Deprecated
+  public static void assertHmacKey(
+      com.google.crypto.tink.KeyTemplate keyTemplate, Keyset.Key key) throws Exception {
+    KeyTemplate protoTemplate = KeyTemplateProtoConverter.toProto(keyTemplate);
+
     assertThat(key.getKeyId()).isGreaterThan(0);
     assertThat(key.getStatus()).isEqualTo(KeyStatusType.ENABLED);
     assertThat(key.getOutputPrefixType()).isEqualTo(OutputPrefixType.TINK);
     assertThat(key.hasKeyData()).isTrue();
-    assertThat(key.getKeyData().getTypeUrl()).isEqualTo(keyTemplate.getTypeUrl());
+    assertThat(key.getKeyData().getTypeUrl()).isEqualTo(protoTemplate.getTypeUrl());
 
     HmacKeyFormat hmacKeyFormat =
-        HmacKeyFormat.parseFrom(keyTemplate.getValue(), ExtensionRegistryLite.getEmptyRegistry());
+        HmacKeyFormat.parseFrom(protoTemplate.getValue(), ExtensionRegistryLite.getEmptyRegistry());
     HmacKey hmacKey =
         HmacKey.parseFrom(key.getKeyData().getValue(), ExtensionRegistryLite.getEmptyRegistry());
     assertThat(hmacKey.getParams()).isEqualTo(hmacKeyFormat.getParams());
     assertThat(hmacKey.getKeyValue().size()).isEqualTo(hmacKeyFormat.getKeySize());
   }
 
-  /** Asserts that {@code KeyInfo} is corresponding to a key from {@code keyTemplate}. */
+  /**
+   * Asserts that {@code KeyInfo} is corresponding to a key from {@code keyTemplate}.
+   *
+   * @deprecated Do not use this function.
+   */
+  @Deprecated
   public static void assertKeyInfo(
       com.google.crypto.tink.KeyTemplate keyTemplate, KeysetInfo.KeyInfo keyInfo) throws Exception {
     assertThat(keyInfo.getKeyId()).isGreaterThan(0);
@@ -702,7 +770,12 @@ public final class TestUtil {
     assertByteBufferContains("", expected, buffer);
   }
 
-  /** Verifies that the given entry has the specified contents. */
+  /**
+   * Verifies that the given entry has the specified contents.
+   *
+   * @deprecated Do not use this function.
+   */
+  @Deprecated
   public static void verifyConfigEntry(
       KeyTypeEntry entry,
       String catalogueName,

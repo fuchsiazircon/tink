@@ -16,7 +16,6 @@ java_library(
 java_library(
     name = "streaming_aead",
     srcs = ["StreamingAead.java"],
-    deps = ["@maven//:androidx_annotation_annotation"],
 )
 
 java_library(
@@ -117,6 +116,7 @@ java_library(
     deps = [
         ":keyset_writer",
         "//proto:tink_java_proto",
+        "@maven//:com_google_errorprone_error_prone_annotations",
     ],
 )
 
@@ -126,6 +126,7 @@ android_library(
     deps = [
         ":keyset_writer-android",
         "//proto:tink_java_proto_lite",
+        "@maven//:com_google_errorprone_error_prone_annotations",
     ],
 )
 
@@ -136,8 +137,8 @@ java_library(
         ":keyset_writer",
         "//proto:tink_java_proto",
         "//src/main/java/com/google/crypto/tink/subtle:base64",
-        "@maven//:androidx_annotation_annotation",
         "@maven//:com_google_code_gson_gson",
+        "@maven//:com_google_errorprone_error_prone_annotations",
     ],
 )
 
@@ -148,8 +149,8 @@ android_library(
         ":keyset_writer-android",
         "//proto:tink_java_proto_lite",
         "//src/main/java/com/google/crypto/tink/subtle:base64-android",
-        "@maven//:androidx_annotation_annotation",
         "@maven//:com_google_code_gson_gson",
+        "@maven//:com_google_errorprone_error_prone_annotations",
     ],
 )
 
@@ -171,7 +172,8 @@ java_library(
     deps = [
         ":keyset_reader",
         "//proto:tink_java_proto",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_errorprone_error_prone_annotations",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -181,7 +183,8 @@ android_library(
     deps = [
         ":keyset_reader-android",
         "//proto:tink_java_proto_lite",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_errorprone_error_prone_annotations",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -192,10 +195,11 @@ java_library(
         ":keyset_reader",
         ":util",
         "//proto:tink_java_proto",
+        "//src/main/java/com/google/crypto/tink/internal:json_parser",
         "//src/main/java/com/google/crypto/tink/subtle:base64",
-        "@com_google_protobuf//:protobuf_javalite",
-        "@maven//:androidx_annotation_annotation",
         "@maven//:com_google_code_gson_gson",
+        "@maven//:com_google_errorprone_error_prone_annotations",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -206,10 +210,11 @@ android_library(
         ":keyset_reader-android",
         ":util-android",
         "//proto:tink_java_proto_lite",
+        "//src/main/java/com/google/crypto/tink/internal:json_parser-android",
         "//src/main/java/com/google/crypto/tink/subtle:base64-android",
-        "@com_google_protobuf//:protobuf_javalite",
-        "@maven//:androidx_annotation_annotation",
         "@maven//:com_google_code_gson_gson",
+        "@maven//:com_google_errorprone_error_prone_annotations",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -219,7 +224,7 @@ java_library(
     deps = [
         ":key_manager",
         "//proto:tink_java_proto",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -229,7 +234,7 @@ android_library(
     deps = [
         ":key_manager-android",
         "//proto:tink_java_proto_lite",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -239,7 +244,6 @@ java_library(
     deps = [
         ":registry",
         "//proto:tink_java_proto",
-        "@com_google_protobuf//:protobuf_javalite",
     ],
 )
 
@@ -249,7 +253,6 @@ android_library(
     deps = [
         ":registry-android",
         "//proto:tink_java_proto_lite",
-        "@com_google_protobuf//:protobuf_javalite",
     ],
 )
 
@@ -257,9 +260,11 @@ java_library(
     name = "key_template",
     srcs = ["KeyTemplate.java"],
     deps = [
+        ":parameters",
+        ":tink_proto_parameters_format",
         "//proto:tink_java_proto",
-        "@com_google_protobuf//:protobuf_javalite",
         "@maven//:com_google_errorprone_error_prone_annotations",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -267,9 +272,11 @@ android_library(
     name = "key_template-android",
     srcs = ["KeyTemplate.java"],
     deps = [
+        ":parameters-android",
+        ":tink_proto_parameters_format-android",
         "//proto:tink_java_proto_lite",
-        "@com_google_protobuf//:protobuf_javalite",
         "@maven//:com_google_errorprone_error_prone_annotations",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -323,7 +330,7 @@ java_library(
         "//src/main/java/com/google/crypto/tink/annotations:alpha",
         "//src/main/java/com/google/crypto/tink/internal:key_type_manager",
         "//src/main/java/com/google/crypto/tink/internal:private_key_type_manager",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -337,7 +344,7 @@ android_library(
         "//src/main/java/com/google/crypto/tink/annotations:alpha-android",
         "//src/main/java/com/google/crypto/tink/internal:key_type_manager-android",
         "//src/main/java/com/google/crypto/tink/internal:private_key_type_manager-android",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -348,7 +355,7 @@ java_library(
         ":keyset_reader",
         ":registry_cluster",
         "//proto:tink_java_proto",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -359,7 +366,7 @@ android_library(
         ":keyset_reader-android",
         ":registry_cluster-android",
         "//proto:tink_java_proto_lite",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -373,7 +380,7 @@ java_library(
         "//proto:tink_java_proto",
         "//src/main/java/com/google/crypto/tink/annotations:alpha",
         "//src/main/java/com/google/crypto/tink/monitoring:monitoring_annotations",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -387,7 +394,7 @@ android_library(
         "//proto:tink_java_proto_lite",
         "//src/main/java/com/google/crypto/tink/annotations:alpha-android",
         "//src/main/java/com/google/crypto/tink/monitoring:monitoring_annotations-android",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -426,7 +433,7 @@ java_library(
     srcs = ["KeyManager.java"],
     deps = [
         "//proto:tink_java_proto",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -435,7 +442,7 @@ android_library(
     srcs = ["KeyManager.java"],
     deps = [
         "//proto:tink_java_proto_lite",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -447,7 +454,7 @@ java_library(
         "//proto:tink_java_proto",
         "//src/main/java/com/google/crypto/tink/annotations:alpha",
         "//src/main/java/com/google/crypto/tink/internal:key_type_manager",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -459,7 +466,7 @@ android_library(
         "//proto:tink_java_proto_lite",
         "//src/main/java/com/google/crypto/tink/annotations:alpha-android",
         "//src/main/java/com/google/crypto/tink/internal:key_type_manager-android",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -472,8 +479,6 @@ java_library(
         ":key",
         ":parameters",
         "//proto:tink_java_proto",
-        "//src/main/java/com/google/crypto/tink/annotations:alpha",
-        "//src/main/java/com/google/crypto/tink/internal:legacy_proto_key",
         "//src/main/java/com/google/crypto/tink/internal:mutable_serialization_registry",
         "//src/main/java/com/google/crypto/tink/internal:proto_key_serialization",
         "//src/main/java/com/google/crypto/tink/monitoring:monitoring_annotations",
@@ -492,8 +497,6 @@ android_library(
         ":key-android",
         ":parameters-android",
         "//proto:tink_java_proto_lite",
-        "//src/main/java/com/google/crypto/tink/annotations:alpha-android",
-        "//src/main/java/com/google/crypto/tink/internal:legacy_proto_key-android",
         "//src/main/java/com/google/crypto/tink/internal:mutable_serialization_registry-android",
         "//src/main/java/com/google/crypto/tink/internal:proto_key_serialization-android",
         "//src/main/java/com/google/crypto/tink/monitoring:monitoring_annotations-android",
@@ -508,6 +511,7 @@ java_library(
     srcs = ["Registry.java"],
     deps = [
         ":catalogue",
+        ":key",
         ":key_manager",
         ":key_manager_registry",
         ":key_template",
@@ -517,9 +521,10 @@ java_library(
         "//proto:tink_java_proto",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util",
         "//src/main/java/com/google/crypto/tink/internal:key_type_manager",
+        "//src/main/java/com/google/crypto/tink/internal:mutable_primitive_registry",
         "//src/main/java/com/google/crypto/tink/internal:private_key_type_manager",
-        "@com_google_protobuf//:protobuf_javalite",
         "@maven//:com_google_code_findbugs_jsr305",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -528,6 +533,7 @@ android_library(
     srcs = ["Registry.java"],
     deps = [
         ":catalogue-android",
+        ":key-android",
         ":key_manager-android",
         ":key_manager_registry-android",
         ":key_template-android",
@@ -537,9 +543,10 @@ android_library(
         "//proto:tink_java_proto_lite",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util-android",
         "//src/main/java/com/google/crypto/tink/internal:key_type_manager-android",
+        "//src/main/java/com/google/crypto/tink/internal:mutable_primitive_registry-android",
         "//src/main/java/com/google/crypto/tink/internal:private_key_type_manager-android",
-        "@com_google_protobuf//:protobuf_javalite",
         "@maven//:com_google_code_findbugs_jsr305",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -551,6 +558,7 @@ java_library(
     ],
     deps = [
         ":aead",
+        ":configuration",
         ":insecure_secret_key_access",
         ":key",
         ":key_status",
@@ -560,15 +568,17 @@ java_library(
         ":parameters",
         ":primitive_set",
         ":registry",
+        ":tink_proto_parameters_format",
         ":util",
         "//proto:tink_java_proto",
         "//src/main/java/com/google/crypto/tink/annotations:alpha",
+        "//src/main/java/com/google/crypto/tink/internal:internal_configuration",
         "//src/main/java/com/google/crypto/tink/internal:key_status_type_proto_converter",
-        "//src/main/java/com/google/crypto/tink/internal:legacy_proto_key",
         "//src/main/java/com/google/crypto/tink/internal:legacy_proto_parameters",
         "//src/main/java/com/google/crypto/tink/internal:mutable_serialization_registry",
         "//src/main/java/com/google/crypto/tink/internal:proto_key_serialization",
         "//src/main/java/com/google/crypto/tink/internal:proto_parameters_serialization",
+        "//src/main/java/com/google/crypto/tink/internal:registry_configuration",
         "//src/main/java/com/google/crypto/tink/internal:tink_bug_exception",
         "//src/main/java/com/google/crypto/tink/internal:util",
         "//src/main/java/com/google/crypto/tink/monitoring:monitoring_annotations",
@@ -577,9 +587,9 @@ java_library(
         "//src/main/java/com/google/crypto/tink/tinkkey:secret_key_access",
         "//src/main/java/com/google/crypto/tink/tinkkey/internal:internal_key_handle",
         "//src/main/java/com/google/crypto/tink/tinkkey/internal:proto_key",
-        "@com_google_protobuf//:protobuf_javalite",
         "@maven//:com_google_code_findbugs_jsr305",
         "@maven//:com_google_errorprone_error_prone_annotations",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -591,6 +601,7 @@ android_library(
     ],
     deps = [
         ":aead-android",
+        ":configuration-android",
         ":insecure_secret_key_access-android",
         ":key-android",
         ":key_status-android",
@@ -600,15 +611,17 @@ android_library(
         ":parameters-android",
         ":primitive_set-android",
         ":registry-android",
+        ":tink_proto_parameters_format-android",
         ":util-android",
         "//proto:tink_java_proto_lite",
         "//src/main/java/com/google/crypto/tink/annotations:alpha-android",
+        "//src/main/java/com/google/crypto/tink/internal:internal_configuration-android",
         "//src/main/java/com/google/crypto/tink/internal:key_status_type_proto_converter-android",
-        "//src/main/java/com/google/crypto/tink/internal:legacy_proto_key-android",
         "//src/main/java/com/google/crypto/tink/internal:legacy_proto_parameters-android",
         "//src/main/java/com/google/crypto/tink/internal:mutable_serialization_registry-android",
         "//src/main/java/com/google/crypto/tink/internal:proto_key_serialization-android",
         "//src/main/java/com/google/crypto/tink/internal:proto_parameters_serialization-android",
+        "//src/main/java/com/google/crypto/tink/internal:registry_configuration-android",
         "//src/main/java/com/google/crypto/tink/internal:tink_bug_exception-android",
         "//src/main/java/com/google/crypto/tink/internal:util-android",
         "//src/main/java/com/google/crypto/tink/monitoring:monitoring_annotations-android",
@@ -617,9 +630,9 @@ android_library(
         "//src/main/java/com/google/crypto/tink/tinkkey:secret_key_access-android",
         "//src/main/java/com/google/crypto/tink/tinkkey/internal:internal_key_handle-android",
         "//src/main/java/com/google/crypto/tink/tinkkey/internal:proto_key-android",
-        "@com_google_protobuf//:protobuf_javalite",
         "@maven//:com_google_code_findbugs_jsr305",
         "@maven//:com_google_errorprone_error_prone_annotations",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -734,6 +747,24 @@ android_library(
 )
 
 java_library(
+    name = "private_key",
+    srcs = ["PrivateKey.java"],
+    deps = [
+        ":key",
+        "//src/main/java/com/google/crypto/tink/annotations:alpha",
+    ],
+)
+
+android_library(
+    name = "private_key-android",
+    srcs = ["PrivateKey.java"],
+    deps = [
+        ":key-android",
+        "//src/main/java/com/google/crypto/tink/annotations:alpha-android",
+    ],
+)
+
+java_library(
     name = "parameters",
     srcs = ["Parameters.java"],
     deps = [
@@ -758,11 +789,11 @@ java_library(
         ":key_manager",
         ":key_manager_impl",
         ":private_key_manager_impl",
-        "//proto:tink_java_proto",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util",
         "//src/main/java/com/google/crypto/tink/internal:key_type_manager",
         "//src/main/java/com/google/crypto/tink/internal:private_key_type_manager",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_code_findbugs_jsr305",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -773,11 +804,11 @@ android_library(
         ":key_manager-android",
         ":key_manager_impl-android",
         ":private_key_manager_impl-android",
-        "//proto:tink_java_proto_lite",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util-android",
         "//src/main/java/com/google/crypto/tink/internal:key_type_manager-android",
         "//src/main/java/com/google/crypto/tink/internal:private_key_type_manager-android",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_code_findbugs_jsr305",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -843,7 +874,6 @@ android_library(
 android_library(
     name = "streaming_aead-android",
     srcs = ["StreamingAead.java"],
-    deps = ["@maven//:androidx_annotation_annotation"],
 )
 
 android_library(
@@ -867,4 +897,94 @@ android_library(
         "//src/main/java/com/google/crypto/tink/annotations:alpha-android",
         "@maven//:com_google_errorprone_error_prone_annotations",
     ],
+)
+
+java_library(
+    name = "tink_proto_keyset_format",
+    srcs = ["TinkProtoKeysetFormat.java"],
+    deps = [
+        ":aead",
+        ":binary_keyset_reader",
+        ":binary_keyset_writer",
+        ":cleartext_keyset_handle",
+        ":registry_cluster",
+        ":secret_key_access",
+    ],
+)
+
+android_library(
+    name = "tink_proto_keyset_format-android",
+    srcs = ["TinkProtoKeysetFormat.java"],
+    deps = [
+        ":aead-android",
+        ":binary_keyset_reader-android",
+        ":binary_keyset_writer-android",
+        ":cleartext_keyset_handle-android",
+        ":registry_cluster-android",
+        ":secret_key_access-android",
+    ],
+)
+
+java_library(
+    name = "tink_json_proto_keyset_format",
+    srcs = ["TinkJsonProtoKeysetFormat.java"],
+    deps = [
+        ":aead",
+        ":cleartext_keyset_handle",
+        ":json_keyset_reader",
+        ":json_keyset_writer",
+        ":registry_cluster",
+        ":secret_key_access",
+        "//src/main/java/com/google/crypto/tink/internal:util",
+    ],
+)
+
+android_library(
+    name = "tink_json_proto_keyset_format-android",
+    srcs = ["TinkJsonProtoKeysetFormat.java"],
+    deps = [
+        ":aead-android",
+        ":cleartext_keyset_handle-android",
+        ":json_keyset_reader-android",
+        ":json_keyset_writer-android",
+        ":registry_cluster-android",
+        ":secret_key_access-android",
+        "//src/main/java/com/google/crypto/tink/internal:util-android",
+    ],
+)
+
+android_library(
+    name = "tink_proto_parameters_format-android",
+    srcs = ["TinkProtoParametersFormat.java"],
+    deps = [
+        ":parameters-android",
+        "//proto:tink_java_proto_lite",
+        "//src/main/java/com/google/crypto/tink/internal:legacy_proto_parameters-android",
+        "//src/main/java/com/google/crypto/tink/internal:mutable_serialization_registry-android",
+        "//src/main/java/com/google/crypto/tink/internal:proto_parameters_serialization-android",
+        "@maven//:com_google_protobuf_protobuf_javalite",
+    ],
+)
+
+java_library(
+    name = "tink_proto_parameters_format",
+    srcs = ["TinkProtoParametersFormat.java"],
+    deps = [
+        ":parameters",
+        "//proto:tink_java_proto",
+        "//src/main/java/com/google/crypto/tink/internal:legacy_proto_parameters",
+        "//src/main/java/com/google/crypto/tink/internal:mutable_serialization_registry",
+        "//src/main/java/com/google/crypto/tink/internal:proto_parameters_serialization",
+        "@maven//:com_google_protobuf_protobuf_java",
+    ],
+)
+
+android_library(
+    name = "configuration-android",
+    srcs = ["Configuration.java"],
+)
+
+java_library(
+    name = "configuration",
+    srcs = ["Configuration.java"],
 )

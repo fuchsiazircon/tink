@@ -17,13 +17,10 @@
 package services
 
 import (
-	"bytes"
 	"context"
 
-	"github.com/google/tink/go/keyset"
 	"github.com/google/tink/go/signature"
-	"github.com/google/tink/go/testkeyset"
-	pb "github.com/google/tink/testing/go/proto/testing_api_go_grpc"
+	pb "github.com/google/tink/testing/go/protos/testing_api_go_grpc"
 )
 
 // SignatureService implements the Signature testing service.
@@ -31,9 +28,32 @@ type SignatureService struct {
 	pb.SignatureServer
 }
 
+func (s *SignatureService) CreatePublicKeySign(ctx context.Context, req *pb.CreationRequest) (*pb.CreationResponse, error) {
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	_, err = signature.NewSigner(handle)
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	return &pb.CreationResponse{}, nil
+}
+
+func (s *SignatureService) CreatePublicKeyVerify(ctx context.Context, req *pb.CreationRequest) (*pb.CreationResponse, error) {
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	_, err = signature.NewVerifier(handle)
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	return &pb.CreationResponse{}, nil
+}
+
 func (s *SignatureService) Sign(ctx context.Context, req *pb.SignatureSignRequest) (*pb.SignatureSignResponse, error) {
-	reader := keyset.NewBinaryReader(bytes.NewReader(req.PrivateKeyset))
-	handle, err := testkeyset.Read(reader)
+	handle, err := toKeysetHandle(req.GetPrivateAnnotatedKeyset())
 	if err != nil {
 		return &pb.SignatureSignResponse{
 			Result: &pb.SignatureSignResponse_Err{err.Error()}}, nil
@@ -53,8 +73,7 @@ func (s *SignatureService) Sign(ctx context.Context, req *pb.SignatureSignReques
 }
 
 func (s *SignatureService) Verify(ctx context.Context, req *pb.SignatureVerifyRequest) (*pb.SignatureVerifyResponse, error) {
-	reader := keyset.NewBinaryReader(bytes.NewReader(req.PublicKeyset))
-	handle, err := testkeyset.Read(reader)
+	handle, err := toKeysetHandle(req.GetPublicAnnotatedKeyset())
 	if err != nil {
 		return &pb.SignatureVerifyResponse{Err: err.Error()}, nil
 	}
