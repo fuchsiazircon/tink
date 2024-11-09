@@ -9,8 +9,11 @@ java_library(
         ":bytes",
         ":subtle_util_cluster",
         ":validators",
+        "//src/main/java/com/google/crypto/tink:accesses_partial_key",
+        "//src/main/java/com/google/crypto/tink:insecure_secret_key_access",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util",
         "//src/main/java/com/google/crypto/tink/mac/internal:aes_util",
+        "//src/main/java/com/google/crypto/tink/prf:aes_cmac_prf_key",
         "//src/main/java/com/google/crypto/tink/prf:prf_set",
         "@maven//:com_google_errorprone_error_prone_annotations",
     ],
@@ -65,10 +68,10 @@ java_library(
     name = "x25519",
     srcs = ["X25519.java"],
     deps = [
-        ":curve25519",
-        ":field25519",
         ":random",
         "//src/main/java/com/google/crypto/tink/annotations:alpha",
+        "//src/main/java/com/google/crypto/tink/internal:curve25519",
+        "//src/main/java/com/google/crypto/tink/internal:field25519",
     ],
 )
 
@@ -130,7 +133,11 @@ java_library(
 java_library(
     name = "elliptic_curves",
     srcs = ["EllipticCurves.java"],
-    deps = [":subtle_util_cluster"],
+    deps = [
+        ":subtle_util_cluster",
+        "//src/main/java/com/google/crypto/tink/internal:big_integer_encoding",
+        "//src/main/java/com/google/crypto/tink/internal:elliptic_curves_util",
+    ],
 )
 
 java_library(
@@ -200,7 +207,7 @@ java_library(
         ":rsa_ssa_pkcs1_verify_jce",
         ":rsa_ssa_pss_sign_jce",
         ":rsa_ssa_pss_verify_jce",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_java",
     ],
 )
 
@@ -237,7 +244,12 @@ java_library(
     srcs = ["PrfMac.java"],
     deps = [
         ":bytes",
+        ":prf_aes_cmac",
+        "//src/main/java/com/google/crypto/tink:accesses_partial_key",
+        "//src/main/java/com/google/crypto/tink:insecure_secret_key_access",
         "//src/main/java/com/google/crypto/tink:mac",
+        "//src/main/java/com/google/crypto/tink/mac:aes_cmac_key",
+        "//src/main/java/com/google/crypto/tink/mac:aes_cmac_parameters",
         "//src/main/java/com/google/crypto/tink/prf:prf_set",
         "@maven//:com_google_errorprone_error_prone_annotations",
     ],
@@ -263,22 +275,6 @@ java_library(
 )
 
 java_library(
-    name = "cha_cha20_base",
-    srcs = ["ChaCha20Base.java"],
-    deps = [
-        ":bytes",
-        ":ind_cpa_cipher",
-        ":random",
-    ],
-)
-
-java_library(
-    name = "poly1305",
-    srcs = ["Poly1305.java"],
-    deps = [":bytes"],
-)
-
-java_library(
     name = "aes_gcm_jce",
     srcs = ["AesGcmJce.java"],
     deps = [
@@ -298,11 +294,11 @@ java_library(
     name = "ed25519_sign",
     srcs = ["Ed25519Sign.java"],
     deps = [
-        ":ed25519_cluster",
-        ":field25519",
         ":random",
         "//src/main/java/com/google/crypto/tink:public_key_sign",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util",
+        "//src/main/java/com/google/crypto/tink/internal:ed25519_cluster",
+        "//src/main/java/com/google/crypto/tink/internal:field25519",
     ],
 )
 
@@ -336,22 +332,11 @@ java_library(
     name = "ed25519_verify",
     srcs = ["Ed25519Verify.java"],
     deps = [
-        ":ed25519_cluster",
-        ":field25519",
         "//src/main/java/com/google/crypto/tink:public_key_verify",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util",
+        "//src/main/java/com/google/crypto/tink/internal:ed25519_cluster",
+        "//src/main/java/com/google/crypto/tink/internal:field25519",
         "//src/main/java/com/google/crypto/tink/util:bytes",
-    ],
-)
-
-java_library(
-    name = "cha_cha20_poly1305_base",
-    srcs = ["ChaCha20Poly1305Base.java"],
-    deps = [
-        ":cha_cha20_base",
-        ":poly1305",
-        "//src/main/java/com/google/crypto/tink:aead",
-        "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util",
     ],
 )
 
@@ -376,12 +361,6 @@ java_library(
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util",
         "@maven//:com_google_errorprone_error_prone_annotations",
     ],
-)
-
-java_library(
-    name = "field25519",
-    srcs = ["Field25519.java"],
-    deps = ["//src/main/java/com/google/crypto/tink/annotations:alpha"],
 )
 
 java_library(
@@ -439,6 +418,7 @@ java_library(
 java_library(
     name = "base64",
     srcs = ["Base64.java"],
+    deps = ["@maven//:com_google_errorprone_error_prone_annotations"],
 )
 
 java_library(
@@ -446,7 +426,10 @@ java_library(
     srcs = ["PrfHmacJce.java"],
     deps = [
         ":subtle_util_cluster",
+        "//src/main/java/com/google/crypto/tink:accesses_partial_key",
+        "//src/main/java/com/google/crypto/tink:insecure_secret_key_access",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util",
+        "//src/main/java/com/google/crypto/tink/prf:hmac_prf_key",
         "//src/main/java/com/google/crypto/tink/prf:prf_set",
         "@maven//:com_google_errorprone_error_prone_annotations",
     ],
@@ -486,17 +469,6 @@ java_library(
 )
 
 java_library(
-    name = "curve25519",
-    srcs = ["Curve25519.java"],
-    deps = [
-        ":bytes",
-        ":field25519",
-        ":hex",
-        "//src/main/java/com/google/crypto/tink/annotations:alpha",
-    ],
-)
-
-java_library(
     name = "nonce_based_streaming_aead_cluster",
     srcs = [
         "NonceBasedStreamingAead.java",
@@ -510,7 +482,7 @@ java_library(
         ":stream_segment_decrypter",
         ":stream_segment_encrypter",
         "//src/main/java/com/google/crypto/tink:streaming_aead",
-        "@maven//:androidx_annotation_annotation",
+        "@maven//:com_google_errorprone_error_prone_annotations",
     ],
 )
 
@@ -525,22 +497,10 @@ java_library(
         ":enums",
         ":validators",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util",
+        "//src/main/java/com/google/crypto/tink/internal:big_integer_encoding",
         "//src/main/java/com/google/crypto/tink/internal:util",
         "@maven//:com_google_code_findbugs_jsr305",
-    ],
-)
-
-java_library(
-    name = "ed25519_cluster",
-    srcs = [
-        "Ed25519.java",
-        "Ed25519Constants.java",
-    ],
-    deps = [
-        ":bytes",
-        ":curve25519",
-        ":field25519",
-        ":subtle_util_cluster",
+        "@maven//:com_google_errorprone_error_prone_annotations",
     ],
 )
 
@@ -618,6 +578,7 @@ android_library(
 android_library(
     name = "base64-android",
     srcs = ["Base64.java"],
+    deps = ["@maven//:com_google_errorprone_error_prone_annotations"],
 )
 
 android_library(
@@ -636,16 +597,6 @@ android_library(
 )
 
 android_library(
-    name = "cha_cha20_base-android",
-    srcs = ["ChaCha20Base.java"],
-    deps = [
-        ":bytes-android",
-        ":ind_cpa_cipher-android",
-        ":random-android",
-    ],
-)
-
-android_library(
     name = "cha_cha20_poly1305-android",
     srcs = ["ChaCha20Poly1305.java"],
     deps = [
@@ -654,28 +605,6 @@ android_library(
         "//src/main/java/com/google/crypto/tink:aead-android",
         "//src/main/java/com/google/crypto/tink/aead/internal:insecure_nonce_cha_cha20_poly1305-android",
         "//src/main/java/com/google/crypto/tink/aead/internal:poly1305-android",
-    ],
-)
-
-android_library(
-    name = "cha_cha20_poly1305_base-android",
-    srcs = ["ChaCha20Poly1305Base.java"],
-    deps = [
-        ":cha_cha20_base-android",
-        ":poly1305-android",
-        "//src/main/java/com/google/crypto/tink:aead-android",
-        "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util-android",
-    ],
-)
-
-android_library(
-    name = "curve25519-android",
-    srcs = ["Curve25519.java"],
-    deps = [
-        ":bytes-android",
-        ":field25519-android",
-        ":hex-android",
-        "//src/main/java/com/google/crypto/tink/annotations:alpha-android",
     ],
 )
 
@@ -755,28 +684,14 @@ android_library(
 )
 
 android_library(
-    name = "ed25519_cluster-android",
-    srcs = [
-        "Ed25519.java",
-        "Ed25519Constants.java",
-    ],
-    deps = [
-        ":bytes-android",
-        ":curve25519-android",
-        ":field25519-android",
-        ":subtle_util_cluster-android",
-    ],
-)
-
-android_library(
     name = "ed25519_sign-android",
     srcs = ["Ed25519Sign.java"],
     deps = [
-        ":ed25519_cluster-android",
-        ":field25519-android",
         ":random-android",
         "//src/main/java/com/google/crypto/tink:public_key_sign-android",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util-android",
+        "//src/main/java/com/google/crypto/tink/internal:ed25519_cluster-android",
+        "//src/main/java/com/google/crypto/tink/internal:field25519-android",
     ],
 )
 
@@ -796,10 +711,10 @@ android_library(
     name = "ed25519_verify-android",
     srcs = ["Ed25519Verify.java"],
     deps = [
-        ":ed25519_cluster-android",
-        ":field25519-android",
         "//src/main/java/com/google/crypto/tink:public_key_verify-android",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util-android",
+        "//src/main/java/com/google/crypto/tink/internal:ed25519_cluster-android",
+        "//src/main/java/com/google/crypto/tink/internal:field25519-android",
         "//src/main/java/com/google/crypto/tink/util:bytes-android",
     ],
 )
@@ -807,7 +722,11 @@ android_library(
 android_library(
     name = "elliptic_curves-android",
     srcs = ["EllipticCurves.java"],
-    deps = [":subtle_util_cluster-android"],
+    deps = [
+        ":subtle_util_cluster-android",
+        "//src/main/java/com/google/crypto/tink/internal:big_integer_encoding-android",
+        "//src/main/java/com/google/crypto/tink/internal:elliptic_curves_util-android",
+    ],
 )
 
 android_library(
@@ -827,12 +746,6 @@ android_library(
 android_library(
     name = "enums-android",
     srcs = ["Enums.java"],
-)
-
-android_library(
-    name = "field25519-android",
-    srcs = ["Field25519.java"],
-    deps = ["//src/main/java/com/google/crypto/tink/annotations:alpha-android"],
 )
 
 android_library(
@@ -877,7 +790,7 @@ android_library(
         ":stream_segment_decrypter-android",
         ":stream_segment_encrypter-android",
         "//src/main/java/com/google/crypto/tink:streaming_aead-android",
-        "@maven//:androidx_annotation_annotation",
+        "@maven//:com_google_errorprone_error_prone_annotations",
     ],
 )
 
@@ -894,20 +807,17 @@ android_library(
 )
 
 android_library(
-    name = "poly1305-android",
-    srcs = ["Poly1305.java"],
-    deps = [":bytes-android"],
-)
-
-android_library(
     name = "prf_aes_cmac-android",
     srcs = ["PrfAesCmac.java"],
     deps = [
         ":bytes-android",
         ":subtle_util_cluster-android",
         ":validators-android",
+        "//src/main/java/com/google/crypto/tink:accesses_partial_key-android",
+        "//src/main/java/com/google/crypto/tink:insecure_secret_key_access-android",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util-android",
         "//src/main/java/com/google/crypto/tink/mac/internal:aes_util-android",
+        "//src/main/java/com/google/crypto/tink/prf:aes_cmac_prf_key-android",
         "//src/main/java/com/google/crypto/tink/prf:prf_set-android",
         "@maven//:com_google_errorprone_error_prone_annotations",
     ],
@@ -918,7 +828,10 @@ android_library(
     srcs = ["PrfHmacJce.java"],
     deps = [
         ":subtle_util_cluster-android",
+        "//src/main/java/com/google/crypto/tink:accesses_partial_key-android",
+        "//src/main/java/com/google/crypto/tink:insecure_secret_key_access-android",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util-android",
+        "//src/main/java/com/google/crypto/tink/prf:hmac_prf_key-android",
         "//src/main/java/com/google/crypto/tink/prf:prf_set-android",
         "@maven//:com_google_errorprone_error_prone_annotations",
     ],
@@ -929,7 +842,12 @@ android_library(
     srcs = ["PrfMac.java"],
     deps = [
         ":bytes-android",
+        ":prf_aes_cmac-android",
+        "//src/main/java/com/google/crypto/tink:accesses_partial_key-android",
+        "//src/main/java/com/google/crypto/tink:insecure_secret_key_access-android",
         "//src/main/java/com/google/crypto/tink:mac-android",
+        "//src/main/java/com/google/crypto/tink/mac:aes_cmac_key-android",
+        "//src/main/java/com/google/crypto/tink/mac:aes_cmac_parameters-android",
         "//src/main/java/com/google/crypto/tink/prf:prf_set-android",
         "@maven//:com_google_errorprone_error_prone_annotations",
     ],
@@ -1014,7 +932,7 @@ android_library(
         ":rsa_ssa_pkcs1_verify_jce-android",
         ":rsa_ssa_pss_sign_jce-android",
         ":rsa_ssa_pss_verify_jce-android",
-        "@com_google_protobuf//:protobuf_javalite",
+        "@maven//:com_google_protobuf_protobuf_javalite",
     ],
 )
 
@@ -1039,8 +957,10 @@ android_library(
         ":enums-android",
         ":validators-android",
         "//src/main/java/com/google/crypto/tink/config/internal:tink_fips_util-android",
+        "//src/main/java/com/google/crypto/tink/internal:big_integer_encoding-android",
         "//src/main/java/com/google/crypto/tink/internal:util-android",
         "@maven//:com_google_code_findbugs_jsr305",
+        "@maven//:com_google_errorprone_error_prone_annotations",
     ],
 )
 
@@ -1057,10 +977,10 @@ android_library(
     name = "x25519-android",
     srcs = ["X25519.java"],
     deps = [
-        ":curve25519-android",
-        ":field25519-android",
         ":random-android",
         "//src/main/java/com/google/crypto/tink/annotations:alpha-android",
+        "//src/main/java/com/google/crypto/tink/internal:curve25519-android",
+        "//src/main/java/com/google/crypto/tink/internal:field25519-android",
     ],
 )
 

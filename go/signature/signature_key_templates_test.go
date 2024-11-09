@@ -44,6 +44,8 @@ func TestKeyTemplates(t *testing.T) {
 			template: signature.ECDSAP256KeyWithoutPrefixTemplate()},
 		{name: "ECDSA_P384_NO_PREFIX",
 			template: signature.ECDSAP384KeyWithoutPrefixTemplate()},
+		{name: "ECDSA_P384_SHA384_NO_PREFIX",
+			template: signature.ECDSAP384SHA384KeyWithoutPrefixTemplate()},
 		{name: "ECDSA_P521_NO_PREFIX",
 			template: signature.ECDSAP521KeyWithoutPrefixTemplate()},
 		{name: "RSA_SSA_PKCS1_3072_SHA256_F4",
@@ -54,6 +56,14 @@ func TestKeyTemplates(t *testing.T) {
 			template: signature.RSA_SSA_PKCS1_4096_SHA512_F4_Key_Template()},
 		{name: "RSA_SSA_PKCS1_4096_SHA512_F4_RAW",
 			template: signature.RSA_SSA_PKCS1_4096_SHA512_F4_RAW_Key_Template()},
+		{name: "RSA_SSA_PSS_3072_SHA256_32_F4",
+			template: signature.RSA_SSA_PSS_3072_SHA256_32_F4_Key_Template()},
+		{name: "RSA_SSA_PSS_3072_SHA256_32_F4_RAW",
+			template: signature.RSA_SSA_PSS_3072_SHA256_32_F4_Raw_Key_Template()},
+		{name: "RSA_SSA_PSS_4096_SHA512_64_F4",
+			template: signature.RSA_SSA_PSS_4096_SHA512_64_F4_Key_Template()},
+		{name: "RSA_SSA_PSS_4096_SHA512_64_F4_RAW",
+			template: signature.RSA_SSA_PSS_4096_SHA512_64_F4_Raw_Key_Template()},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -69,7 +79,6 @@ func testSignVerify(template *tinkpb.KeyTemplate) error {
 	if err != nil {
 		return fmt.Errorf("keyset.NewHandle(tc.template) failed: %s", err)
 	}
-
 	signer, err := signature.NewSigner(privateHandle)
 	if err != nil {
 		return fmt.Errorf("signature.NewSigner(privateHandle) failed: %s", err)

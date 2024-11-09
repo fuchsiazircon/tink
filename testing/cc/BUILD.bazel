@@ -9,7 +9,7 @@ licenses(["notice"])
 
 cpp_grpc_library(
     name = "testing_api_cpp_library",
-    protos = ["//proto:testing_api_proto"],
+    protos = ["//protos:testing_api_proto"],
     service_namespace = "testing_api",
 )
 
@@ -82,6 +82,7 @@ cc_library(
     srcs = ["aead_impl.cc"],
     hdrs = ["aead_impl.h"],
     deps = [
+        ":create",
         ":testing_api_cpp_library",
         "@com_google_absl//absl/base:core_headers",
         "@tink_cc//:binary_keyset_reader",
@@ -107,6 +108,7 @@ cc_library(
     srcs = ["deterministic_aead_impl.cc"],
     hdrs = ["deterministic_aead_impl.h"],
     deps = [
+        ":create",
         ":testing_api_cpp_library",
         "@com_google_absl//absl/base:core_headers",
         "@tink_cc",
@@ -123,6 +125,7 @@ cc_test(
         ":testing_api_cpp_library",
         "@com_google_googletest//:gtest_main",
         "@tink_cc//:binary_keyset_writer",
+        "@tink_cc//:cleartext_keyset_handle",
         "@tink_cc//daead:deterministic_aead_config",
         "@tink_cc//daead:deterministic_aead_key_templates",
     ],
@@ -133,6 +136,7 @@ cc_library(
     srcs = ["streaming_aead_impl.cc"],
     hdrs = ["streaming_aead_impl.h"],
     deps = [
+        ":create",
         ":testing_api_cpp_library",
         "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/status",
@@ -163,6 +167,7 @@ cc_library(
     srcs = ["mac_impl.cc"],
     hdrs = ["mac_impl.h"],
     deps = [
+        ":create",
         ":testing_api_cpp_library",
         "@com_google_absl//absl/base:core_headers",
         "@tink_cc",
@@ -179,6 +184,7 @@ cc_test(
         ":testing_api_cpp_library",
         "@com_google_googletest//:gtest_main",
         "@tink_cc//:binary_keyset_writer",
+        "@tink_cc//:cleartext_keyset_handle",
         "@tink_cc//mac:mac_config",
         "@tink_cc//mac:mac_key_templates",
     ],
@@ -189,11 +195,13 @@ cc_library(
     srcs = ["hybrid_impl.cc"],
     hdrs = ["hybrid_impl.h"],
     deps = [
+        ":create",
         ":testing_api_cpp_library",
         "@com_google_absl//absl/base:core_headers",
         "@tink_cc",
         "@tink_cc//:binary_keyset_reader",
         "@tink_cc//:cleartext_keyset_handle",
+        "@tink_cc//util:statusor",
     ],
 )
 
@@ -215,6 +223,7 @@ cc_library(
     srcs = ["signature_impl.cc"],
     hdrs = ["signature_impl.h"],
     deps = [
+        ":create",
         ":testing_api_cpp_library",
         "@com_google_absl//absl/base:core_headers",
         "@tink_cc",
@@ -241,6 +250,7 @@ cc_library(
     srcs = ["prf_set_impl.cc"],
     hdrs = ["prf_set_impl.h"],
     deps = [
+        ":create",
         ":testing_api_cpp_library",
         "@com_google_absl//absl/base:core_headers",
         "@tink_cc",
@@ -257,6 +267,7 @@ cc_test(
         ":testing_api_cpp_library",
         "@com_google_googletest//:gtest_main",
         "@tink_cc//:binary_keyset_writer",
+        "@tink_cc//:cleartext_keyset_handle",
         "@tink_cc//prf:prf_config",
         "@tink_cc//prf:prf_key_templates",
     ],
@@ -267,6 +278,7 @@ cc_library(
     srcs = ["jwt_impl.cc"],
     hdrs = ["jwt_impl.h"],
     deps = [
+        ":create",
         ":testing_api_cpp_library",
         "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/time",
@@ -299,9 +311,38 @@ cc_test(
     ],
 )
 
+cc_library(
+    name = "create",
+    hdrs = ["create.h"],
+    deps = [
+        ":testing_api_cpp_library",
+        "@com_google_absl//absl/container:flat_hash_map",
+        "@tink_cc//:binary_keyset_reader",
+        "@tink_cc//:cleartext_keyset_handle",
+        "@tink_cc//:keyset_handle",
+        "@tink_cc//:keyset_reader",
+    ],
+)
+
+cc_test(
+    name = "create_test",
+    srcs = ["create_test.cc"],
+    deps = [
+        ":create",
+        ":testing_api_cpp_library",
+        "@com_google_googletest//:gtest_main",
+        "@tink_cc//:binary_keyset_writer",
+        "@tink_cc//:keyset_handle",
+        "@tink_cc//:mac",
+        "@tink_cc//aead:aead_config",
+        "@tink_cc//aead:aead_key_templates",
+    ],
+)
+
 cc_binary(
     name = "testing_server",
     srcs = ["testing_server.cc"],
+    local_defines = ["TINK_CROSS_LANG_TESTS_AWSKMS"],
     deps = [
         ":aead_impl",
         ":deterministic_aead_impl",
@@ -317,10 +358,14 @@ cc_binary(
         "@com_google_absl//absl/base:core_headers",
         "@com_google_absl//absl/flags:flag",
         "@com_google_absl//absl/flags:parse",
+        "@com_google_absl//absl/strings",
         "@tink_cc//config:tink_config",
         "@tink_cc//hybrid:hpke_config",
         "@tink_cc//jwt:jwt_mac_config",
         "@tink_cc//jwt:jwt_signature_config",
         "@tink_cc//util:fake_kms_client",
+        "@tink_cc//util:status",
+        "@tink_cc_awskms//:aws_kms_client",
+        "@tink_cc_gcpkms//:gcp_kms_client",
     ],
 )
