@@ -1,7 +1,7 @@
 load("@rules_python//python:defs.bzl", "py_binary")
 load("@pip_deps//:requirements.bzl", "requirement")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//visibility:private"])
 
 licenses(["notice"])
 
@@ -11,7 +11,6 @@ py_binary(
     python_version = "PY3",
     deps = [
         requirement("absl-py"),
-        requirement("google-cloud-core"),
         requirement("google-cloud-storage"),
         "@tink_py//tink:tink_python",
         "@tink_py//tink/integration/gcpkms",

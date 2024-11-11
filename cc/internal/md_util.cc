@@ -15,6 +15,8 @@
 ///////////////////////////////////////////////////////////////////////////////
 #include "tink/internal/md_util.h"
 
+#include <stdint.h>
+
 #include <string>
 
 #include "absl/status/status.h"
@@ -26,6 +28,7 @@
 #include "tink/subtle/common_enums.h"
 #include "tink/subtle/subtle_util.h"
 #include "tink/util/status.h"
+#include "tink/util/statusor.h"
 
 namespace crypto {
 namespace tink {

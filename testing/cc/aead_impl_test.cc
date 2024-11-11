@@ -43,6 +43,8 @@ using ::tink_testing_api::AeadDecryptResponse;
 
 using crypto::tink::KeysetHandle;
 using google::crypto::tink::KeyTemplate;
+using tink_testing_api::CreationRequest;
+using tink_testing_api::CreationResponse;
 
 std::string ValidKeyset() {
   const KeyTemplate& key_template = AeadKeyTemplates::Aes128Eax();
@@ -64,11 +66,32 @@ class AeadImplTest : public ::testing::Test {
   static void SetUpTestSuite() { ASSERT_TRUE(AeadConfig::Register().ok()); }
 };
 
+TEST_F(AeadImplTest, CreateAeadSuccess) {
+  tink_testing_api::AeadImpl aead;
+  std::string keyset = ValidKeyset();
+  CreationRequest request;
+  request.mutable_annotated_keyset()->set_serialized_keyset(keyset);
+  CreationResponse response;
+
+  EXPECT_TRUE(aead.Create(nullptr, &request, &response).ok());
+  EXPECT_THAT(response.err(), IsEmpty());
+}
+
+TEST_F(AeadImplTest, CreateAeadFails) {
+  tink_testing_api::AeadImpl aead;
+  CreationRequest request;
+  request.mutable_annotated_keyset()->set_serialized_keyset("bad keyset");
+  CreationResponse response;
+
+  EXPECT_TRUE(aead.Create(nullptr, &request, &response).ok());
+  EXPECT_THAT(response.err(), Not(IsEmpty()));
+}
+
 TEST_F(AeadImplTest, EncryptDecryptSuccess) {
   tink_testing_api::AeadImpl aead;
   std::string keyset = ValidKeyset();
   AeadEncryptRequest enc_request;
-  enc_request.set_keyset(keyset);
+  enc_request.mutable_annotated_keyset()->set_serialized_keyset(keyset);
   enc_request.set_plaintext("Plain text");
   enc_request.set_associated_data("ad");
   AeadEncryptResponse enc_response;
@@ -77,7 +100,7 @@ TEST_F(AeadImplTest, EncryptDecryptSuccess) {
   EXPECT_THAT(enc_response.err(), IsEmpty());
 
   AeadDecryptRequest dec_request;
-  dec_request.set_keyset(keyset);
+  dec_request.mutable_annotated_keyset()->set_serialized_keyset(keyset);
   dec_request.set_ciphertext(enc_response.ciphertext());
   dec_request.set_associated_data("ad");
   AeadDecryptResponse dec_response;
@@ -90,20 +113,19 @@ TEST_F(AeadImplTest, EncryptDecryptSuccess) {
 TEST_F(AeadImplTest, EncryptBadKeysetFail) {
   tink_testing_api::AeadImpl aead;
   AeadEncryptRequest enc_request;
-  enc_request.set_keyset("bad keyset");
+  enc_request.mutable_annotated_keyset()->set_serialized_keyset("bad keyset");
   enc_request.set_plaintext("Plain text");
   enc_request.set_associated_data("ad");
   AeadEncryptResponse enc_response;
 
-  EXPECT_TRUE(aead.Encrypt(nullptr, &enc_request, &enc_response).ok());
-  EXPECT_THAT(enc_response.err(), Not(IsEmpty()));
+  EXPECT_FALSE(aead.Encrypt(nullptr, &enc_request, &enc_response).ok());
 }
 
 TEST_F(AeadImplTest, DecryptBadCiphertextFail) {
   tink_testing_api::AeadImpl aead;
   std::string keyset = ValidKeyset();
   AeadDecryptRequest dec_request;
-  dec_request.set_keyset(keyset);
+  dec_request.mutable_annotated_keyset()->set_serialized_keyset(keyset);
   dec_request.set_ciphertext("bad ciphertext");
   dec_request.set_associated_data("ad");
   AeadDecryptResponse dec_response;

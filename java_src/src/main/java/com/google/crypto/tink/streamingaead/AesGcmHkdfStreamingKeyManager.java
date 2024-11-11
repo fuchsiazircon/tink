@@ -128,10 +128,7 @@ public final class AesGcmHkdfStreamingKeyManager extends KeyTypeManager<AesGcmHk
         Validators.validateVersion(format.getVersion(), getVersion());
         byte[] pseudorandomness = new byte[format.getKeySize()];
         try {
-          int read = inputStream.read(pseudorandomness);
-          if (read != format.getKeySize()) {
-            throw new GeneralSecurityException("Not enough pseudorandomness given");
-          }
+          readFully(inputStream, pseudorandomness);
           return AesGcmHkdfStreamingKey.newBuilder()
               .setKeyValue(ByteString.copyFrom(pseudorandomness))
               .setParams(format.getParams())
@@ -172,8 +169,10 @@ public final class AesGcmHkdfStreamingKeyManager extends KeyTypeManager<AesGcmHk
   private static void validateParams(AesGcmHkdfStreamingParams params)
       throws GeneralSecurityException {
     Validators.validateAesKeySize(params.getDerivedKeySize());
-    if (params.getHkdfHashType() == HashType.UNKNOWN_HASH) {
-      throw new GeneralSecurityException("unknown HKDF hash type");
+    if (params.getHkdfHashType() != HashType.SHA1
+        && params.getHkdfHashType() != HashType.SHA256
+        && params.getHkdfHashType() != HashType.SHA512) {
+      throw new GeneralSecurityException("Invalid HKDF hash type");
     }
     if (params.getCiphertextSegmentSize()
         < params.getDerivedKeySize() + NONCE_PREFIX_IN_BYTES + TAG_SIZE_IN_BYTES + 2) {
@@ -185,6 +184,7 @@ public final class AesGcmHkdfStreamingKeyManager extends KeyTypeManager<AesGcmHk
 
   public static void register(boolean newKeyAllowed) throws GeneralSecurityException {
     Registry.registerKeyManager(new AesGcmHkdfStreamingKeyManager(), newKeyAllowed);
+    AesGcmHkdfStreamingProtoSerialization.register();
   }
 
   /**
@@ -196,10 +196,7 @@ public final class AesGcmHkdfStreamingKeyManager extends KeyTypeManager<AesGcmHk
    *       <li>Size of AES-GCM derived keys: 16 bytes
    *       <li>Ciphertext segment size: 4096 bytes
    *     </ul>
-   *
-   * @deprecated use {@code KeyTemplates.get("AES128_GCM_HKDF_4KB")}
    */
-  @Deprecated
   public static final KeyTemplate aes128GcmHkdf4KBTemplate() {
     return createKeyTemplate(16, HashType.SHA256, 16, 4096);
   }
@@ -213,10 +210,7 @@ public final class AesGcmHkdfStreamingKeyManager extends KeyTypeManager<AesGcmHk
    *       <li>Size of AES-GCM derived keys: 16 bytes
    *       <li>Ciphertext segment size: 1MB
    *     </ul>
-   *
-   * @deprecated use {@code KeyTemplates.get("AES128_GCM_HKDF_1MB")}
    */
-  @Deprecated
   public static final KeyTemplate aes128GcmHkdf1MBTemplate() {
     return createKeyTemplate(16, HashType.SHA256, 16, 1 << 20);
   }
@@ -230,10 +224,7 @@ public final class AesGcmHkdfStreamingKeyManager extends KeyTypeManager<AesGcmHk
    *       <li>Size of AES-GCM derived keys: 32 bytes
    *       <li>Ciphertext segment size: 4096 bytes
    *     </ul>
-   *
-   * @deprecated use {@code KeyTemplates.get("AES256_GCM_HKDF_4KB")}
    */
-  @Deprecated
   public static final KeyTemplate aes256GcmHkdf4KBTemplate() {
     return createKeyTemplate(32, HashType.SHA256, 32, 4096);
   }
@@ -247,10 +238,7 @@ public final class AesGcmHkdfStreamingKeyManager extends KeyTypeManager<AesGcmHk
    *       <li>Size of AES-GCM derived keys: 32 bytes
    *       <li>Ciphertext segment size: 1MB
    *     </ul>
-   *
-   * @deprecated use {@code KeyTemplates.get("AES256_GCM_HKDF_1MB")}
    */
-  @Deprecated
   public static final KeyTemplate aes256GcmHkdf1MBTemplate() {
     return createKeyTemplate(32, HashType.SHA256, 32, 1 << 20);
   }

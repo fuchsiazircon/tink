@@ -7,14 +7,14 @@ def tink_cc_deps():
 
     # Basic rules we need to add to bazel.
     if not native.existing_rule("bazel_skylib"):
-        # Release from 2021-09-27.
+        # Release from 2022-09-01: https://github.com/bazelbuild/bazel-skylib/releases/tag/1.3.0
         http_archive(
             name = "bazel_skylib",
             urls = [
-                "https://mirror.bazel.build/github.com/bazelbuild/bazel-skylib/releases/download/1.1.1/bazel-skylib-1.1.1.tar.gz",
-                "https://github.com/bazelbuild/bazel-skylib/releases/download/1.1.1/bazel-skylib-1.1.1.tar.gz",
+                "https://mirror.bazel.build/github.com/bazelbuild/bazel-skylib/releases/download/1.3.0/bazel-skylib-1.3.0.tar.gz",
+                "https://github.com/bazelbuild/bazel-skylib/releases/download/1.3.0/bazel-skylib-1.3.0.tar.gz",
             ],
-            sha256 = "c6966ec828da198c5d9adbaa94c05e3a1c7f21bd012a0b29ba8ddbccb2c93b0d",
+            sha256 = "74d544d96f4a5bb630d465ca8bbcfe231e3594e5aae57e1edbf17a6eb3ca2506",
         )
 
     # -------------------------------------------------------------------------
@@ -27,51 +27,36 @@ def tink_cc_deps():
     #   * @com_google_protobuf//:java_toolchain
     # This statement defines the @com_google_protobuf repo.
     if not native.existing_rule("com_google_protobuf"):
-        # Release from 2021-06-08.
+        # Release X.21.9 from 2022-10-26.
         http_archive(
             name = "com_google_protobuf",
-            strip_prefix = "protobuf-3.19.3",
-            urls = ["https://github.com/protocolbuffers/protobuf/archive/v3.19.3.zip"],
-            sha256 = "6b6bf5cd8d0cca442745c4c3c9f527c83ad6ef35a405f64db5215889ac779b42",
-        )
-
-    # -------------------------------------------------------------------------
-    # Remote Build Execution (RBE).
-    # -------------------------------------------------------------------------
-    if not native.existing_rule("bazel_toolchains"):
-        # Latest bazel_toolchains package on 2021-10-13.
-        http_archive(
-            name = "bazel_toolchains",
-            sha256 = "179ec02f809e86abf56356d8898c8bd74069f1bd7c56044050c2cd3d79d0e024",
-            strip_prefix = "bazel-toolchains-4.1.0",
-            urls = [
-                "https://mirror.bazel.build/github.com/bazelbuild/bazel-toolchains/releases/download/4.1.0/bazel-toolchains-4.1.0.tar.gz",
-                "https://github.com/bazelbuild/bazel-toolchains/releases/download/4.1.0/bazel-toolchains-4.1.0.tar.gz",
-            ],
+            strip_prefix = "protobuf-21.9",
+            urls = ["https://github.com/protocolbuffers/protobuf/archive/refs/tags/v21.9.zip"],
+            sha256 = "5babb8571f1cceafe0c18e13ddb3be556e87e12ceea3463d6b0d0064e6cc1ac3",
         )
 
     # -------------------------------------------------------------------------
     # Abseil.
     # -------------------------------------------------------------------------
     if not native.existing_rule("com_google_absl"):
-        # Commit from 2021-12-03.
+        # Release from 2023-05-04.
         http_archive(
             name = "com_google_absl",
-            strip_prefix = "abseil-cpp-9336be04a242237cd41a525bedfcf3be1bb55377",
-            url = "https://github.com/abseil/abseil-cpp/archive/9336be04a242237cd41a525bedfcf3be1bb55377.zip",
-            sha256 = "368be019fc8d69a566ac2cf7a75262d5ba8f6409e3ef3cdbcf0106bdeb32e91c",
+            strip_prefix = "abseil-cpp-20230125.3",
+            url = "https://github.com/abseil/abseil-cpp/archive/refs/tags/20230125.3.zip",
+            sha256 = "51d676b6846440210da48899e4df618a357e6e44ecde7106f1e44ea16ae8adc7",
         )
 
     # -------------------------------------------------------------------------
     # BoringSSL.
     # -------------------------------------------------------------------------
     if not native.existing_rule("boringssl"):
-        # Commit from 2022-02-25.
+        # Commit from 2023-02-15.
         http_archive(
             name = "boringssl",
-            strip_prefix = "boringssl-88cdf7dd2dbce1ecb9057c183095103d83373abe",
-            url = "https://github.com/google/boringssl/archive/88cdf7dd2dbce1ecb9057c183095103d83373abe.zip",
-            sha256 = "24092815136f956069fcfa5172166ad4e025166ce6fe500420c9e3e3c4f3da38",
+            strip_prefix = "boringssl-5c22014ca513807ed03c657e8ede076164663979",
+            url = "https://github.com/google/boringssl/archive/5c22014ca513807ed03c657e8ede076164663979.zip",
+            sha256 = "863fc670c456f30923740c1639305132fdfb9d1b25ba385a67ae3862ef12a8af",
         )
 
     # -------------------------------------------------------------------------

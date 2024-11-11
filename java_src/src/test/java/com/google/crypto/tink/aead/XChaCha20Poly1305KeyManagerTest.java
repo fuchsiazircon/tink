@@ -26,15 +26,15 @@ import com.google.crypto.tink.internal.KeyTypeManager;
 import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
 import com.google.crypto.tink.proto.XChaCha20Poly1305Key;
 import com.google.crypto.tink.proto.XChaCha20Poly1305KeyFormat;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.Random;
 import com.google.crypto.tink.subtle.XChaCha20Poly1305;
-import com.google.crypto.tink.testing.TestUtil;
-import com.google.protobuf.ByteString;
-import com.google.protobuf.ExtensionRegistryLite;
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
 import java.util.Set;
 import java.util.TreeSet;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -45,6 +45,11 @@ public class XChaCha20Poly1305KeyManagerTest {
   private final XChaCha20Poly1305KeyManager manager = new XChaCha20Poly1305KeyManager();
   private final KeyTypeManager.KeyFactory<XChaCha20Poly1305KeyFormat, XChaCha20Poly1305Key>
       factory = manager.keyFactory();
+
+  @Before
+  public void register() throws Exception {
+    AeadConfig.register();
+  }
 
   @Test
   public void basics() throws Exception {
@@ -82,7 +87,7 @@ public class XChaCha20Poly1305KeyManagerTest {
     final int numKeys = 100;
     for (int i = 0; i < numKeys; ++i) {
       keys.add(
-          TestUtil.hexEncode(
+          Hex.encode(
               factory
                   .createKey(XChaCha20Poly1305KeyFormat.getDefaultInstance())
                   .getKeyValue()
@@ -102,6 +107,34 @@ public class XChaCha20Poly1305KeyManagerTest {
     assertThat(key.getKeyValue()).hasSize(keySize);
     for (int i = 0; i < keySize; ++i) {
       assertThat(key.getKeyValue().byteAt(i)).isEqualTo(keyMaterial[i]);
+    }
+  }
+
+  @Test
+  public void testDeriveKey_handlesDataFragmentationCorrectly() throws Exception {
+    int keySize = 32;
+    byte randomness = 4;
+    InputStream fragmentedInputStream =
+        new InputStream() {
+          @Override
+          public int read() {
+            return 0;
+          }
+
+          @Override
+          public int read(byte[] b, int off, int len) {
+            b[off] = randomness;
+            return 1;
+          }
+        };
+
+    XChaCha20Poly1305Key key =
+        factory.deriveKey(
+            XChaCha20Poly1305KeyFormat.newBuilder().setVersion(0).build(), fragmentedInputStream);
+
+    assertThat(key.getKeyValue()).hasSize(keySize);
+    for (int i = 0; i < keySize; ++i) {
+      assertThat(key.getKeyValue().byteAt(i)).isEqualTo(randomness);
     }
   }
 
@@ -142,21 +175,14 @@ public class XChaCha20Poly1305KeyManagerTest {
   @Test
   public void testXChaCha20Poly1305Template() throws Exception {
     KeyTemplate template = XChaCha20Poly1305KeyManager.xChaCha20Poly1305Template();
-    assertThat(template.getTypeUrl()).isEqualTo(new XChaCha20Poly1305KeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.TINK);
-    XChaCha20Poly1305KeyFormat unused =
-        XChaCha20Poly1305KeyFormat.parseFrom(
-            ByteString.copyFrom(template.getValue()), ExtensionRegistryLite.getEmptyRegistry());
+    assertThat(template.toParameters())
+        .isEqualTo(XChaCha20Poly1305Parameters.create(XChaCha20Poly1305Parameters.Variant.TINK));
   }
 
   @Test
   public void testRawXChaCha20Poly1305Template() throws Exception {
     KeyTemplate template = XChaCha20Poly1305KeyManager.rawXChaCha20Poly1305Template();
-    assertThat(template.getTypeUrl()).isEqualTo(new XChaCha20Poly1305KeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    XChaCha20Poly1305KeyFormat unused =
-        XChaCha20Poly1305KeyFormat.parseFrom(
-            ByteString.copyFrom(template.getValue()), ExtensionRegistryLite.getEmptyRegistry());
+    assertThat(template.toParameters()).isEqualTo(XChaCha20Poly1305Parameters.create());
   }
 
   @Test
