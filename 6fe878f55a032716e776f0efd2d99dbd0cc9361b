@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "91279ddc_ae9df92e",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 5
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2024-11-11T21:58:04Z",
+      "side": 1,
+      "message": "FYI, the static-check should pass after fxr/1154752 rolled",
+      "revId": "6fe878f55a032716e776f0efd2d99dbd0cc9361b",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
