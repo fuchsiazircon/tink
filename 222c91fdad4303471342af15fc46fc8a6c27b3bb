@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "04a8ac7b_aeb3ea84",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 8
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2024-11-11T22:50:08Z",
+      "side": 1,
+      "message": "Noted for the local patch of including `absl/strings/str_cat.h` header in cc/mac/hmac_parameters.cc and cc/mac/aes_cmac_parameters.cc are included in the latest upstream/master version of Tink. This local patch is just to \"introduce an include in the version earlier than it is introduced upstream\"",
+      "revId": "222c91fdad4303471342af15fc46fc8a6c27b3bb",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
