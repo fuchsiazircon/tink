@@ -1,6 +1,23 @@
 {
   "comments": [
     {
+      "unresolved": true,
+      "key": {
+        "uuid": "3b980897_5a30537b",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 5
+      },
+      "lineNbr": 17,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2024-11-11T21:58:39Z",
+      "side": 1,
+      "message": "Will you add a line about why this specific commit was picked?",
+      "revId": "6fe878f55a032716e776f0efd2d99dbd0cc9361b",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
       "unresolved": false,
       "key": {
         "uuid": "91279ddc_ae9df92e",
@@ -14,6 +31,23 @@
       "writtenOn": "2024-11-11T21:58:04Z",
       "side": 1,
       "message": "FYI, the static-check should pass after fxr/1154752 rolled",
+      "revId": "6fe878f55a032716e776f0efd2d99dbd0cc9361b",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "e5cf9019_75374024",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 5
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 45625
+      },
+      "writtenOn": "2024-11-11T21:58:39Z",
+      "side": 1,
+      "message": "FYI the license check is unhappy with third_party/tink/testing/java_src/third_party :-/",
       "revId": "6fe878f55a032716e776f0efd2d99dbd0cc9361b",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
