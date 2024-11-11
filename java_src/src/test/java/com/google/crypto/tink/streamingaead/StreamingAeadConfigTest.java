@@ -17,6 +17,7 @@
 package com.google.crypto.tink.streamingaead;
 
 import static com.google.common.truth.Truth.assertThat;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 
 import com.google.crypto.tink.Registry;
@@ -42,16 +43,6 @@ public class StreamingAeadConfigTest {
   @Test
   public void aaaTestInitialization() throws Exception {
     Assume.assumeFalse(TinkFips.useOnlyFips());
-    GeneralSecurityException e =
-        assertThrows(
-            GeneralSecurityException.class, () -> Registry.getCatalogue("tinkstreamingaead"));
-    assertThat(e.toString()).contains("no catalogue found");
-    assertThat(e.toString()).contains("StreamingAeadConfig.register()");
-    GeneralSecurityException e2 =
-        assertThrows(
-            GeneralSecurityException.class, () -> Registry.getCatalogue("TinkStreamingAead"));
-    assertThat(e2.toString()).contains("no catalogue found");
-    assertThat(e2.toString()).contains("StreamingAeadConfig.register()");
     String typeUrl = "type.googleapis.com/google.crypto.tink.AesCtrHmacStreamingKey";
     GeneralSecurityException e3 =
         assertThrows(GeneralSecurityException.class, () -> Registry.getUntypedKeyManager(typeUrl));
@@ -61,7 +52,7 @@ public class StreamingAeadConfigTest {
     StreamingAeadConfig.register();
 
     // After registration the key manager should be present.
-    Registry.getKeyManager(typeUrl, StreamingAead.class);
+    assertNotNull(Registry.getKeyManager(typeUrl, StreamingAead.class));
 
     // Running init() manually again should succeed.
     StreamingAeadConfig.register();
@@ -81,7 +72,7 @@ public class StreamingAeadConfigTest {
     };
 
     for (String typeUrl : keyTypeUrls) {
-      Registry.getKeyManager(typeUrl, StreamingAead.class);
+      assertNotNull(Registry.getKeyManager(typeUrl, StreamingAead.class));
     }
   }
 

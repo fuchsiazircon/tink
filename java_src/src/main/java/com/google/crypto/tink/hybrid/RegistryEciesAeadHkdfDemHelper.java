@@ -64,7 +64,10 @@ class RegistryEciesAeadHkdfDemHelper implements EciesAeadHkdfDemHelper {
         AesGcmKeyFormat gcmKeyFormat =
             AesGcmKeyFormat.parseFrom(
                 demTemplate.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-        this.aesGcmKey = (AesGcmKey) Registry.newKey(demTemplate);
+        this.aesGcmKey =
+            AesGcmKey.parseFrom(
+                Registry.newKeyData(demTemplate).getValue(),
+                ExtensionRegistryLite.getEmptyRegistry());
         this.symmetricKeySize = gcmKeyFormat.getKeySize();
       } catch (InvalidProtocolBufferException e) {
         throw new GeneralSecurityException(
@@ -75,7 +78,10 @@ class RegistryEciesAeadHkdfDemHelper implements EciesAeadHkdfDemHelper {
         AesCtrHmacAeadKeyFormat aesCtrHmacAeadKeyFormat =
             AesCtrHmacAeadKeyFormat.parseFrom(
                 demTemplate.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-        this.aesCtrHmacAeadKey = (AesCtrHmacAeadKey) Registry.newKey(demTemplate);
+        this.aesCtrHmacAeadKey =
+            AesCtrHmacAeadKey.parseFrom(
+                Registry.newKeyData(demTemplate).getValue(),
+                ExtensionRegistryLite.getEmptyRegistry());
         this.aesCtrKeySize = aesCtrHmacAeadKeyFormat.getAesCtrKeyFormat().getKeySize();
         int hmacKeySize = aesCtrHmacAeadKeyFormat.getHmacKeyFormat().getKeySize();
         this.symmetricKeySize = aesCtrKeySize + hmacKeySize;
@@ -88,7 +94,10 @@ class RegistryEciesAeadHkdfDemHelper implements EciesAeadHkdfDemHelper {
         AesSivKeyFormat aesSivKeyFormat =
             AesSivKeyFormat.parseFrom(
                 demTemplate.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-        this.aesSivKey = (AesSivKey) Registry.newKey(demTemplate);
+        this.aesSivKey =
+            AesSivKey.parseFrom(
+                Registry.newKeyData(demTemplate).getValue(),
+                ExtensionRegistryLite.getEmptyRegistry());
         this.symmetricKeySize = aesSivKeyFormat.getKeySize();
       } catch (InvalidProtocolBufferException e) {
         throw new GeneralSecurityException(
@@ -115,7 +124,8 @@ class RegistryEciesAeadHkdfDemHelper implements EciesAeadHkdfDemHelper {
           .mergeFrom(aesGcmKey)
           .setKeyValue(ByteString.copyFrom(symmetricKeyValue, 0, symmetricKeySize))
           .build();
-      return new AeadOrDaead(Registry.getPrimitive(demKeyTypeUrl, aeadKey, Aead.class));
+      return new AeadOrDaead(
+          Registry.getPrimitive(demKeyTypeUrl, aeadKey.toByteString(), Aead.class));
     } else if (demKeyTypeUrl.equals(AeadConfig.AES_CTR_HMAC_AEAD_TYPE_URL)) {
       byte[] aesCtrKeyValue = Arrays.copyOfRange(symmetricKeyValue, 0, aesCtrKeySize);
       byte[] hmacKeyValue = Arrays.copyOfRange(symmetricKeyValue, aesCtrKeySize, symmetricKeySize);
@@ -135,7 +145,8 @@ class RegistryEciesAeadHkdfDemHelper implements EciesAeadHkdfDemHelper {
               .setAesCtrKey(aesCtrKey)
               .setHmacKey(hmacKey)
               .build();
-      return new AeadOrDaead(Registry.getPrimitive(demKeyTypeUrl, aeadKey, Aead.class));
+      return new AeadOrDaead(
+          Registry.getPrimitive(demKeyTypeUrl, aeadKey.toByteString(), Aead.class));
     } else if (demKeyTypeUrl.equals(DeterministicAeadConfig.AES_SIV_TYPE_URL)) {
       AesSivKey daeadKey =
           AesSivKey.newBuilder()
@@ -143,7 +154,7 @@ class RegistryEciesAeadHkdfDemHelper implements EciesAeadHkdfDemHelper {
               .setKeyValue(ByteString.copyFrom(symmetricKeyValue, 0, symmetricKeySize))
               .build();
       return new AeadOrDaead(
-          Registry.getPrimitive(demKeyTypeUrl, daeadKey, DeterministicAead.class));
+          Registry.getPrimitive(demKeyTypeUrl, daeadKey.toByteString(), DeterministicAead.class));
     } else {
       throw new GeneralSecurityException("unknown DEM key type");
     }

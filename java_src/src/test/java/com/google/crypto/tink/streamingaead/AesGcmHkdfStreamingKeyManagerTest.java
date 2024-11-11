@@ -27,14 +27,15 @@ import com.google.crypto.tink.proto.AesGcmHkdfStreamingKeyFormat;
 import com.google.crypto.tink.proto.AesGcmHkdfStreamingParams;
 import com.google.crypto.tink.proto.HashType;
 import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.Random;
 import com.google.crypto.tink.testing.StreamingTestUtil;
-import com.google.crypto.tink.testing.TestUtil;
-import com.google.protobuf.ExtensionRegistryLite;
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
 import java.util.Set;
 import java.util.TreeSet;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -45,6 +46,11 @@ public class AesGcmHkdfStreamingKeyManagerTest {
   private final AesGcmHkdfStreamingKeyManager manager = new AesGcmHkdfStreamingKeyManager();
   private final KeyTypeManager.KeyFactory<AesGcmHkdfStreamingKeyFormat, AesGcmHkdfStreamingKey>
       factory = manager.keyFactory();
+
+  @Before
+  public void register() throws Exception {
+    StreamingAeadConfig.register();
+  }
 
   private static AesGcmHkdfStreamingKeyFormat createKeyFormat(
       int keySize, int derivedKeySize, HashType hashType, int segmentSize) {
@@ -86,6 +92,20 @@ public class AesGcmHkdfStreamingKeyManagerTest {
   }
 
   @Test
+  public void validateKeyFormat_sha384_throws() throws Exception {
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.validateKeyFormat(createKeyFormat(32, 32, HashType.SHA384, 1024)));
+  }
+
+  @Test
+  public void validateKeyFormat_sha224_throws() throws Exception {
+    assertThrows(
+        GeneralSecurityException.class,
+        () -> factory.validateKeyFormat(createKeyFormat(32, 32, HashType.SHA224, 1024)));
+  }
+
+  @Test
   public void validateKeyFormat_smallKey_throws() throws Exception {
     assertThrows(
         GeneralSecurityException.class,
@@ -124,6 +144,35 @@ public class AesGcmHkdfStreamingKeyManagerTest {
       assertThat(key.getKeyValue().byteAt(i)).isEqualTo(keyMaterial[i]);
     }
     assertThat(key.getParams()).isEqualTo(format.getParams());
+  }
+
+  @Test
+  public void testDeriveKey_handlesDataFragmentationCorrectly() throws Exception {
+    int keySize = 32;
+    int derivedKeySize = 16;
+    byte randomness = 4;
+    InputStream fragmentedInputStream =
+        new InputStream() {
+          @Override
+          public int read() {
+            return 0;
+          }
+
+          @Override
+          public int read(byte[] b, int off, int len) {
+            b[off] = randomness;
+            return 1;
+          }
+        };
+    AesGcmHkdfStreamingKeyFormat format =
+        createKeyFormat(keySize, derivedKeySize, HashType.SHA256, 1024);
+
+    AesGcmHkdfStreamingKey key = factory.deriveKey(format, fragmentedInputStream);
+
+    assertThat(key.getKeyValue()).hasSize(keySize);
+    for (int i = 0; i < keySize; ++i) {
+      assertThat(key.getKeyValue().byteAt(i)).isEqualTo(randomness);
+    }
   }
 
   @Test
@@ -190,7 +239,7 @@ public class AesGcmHkdfStreamingKeyManagerTest {
     // Calls newKey multiple times and make sure that they generate different keys.
     int numTests = 100;
     for (int i = 0; i < numTests; i++) {
-      keys.add(TestUtil.hexEncode(factory.createKey(keyFormat).getKeyValue().toByteArray()));
+      keys.add(Hex.encode(factory.createKey(keyFormat).getKeyValue().toByteArray()));
     }
     assertThat(keys).hasSize(numTests);
   }
@@ -198,61 +247,53 @@ public class AesGcmHkdfStreamingKeyManagerTest {
   @Test
   public void testAes128GcmHkdf4KBTemplate() throws Exception {
     KeyTemplate template = AesGcmHkdfStreamingKeyManager.aes128GcmHkdf4KBTemplate();
-    assertThat(template.getTypeUrl()).isEqualTo(new AesGcmHkdfStreamingKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    AesGcmHkdfStreamingKeyFormat format =
-        AesGcmHkdfStreamingKeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(16);
-    assertThat(format.getParams().getDerivedKeySize()).isEqualTo(16);
-    assertThat(format.getParams().getHkdfHashType()).isEqualTo(HashType.SHA256);
-    assertThat(format.getParams().getCiphertextSegmentSize()).isEqualTo(4096);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesGcmHkdfStreamingParameters.builder()
+                .setKeySizeBytes(16)
+                .setDerivedAesGcmKeySizeBytes(16)
+                .setCiphertextSegmentSizeBytes(4 * 1024)
+                .setHkdfHashType(AesGcmHkdfStreamingParameters.HashType.SHA256)
+                .build());
   }
 
   @Test
   public void testAes256GcmHkdf4KBTemplate() throws Exception {
     KeyTemplate template = AesGcmHkdfStreamingKeyManager.aes256GcmHkdf4KBTemplate();
-    assertThat(template.getTypeUrl()).isEqualTo(new AesGcmHkdfStreamingKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    AesGcmHkdfStreamingKeyFormat format =
-        AesGcmHkdfStreamingKeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(32);
-    assertThat(format.getParams().getDerivedKeySize()).isEqualTo(32);
-    assertThat(format.getParams().getHkdfHashType()).isEqualTo(HashType.SHA256);
-    assertThat(format.getParams().getCiphertextSegmentSize()).isEqualTo(4096);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesGcmHkdfStreamingParameters.builder()
+                .setKeySizeBytes(32)
+                .setDerivedAesGcmKeySizeBytes(32)
+                .setCiphertextSegmentSizeBytes(4 * 1024)
+                .setHkdfHashType(AesGcmHkdfStreamingParameters.HashType.SHA256)
+                .build());
   }
 
   @Test
   public void testAes128GcmHkdf1MBTemplate() throws Exception {
     KeyTemplate template = AesGcmHkdfStreamingKeyManager.aes128GcmHkdf1MBTemplate();
-    assertThat(template.getTypeUrl()).isEqualTo(new AesGcmHkdfStreamingKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    AesGcmHkdfStreamingKeyFormat format =
-        AesGcmHkdfStreamingKeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(16);
-    assertThat(format.getParams().getDerivedKeySize()).isEqualTo(16);
-    assertThat(format.getParams().getHkdfHashType()).isEqualTo(HashType.SHA256);
-    assertThat(format.getParams().getCiphertextSegmentSize()).isEqualTo(1 << 20);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesGcmHkdfStreamingParameters.builder()
+                .setKeySizeBytes(16)
+                .setDerivedAesGcmKeySizeBytes(16)
+                .setCiphertextSegmentSizeBytes(1024 * 1024)
+                .setHkdfHashType(AesGcmHkdfStreamingParameters.HashType.SHA256)
+                .build());
   }
 
   @Test
   public void testAes256GcmHkdf1MBTemplate() throws Exception {
     KeyTemplate template = AesGcmHkdfStreamingKeyManager.aes256GcmHkdf1MBTemplate();
-    assertThat(template.getTypeUrl()).isEqualTo(new AesGcmHkdfStreamingKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    AesGcmHkdfStreamingKeyFormat format =
-        AesGcmHkdfStreamingKeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(32);
-    assertThat(format.getParams().getDerivedKeySize()).isEqualTo(32);
-    assertThat(format.getParams().getHkdfHashType()).isEqualTo(HashType.SHA256);
-    assertThat(format.getParams().getCiphertextSegmentSize()).isEqualTo(1 << 20);
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesGcmHkdfStreamingParameters.builder()
+                .setKeySizeBytes(32)
+                .setDerivedAesGcmKeySizeBytes(32)
+                .setCiphertextSegmentSizeBytes(1024 * 1024)
+                .setHkdfHashType(AesGcmHkdfStreamingParameters.HashType.SHA256)
+                .build());
   }
 
   @Test

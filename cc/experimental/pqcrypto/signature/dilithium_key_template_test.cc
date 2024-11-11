@@ -16,6 +16,7 @@
 
 #include "tink/experimental/pqcrypto/signature/dilithium_key_template.h"
 
+#include <memory>
 #include <string>
 
 #include "gmock/gmock.h"
@@ -50,7 +51,7 @@ using ::google::crypto::tink::OutputPrefixType;
 
 struct DilithiumKeyTemplateTestCase {
   std::string test_name;
-  int32 key_size;
+  int32_t key_size;
   DilithiumSeedExpansion seed_expansion;
   KeyTemplate key_template;
 };

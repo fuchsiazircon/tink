@@ -25,15 +25,15 @@ import (
 	"github.com/google/tink/go/aead"
 	"github.com/google/tink/go/daead"
 	"github.com/google/tink/go/hybrid"
+	"github.com/google/tink/go/insecurecleartextkeyset"
 	"github.com/google/tink/go/jwt"
 	"github.com/google/tink/go/keyset"
 	"github.com/google/tink/go/mac"
 	"github.com/google/tink/go/prf"
 	"github.com/google/tink/go/signature"
 	"github.com/google/tink/go/streamingaead"
-	"github.com/google/tink/go/testkeyset"
 	tinkpb "github.com/google/tink/go/proto/tink_go_proto"
-	pb "github.com/google/tink/testing/go/proto/testing_api_go_grpc"
+	pb "github.com/google/tink/testing/go/protos/testing_api_go_grpc"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -47,23 +47,26 @@ type KeysetService struct {
 func (s *KeysetService) GetTemplate(ctx context.Context, req *pb.KeysetTemplateRequest) (*pb.KeysetTemplateResponse, error) {
 	if s.Templates == nil {
 		s.Templates = map[string]*tinkpb.KeyTemplate{
-			"AES128_GCM":                                                 aead.AES128GCMKeyTemplate(),
-			"AES256_GCM":                                                 aead.AES256GCMKeyTemplate(),
-			"AES256_GCM_RAW":                                             aead.AES256GCMNoPrefixKeyTemplate(),
-			"AES128_CTR_HMAC_SHA256":                                     aead.AES128CTRHMACSHA256KeyTemplate(),
-			"AES256_CTR_HMAC_SHA256":                                     aead.AES256CTRHMACSHA256KeyTemplate(),
-			"CHACHA20_POLY1305":                                          aead.ChaCha20Poly1305KeyTemplate(),
-			"XCHACHA20_POLY1305":                                         aead.XChaCha20Poly1305KeyTemplate(),
-			"AES256_SIV":                                                 daead.AESSIVKeyTemplate(),
-			"AES128_CTR_HMAC_SHA256_4KB":                                 streamingaead.AES128CTRHMACSHA256Segment4KBKeyTemplate(),
-			"AES128_CTR_HMAC_SHA256_1MB":                                 streamingaead.AES128CTRHMACSHA256Segment1MBKeyTemplate(),
-			"AES256_CTR_HMAC_SHA256_4KB":                                 streamingaead.AES256CTRHMACSHA256Segment4KBKeyTemplate(),
-			"AES256_CTR_HMAC_SHA256_1MB":                                 streamingaead.AES256CTRHMACSHA256Segment1MBKeyTemplate(),
-			"AES128_GCM_HKDF_4KB":                                        streamingaead.AES128GCMHKDF4KBKeyTemplate(),
-			"AES128_GCM_HKDF_1MB":                                        streamingaead.AES128GCMHKDF1MBKeyTemplate(),
-			"AES256_GCM_HKDF_4KB":                                        streamingaead.AES256GCMHKDF4KBKeyTemplate(),
-			"AES256_GCM_HKDF_1MB":                                        streamingaead.AES256GCMHKDF1MBKeyTemplate(),
-			"ECIES_P256_HKDF_HMAC_SHA256_AES128_GCM":                     hybrid.ECIESHKDFAES128GCMKeyTemplate(),
+			"AES128_GCM":                             aead.AES128GCMKeyTemplate(),
+			"AES256_GCM":                             aead.AES256GCMKeyTemplate(),
+			"AES256_GCM_RAW":                         aead.AES256GCMNoPrefixKeyTemplate(),
+			"AES128_GCM_SIV":                         aead.AES128GCMSIVKeyTemplate(),
+			"AES256_GCM_SIV":                         aead.AES256GCMSIVKeyTemplate(),
+			"AES256_GCM_SIV_RAW":                     aead.AES256GCMSIVNoPrefixKeyTemplate(),
+			"AES128_CTR_HMAC_SHA256":                 aead.AES128CTRHMACSHA256KeyTemplate(),
+			"AES256_CTR_HMAC_SHA256":                 aead.AES256CTRHMACSHA256KeyTemplate(),
+			"CHACHA20_POLY1305":                      aead.ChaCha20Poly1305KeyTemplate(),
+			"XCHACHA20_POLY1305":                     aead.XChaCha20Poly1305KeyTemplate(),
+			"AES256_SIV":                             daead.AESSIVKeyTemplate(),
+			"AES128_CTR_HMAC_SHA256_4KB":             streamingaead.AES128CTRHMACSHA256Segment4KBKeyTemplate(),
+			"AES128_CTR_HMAC_SHA256_1MB":             streamingaead.AES128CTRHMACSHA256Segment1MBKeyTemplate(),
+			"AES256_CTR_HMAC_SHA256_4KB":             streamingaead.AES256CTRHMACSHA256Segment4KBKeyTemplate(),
+			"AES256_CTR_HMAC_SHA256_1MB":             streamingaead.AES256CTRHMACSHA256Segment1MBKeyTemplate(),
+			"AES128_GCM_HKDF_4KB":                    streamingaead.AES128GCMHKDF4KBKeyTemplate(),
+			"AES128_GCM_HKDF_1MB":                    streamingaead.AES128GCMHKDF1MBKeyTemplate(),
+			"AES256_GCM_HKDF_4KB":                    streamingaead.AES256GCMHKDF4KBKeyTemplate(),
+			"AES256_GCM_HKDF_1MB":                    streamingaead.AES256GCMHKDF1MBKeyTemplate(),
+			"ECIES_P256_HKDF_HMAC_SHA256_AES128_GCM": hybrid.ECIESHKDFAES128GCMKeyTemplate(),
 			"ECIES_P256_HKDF_HMAC_SHA256_AES128_CTR_HMAC_SHA256":         hybrid.ECIESHKDFAES128CTRHMACSHA256KeyTemplate(),
 			"DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_128_GCM":           hybrid.DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_128_GCM_Key_Template(),
 			"DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_128_GCM_RAW":       hybrid.DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_128_GCM_Raw_Key_Template(),
@@ -71,36 +74,53 @@ func (s *KeysetService) GetTemplate(ctx context.Context, req *pb.KeysetTemplateR
 			"DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_256_GCM_RAW":       hybrid.DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_256_GCM_Raw_Key_Template(),
 			"DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_CHACHA20_POLY1305":     hybrid.DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_CHACHA20_POLY1305_Key_Template(),
 			"DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_CHACHA20_POLY1305_RAW": hybrid.DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_CHACHA20_POLY1305_Raw_Key_Template(),
-			"AES_CMAC":                     mac.AESCMACTag128KeyTemplate(),
-			"HMAC_SHA256_128BITTAG":        mac.HMACSHA256Tag128KeyTemplate(),
-			"HMAC_SHA256_256BITTAG":        mac.HMACSHA256Tag256KeyTemplate(),
-			"HMAC_SHA512_256BITTAG":        mac.HMACSHA512Tag256KeyTemplate(),
-			"HMAC_SHA512_512BITTAG":        mac.HMACSHA512Tag512KeyTemplate(),
-			"ECDSA_P256":                   signature.ECDSAP256KeyTemplate(),
-			"ECDSA_P256_RAW":               signature.ECDSAP256RawKeyTemplate(),
-			"ECDSA_P384":                   signature.ECDSAP384KeyTemplate(),
-			"ECDSA_P384_SHA384":            signature.ECDSAP384SHA384KeyTemplate(),
-			"ECDSA_P384_SHA512":            signature.ECDSAP384SHA512KeyTemplate(),
-			"ECDSA_P521":                   signature.ECDSAP521KeyTemplate(),
-			"ED25519":                      signature.ED25519KeyTemplate(),
-			"RSA_SSA_PKCS1_3072_SHA256_F4": signature.RSA_SSA_PKCS1_3072_SHA256_F4_Key_Template(),
-			"RSA_SSA_PKCS1_4096_SHA512_F4": signature.RSA_SSA_PKCS1_4096_SHA512_F4_Key_Template(),
-			"AES_CMAC_PRF":                 prf.AESCMACPRFKeyTemplate(),
-			"HMAC_SHA256_PRF":              prf.HMACSHA256PRFKeyTemplate(),
-			"HMAC_SHA512_PRF":              prf.HMACSHA512PRFKeyTemplate(),
-			"HKDF_SHA256":                  prf.HKDFSHA256PRFKeyTemplate(),
-			"JWT_HS256":                    jwt.HS256Template(),
-			"JWT_HS256_RAW":                jwt.RawHS256Template(),
-			"JWT_HS384":                    jwt.HS384Template(),
-			"JWT_HS384_RAW":                jwt.RawHS384Template(),
-			"JWT_HS512":                    jwt.HS512Template(),
-			"JWT_HS512_RAW":                jwt.RawHS512Template(),
-			"JWT_ES256":                    jwt.ES256Template(),
-			"JWT_ES256_RAW":                jwt.RawES256Template(),
-			"JWT_ES384":                    jwt.ES384Template(),
-			"JWT_ES384_RAW":                jwt.RawES384Template(),
-			"JWT_ES512":                    jwt.ES512Template(),
-			"JWT_ES512_RAW":                jwt.RawES512Template(),
+			"AES_CMAC":                             mac.AESCMACTag128KeyTemplate(),
+			"HMAC_SHA256_128BITTAG":                mac.HMACSHA256Tag128KeyTemplate(),
+			"HMAC_SHA256_256BITTAG":                mac.HMACSHA256Tag256KeyTemplate(),
+			"HMAC_SHA512_256BITTAG":                mac.HMACSHA512Tag256KeyTemplate(),
+			"HMAC_SHA512_512BITTAG":                mac.HMACSHA512Tag512KeyTemplate(),
+			"ECDSA_P256":                           signature.ECDSAP256KeyTemplate(),
+			"ECDSA_P256_RAW":                       signature.ECDSAP256RawKeyTemplate(),
+			"ECDSA_P384_SHA384":                    signature.ECDSAP384SHA384KeyTemplate(),
+			"ECDSA_P384_SHA512":                    signature.ECDSAP384SHA512KeyTemplate(),
+			"ECDSA_P521":                           signature.ECDSAP521KeyTemplate(),
+			"ED25519":                              signature.ED25519KeyTemplate(),
+			"RSA_SSA_PKCS1_3072_SHA256_F4":         signature.RSA_SSA_PKCS1_3072_SHA256_F4_Key_Template(),
+			"RSA_SSA_PKCS1_4096_SHA512_F4":         signature.RSA_SSA_PKCS1_4096_SHA512_F4_Key_Template(),
+			"RSA_SSA_PSS_3072_SHA256_SHA256_32_F4": signature.RSA_SSA_PSS_3072_SHA256_32_F4_Key_Template(),
+			"RSA_SSA_PSS_4096_SHA512_SHA512_64_F4": signature.RSA_SSA_PSS_4096_SHA512_64_F4_Key_Template(),
+			"AES_CMAC_PRF":                         prf.AESCMACPRFKeyTemplate(),
+			"HMAC_SHA256_PRF":                      prf.HMACSHA256PRFKeyTemplate(),
+			"HMAC_SHA512_PRF":                      prf.HMACSHA512PRFKeyTemplate(),
+			"HKDF_SHA256":                          prf.HKDFSHA256PRFKeyTemplate(),
+			"JWT_HS256":                            jwt.HS256Template(),
+			"JWT_HS256_RAW":                        jwt.RawHS256Template(),
+			"JWT_HS384":                            jwt.HS384Template(),
+			"JWT_HS384_RAW":                        jwt.RawHS384Template(),
+			"JWT_HS512":                            jwt.HS512Template(),
+			"JWT_HS512_RAW":                        jwt.RawHS512Template(),
+			"JWT_ES256":                            jwt.ES256Template(),
+			"JWT_ES256_RAW":                        jwt.RawES256Template(),
+			"JWT_ES384":                            jwt.ES384Template(),
+			"JWT_ES384_RAW":                        jwt.RawES384Template(),
+			"JWT_ES512":                            jwt.ES512Template(),
+			"JWT_ES512_RAW":                        jwt.RawES512Template(),
+			"JWT_RS256_2048_F4":                    jwt.RS256_2048_F4_Key_Template(),
+			"JWT_RS256_2048_F4_RAW":                jwt.RawRS256_2048_F4_Key_Template(),
+			"JWT_RS256_3072_F4":                    jwt.RS256_3072_F4_Key_Template(),
+			"JWT_RS256_3072_F4_RAW":                jwt.RawRS256_3072_F4_Key_Template(),
+			"JWT_RS384_3072_F4":                    jwt.RS384_3072_F4_Key_Template(),
+			"JWT_RS384_3072_F4_RAW":                jwt.RawRS384_3072_F4_Key_Template(),
+			"JWT_RS512_4096_F4":                    jwt.RS512_4096_F4_Key_Template(),
+			"JWT_RS512_4096_F4_RAW":                jwt.RawRS512_4096_F4_Key_Template(),
+			"JWT_PS256_2048_F4":                    jwt.PS256_2048_F4_Key_Template(),
+			"JWT_PS256_2048_F4_RAW":                jwt.RawPS256_2048_F4_Key_Template(),
+			"JWT_PS256_3072_F4":                    jwt.PS256_3072_F4_Key_Template(),
+			"JWT_PS256_3072_F4_RAW":                jwt.RawPS256_3072_F4_Key_Template(),
+			"JWT_PS384_3072_F4":                    jwt.PS384_3072_F4_Key_Template(),
+			"JWT_PS384_3072_F4_RAW":                jwt.RawPS384_3072_F4_Key_Template(),
+			"JWT_PS512_4096_F4":                    jwt.PS512_4096_F4_Key_Template(),
+			"JWT_PS512_4096_F4_RAW":                jwt.RawPS512_4096_F4_Key_Template(),
 		}
 	}
 	template, success := s.Templates[req.GetTemplateName()]
@@ -131,7 +151,7 @@ func (s *KeysetService) Generate(ctx context.Context, req *pb.KeysetGenerateRequ
 	}
 	buf := new(bytes.Buffer)
 	writer := keyset.NewBinaryWriter(buf)
-	err = testkeyset.Write(handle, writer)
+	err = insecurecleartextkeyset.Write(handle, writer)
 	if err != nil {
 		return &pb.KeysetGenerateResponse{
 			Result: &pb.KeysetGenerateResponse_Err{err.Error()}}, nil
@@ -142,7 +162,7 @@ func (s *KeysetService) Generate(ctx context.Context, req *pb.KeysetGenerateRequ
 
 func (s *KeysetService) Public(ctx context.Context, req *pb.KeysetPublicRequest) (*pb.KeysetPublicResponse, error) {
 	reader := keyset.NewBinaryReader(bytes.NewReader(req.PrivateKeyset))
-	privateHandle, err := testkeyset.Read(reader)
+	privateHandle, err := insecurecleartextkeyset.Read(reader)
 	if err != nil {
 		return &pb.KeysetPublicResponse{
 			Result: &pb.KeysetPublicResponse_Err{err.Error()}}, nil
@@ -154,7 +174,7 @@ func (s *KeysetService) Public(ctx context.Context, req *pb.KeysetPublicRequest)
 	}
 	buf := new(bytes.Buffer)
 	writer := keyset.NewBinaryWriter(buf)
-	err = testkeyset.Write(publicHandle, writer)
+	err = insecurecleartextkeyset.Write(publicHandle, writer)
 	if err != nil {
 		return &pb.KeysetPublicResponse{
 			Result: &pb.KeysetPublicResponse_Err{err.Error()}}, nil
@@ -165,14 +185,14 @@ func (s *KeysetService) Public(ctx context.Context, req *pb.KeysetPublicRequest)
 
 func (s *KeysetService) ToJson(ctx context.Context, req *pb.KeysetToJsonRequest) (*pb.KeysetToJsonResponse, error) {
 	reader := keyset.NewBinaryReader(bytes.NewReader(req.Keyset))
-	handle, err := testkeyset.Read(reader)
+	handle, err := insecurecleartextkeyset.Read(reader)
 	if err != nil {
 		return &pb.KeysetToJsonResponse{
 			Result: &pb.KeysetToJsonResponse_Err{err.Error()}}, nil
 	}
 	buf := new(bytes.Buffer)
 	writer := keyset.NewJSONWriter(buf)
-	if err := testkeyset.Write(handle, writer); err != nil {
+	if err := insecurecleartextkeyset.Write(handle, writer); err != nil {
 		return &pb.KeysetToJsonResponse{
 			Result: &pb.KeysetToJsonResponse_Err{err.Error()}}, nil
 	}
@@ -182,14 +202,14 @@ func (s *KeysetService) ToJson(ctx context.Context, req *pb.KeysetToJsonRequest)
 
 func (s *KeysetService) FromJson(ctx context.Context, req *pb.KeysetFromJsonRequest) (*pb.KeysetFromJsonResponse, error) {
 	reader := keyset.NewJSONReader(bytes.NewBufferString(req.JsonKeyset))
-	handle, err := testkeyset.Read(reader)
+	handle, err := insecurecleartextkeyset.Read(reader)
 	if err != nil {
 		return &pb.KeysetFromJsonResponse{
 			Result: &pb.KeysetFromJsonResponse_Err{err.Error()}}, nil
 	}
 	buf := new(bytes.Buffer)
 	writer := keyset.NewBinaryWriter(buf)
-	if err := testkeyset.Write(handle, writer); err != nil {
+	if err := insecurecleartextkeyset.Write(handle, writer); err != nil {
 		return &pb.KeysetFromJsonResponse{
 			Result: &pb.KeysetFromJsonResponse_Err{err.Error()}}, nil
 	}
@@ -199,7 +219,7 @@ func (s *KeysetService) FromJson(ctx context.Context, req *pb.KeysetFromJsonRequ
 
 func (s *KeysetService) WriteEncrypted(ctx context.Context, req *pb.KeysetWriteEncryptedRequest) (*pb.KeysetWriteEncryptedResponse, error) {
 	masterReader := keyset.NewBinaryReader(bytes.NewReader(req.GetMasterKeyset()))
-	masterHandle, err := testkeyset.Read(masterReader)
+	masterHandle, err := insecurecleartextkeyset.Read(masterReader)
 	if err != nil {
 		return &pb.KeysetWriteEncryptedResponse{
 			Result: &pb.KeysetWriteEncryptedResponse_Err{err.Error()}}, nil
@@ -211,7 +231,7 @@ func (s *KeysetService) WriteEncrypted(ctx context.Context, req *pb.KeysetWriteE
 	}
 
 	reader := keyset.NewBinaryReader(bytes.NewReader(req.GetKeyset()))
-	handle, err := testkeyset.Read(reader)
+	handle, err := insecurecleartextkeyset.Read(reader)
 	if err != nil {
 		return &pb.KeysetWriteEncryptedResponse{
 			Result: &pb.KeysetWriteEncryptedResponse_Err{err.Error()}}, nil
@@ -241,7 +261,7 @@ func (s *KeysetService) WriteEncrypted(ctx context.Context, req *pb.KeysetWriteE
 
 func (s *KeysetService) ReadEncrypted(ctx context.Context, req *pb.KeysetReadEncryptedRequest) (*pb.KeysetReadEncryptedResponse, error) {
 	masterReader := keyset.NewBinaryReader(bytes.NewReader(req.GetMasterKeyset()))
-	masterHandle, err := testkeyset.Read(masterReader)
+	masterHandle, err := insecurecleartextkeyset.Read(masterReader)
 	if err != nil {
 		return &pb.KeysetReadEncryptedResponse{
 			Result: &pb.KeysetReadEncryptedResponse_Err{err.Error()}}, nil
@@ -273,7 +293,7 @@ func (s *KeysetService) ReadEncrypted(ctx context.Context, req *pb.KeysetReadEnc
 
 	buf := new(bytes.Buffer)
 	writer := keyset.NewBinaryWriter(buf)
-	if err := testkeyset.Write(handle, writer); err != nil {
+	if err := insecurecleartextkeyset.Write(handle, writer); err != nil {
 		return &pb.KeysetReadEncryptedResponse{
 			Result: &pb.KeysetReadEncryptedResponse_Err{err.Error()}}, nil
 	}

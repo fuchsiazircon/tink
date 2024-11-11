@@ -24,10 +24,11 @@ if [[ -n "${KOKORO_ROOT:-}" ]]; then
 fi
 
 ./kokoro/testutils/copy_credentials.sh "python/testdata" "all"
+./kokoro/testutils/upgrade_gcc.sh
 # Sourcing required to update callers environment.
 source ./kokoro/testutils/install_python3.sh
 source ./kokoro/testutils/install_protoc.sh
-source ./kokoro/testutils/install_tink_via_pip.sh "${PWD}/python"
+./kokoro/testutils/install_tink_via_pip.sh "${PWD}/python" "${PWD}"
 
 cd python
 

@@ -36,6 +36,7 @@ tink_cc_library(
     enums.cc
     enums.h
   DEPS
+    tink::util::status
     tink::util::statusor
     absl::status
     absl::strings
@@ -48,19 +49,15 @@ tink_cc_library(
 tink_cc_library(
   NAME status
   SRCS
-    status.cc
     status.h
   DEPS
-    absl::core_headers
     absl::status
-    absl::strings
   PUBLIC
 )
 
 tink_cc_library(
   NAME statusor
   SRCS
-    statusor.h
     statusor.h
   DEPS
     tink::util::status
@@ -89,9 +86,10 @@ tink_cc_library(
     tink::util::errors
     tink::util::status
     tink::util::statusor
-    absl::memory
     absl::status
     tink::core::input_stream
+  TAGS
+    exclude_if_windows
 )
 
 tink_cc_library(
@@ -106,6 +104,8 @@ tink_cc_library(
     absl::memory
     absl::status
     tink::core::output_stream
+  TAGS
+    exclude_if_windows
 )
 
 tink_cc_library(
@@ -121,6 +121,8 @@ tink_cc_library(
     absl::memory
     absl::status
     tink::core::random_access_stream
+  TAGS
+    exclude_if_windows
 )
 
 tink_cc_library(
@@ -203,6 +205,7 @@ tink_cc_library(
     tink::proto::hmac_cc_proto
     tink::proto::tink_cc_proto
     tink::proto::xchacha20_poly1305_cc_proto
+  TESTONLY
 )
 
 tink_cc_library(
@@ -214,6 +217,7 @@ tink_cc_library(
     tink::util::statusor
     gmock
     absl::status
+  TESTONLY
 )
 
 tink_cc_library(
@@ -233,6 +237,7 @@ tink_cc_library(
     absl::memory
     tink::core::keyset_handle
     tink::proto::tink_cc_proto
+  TESTONLY
 )
 
 tink_cc_library(
@@ -303,10 +308,17 @@ tink_cc_test(
     file_input_stream_test.cc
   DEPS
     tink::util::file_input_stream
+    tink::util::status
+    tink::util::test_matchers
     tink::util::test_util
     gmock
     absl::memory
+    absl::status
     absl::strings
+    tink::internal::test_file_util
+    tink::subtle::random
+  TAGS
+    exclude_if_windows
 )
 
 tink_cc_test(
@@ -315,11 +327,15 @@ tink_cc_test(
     file_output_stream_test.cc
   DEPS
     tink::util::file_output_stream
+    tink::util::test_matchers
     tink::util::test_util
     gmock
     absl::memory
     absl::strings
+    tink::internal::test_file_util
     tink::subtle::random
+  TAGS
+    exclude_if_windows
 )
 
 tink_cc_test(
@@ -329,10 +345,16 @@ tink_cc_test(
   DEPS
     tink::util::buffer
     tink::util::file_random_access_stream
+    tink::util::test_matchers
     tink::util::test_util
     gmock
     absl::memory
+    absl::status
     absl::strings
+    tink::internal::test_file_util
+    tink::subtle::random
+  TAGS
+    exclude_if_windows
 )
 
 tink_cc_test(
@@ -344,7 +366,10 @@ tink_cc_test(
     tink::util::test_util
     gmock
     absl::memory
+    absl::status
+    absl::statusor
     absl::strings
+    tink::internal::test_file_util
     tink::subtle::random
 )
 
@@ -358,6 +383,7 @@ tink_cc_test(
     gmock
     absl::memory
     absl::strings
+    tink::internal::test_file_util
     tink::subtle::random
 )
 
@@ -366,10 +392,18 @@ tink_cc_test(
   SRCS
     test_util_test.cc
   DEPS
+    tink::util::buffer
+    tink::util::ostream_output_stream
+    tink::util::statusor
     tink::util::test_matchers
     tink::util::test_util
     gmock
+    absl::strings
+    tink::core::output_stream
+    tink::core::random_access_stream
+    tink::internal::test_random_access_stream
     tink::subtle::subtle
+    tink::subtle::test_util
     tink::proto::aes_gcm_cc_proto
     tink::proto::tink_cc_proto
 )
@@ -404,8 +438,8 @@ tink_cc_library(
   SRCS
     secret_data_internal.h
   DEPS
-    absl::strings
-    absl::base
+    absl::config
+    absl::core_headers
     crypto
 )
 
@@ -471,6 +505,7 @@ tink_cc_library(
     tink::core::kms_client
     tink::core::kms_clients
     tink::aead::aead_key_templates
+  TESTONLY
 )
 
 tink_cc_test(
@@ -488,28 +523,4 @@ tink_cc_test(
     tink::aead::aead_key_templates
     tink::proto::kms_aead_cc_proto
     tink::proto::kms_envelope_cc_proto
-)
-
-tink_cc_test(
-  NAME status_test
-  SRCS
-    status_test.cc
-  DEPS
-    tink::util::status
-    gmock
-    absl::status
-)
-
-tink_cc_test(
-  NAME statusor_test
-  SRCS
-    statusor_test.cc
-  DEPS
-    tink::util::status
-    tink::util::statusor
-    tink::util::test_matchers
-    gmock
-    absl::memory
-    absl::status
-    absl::statusor
 )

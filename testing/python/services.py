@@ -28,8 +28,8 @@ from tink import signature
 from tink import streaming_aead
 from tink.proto import tink_pb2
 from tink.testing import bytes_io
-from proto import testing_api_pb2
-from proto import testing_api_pb2_grpc
+from protos import testing_api_pb2
+from protos import testing_api_pb2_grpc
 
 
 # All KeyTemplate (as Protobuf) defined in the Python API.
@@ -378,14 +378,25 @@ class KeysetServicer(testing_api_pb2_grpc.KeysetServicer):
 class AeadServicer(testing_api_pb2_grpc.AeadServicer):
   """A service for testing AEAD encryption."""
 
+  def Create(self, request: testing_api_pb2.CreationRequest,
+             context: grpc.ServicerContext) -> testing_api_pb2.CreationResponse:
+    """Creates an AEAD without using it."""
+    try:
+      keyset_handle = cleartext_keyset_handle.read(
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+      keyset_handle.primitive(aead.Aead)
+      return testing_api_pb2.CreationResponse()
+    except tink.TinkError as e:
+      return testing_api_pb2.CreationResponse(err=str(e))
+
   def Encrypt(
       self, request: testing_api_pb2.AeadEncryptRequest,
       context: grpc.ServicerContext) -> testing_api_pb2.AeadEncryptResponse:
     """Encrypts a message."""
+    keyset_handle = cleartext_keyset_handle.read(
+        tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+    p = keyset_handle.primitive(aead.Aead)
     try:
-      keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.keyset))
-      p = keyset_handle.primitive(aead.Aead)
       ciphertext = p.encrypt(request.plaintext, request.associated_data)
       return testing_api_pb2.AeadEncryptResponse(ciphertext=ciphertext)
     except tink.TinkError as e:
@@ -395,10 +406,10 @@ class AeadServicer(testing_api_pb2_grpc.AeadServicer):
       self, request: testing_api_pb2.AeadDecryptRequest,
       context: grpc.ServicerContext) -> testing_api_pb2.AeadDecryptResponse:
     """Decrypts a message."""
+    keyset_handle = cleartext_keyset_handle.read(
+        tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+    p = keyset_handle.primitive(aead.Aead)
     try:
-      keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.keyset))
-      p = keyset_handle.primitive(aead.Aead)
       plaintext = p.decrypt(request.ciphertext, request.associated_data)
       return testing_api_pb2.AeadDecryptResponse(plaintext=plaintext)
     except tink.TinkError as e:
@@ -408,6 +419,17 @@ class AeadServicer(testing_api_pb2_grpc.AeadServicer):
 class StreamingAeadServicer(testing_api_pb2_grpc.StreamingAeadServicer):
   """A service for testing StreamingAEAD encryption."""
 
+  def Create(self, request: testing_api_pb2.CreationRequest,
+             context: grpc.ServicerContext) -> testing_api_pb2.CreationResponse:
+    """Creates a Streaming Aead without using it."""
+    try:
+      keyset_handle = cleartext_keyset_handle.read(
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+      keyset_handle.primitive(streaming_aead.StreamingAead)
+      return testing_api_pb2.CreationResponse()
+    except tink.TinkError as e:
+      return testing_api_pb2.CreationResponse(err=str(e))
+
   def Encrypt(
       self, request: testing_api_pb2.StreamingAeadEncryptRequest,
       context: grpc.ServicerContext
@@ -415,7 +437,7 @@ class StreamingAeadServicer(testing_api_pb2_grpc.StreamingAeadServicer):
     """Encrypts a message."""
     try:
       keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.keyset))
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
       p = keyset_handle.primitive(streaming_aead.StreamingAead)
       ciphertext_destination = bytes_io.BytesIOWithValueAfterClose()
       with p.new_encrypting_stream(ciphertext_destination,
@@ -433,7 +455,7 @@ class StreamingAeadServicer(testing_api_pb2_grpc.StreamingAeadServicer):
     """Decrypts a message."""
     try:
       keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.keyset))
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
       p = keyset_handle.primitive(streaming_aead.StreamingAead)
       stream = io.BytesIO(request.ciphertext)
       with p.new_decrypting_stream(stream, request.associated_data) as s:
@@ -446,15 +468,26 @@ class StreamingAeadServicer(testing_api_pb2_grpc.StreamingAeadServicer):
 class DeterministicAeadServicer(testing_api_pb2_grpc.DeterministicAeadServicer):
   """A service for testing Deterministic AEAD encryption."""
 
+  def Create(self, request: testing_api_pb2.CreationRequest,
+             context: grpc.ServicerContext) -> testing_api_pb2.CreationResponse:
+    """Creates a Deterministic AEAD without using it."""
+    try:
+      keyset_handle = cleartext_keyset_handle.read(
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+      keyset_handle.primitive(daead.DeterministicAead)
+      return testing_api_pb2.CreationResponse()
+    except tink.TinkError as e:
+      return testing_api_pb2.CreationResponse(err=str(e))
+
   def EncryptDeterministically(
       self, request: testing_api_pb2.DeterministicAeadEncryptRequest,
       context: grpc.ServicerContext
   ) -> testing_api_pb2.DeterministicAeadEncryptResponse:
     """Encrypts a message."""
+    keyset_handle = cleartext_keyset_handle.read(
+        tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+    p = keyset_handle.primitive(daead.DeterministicAead)
     try:
-      keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.keyset))
-      p = keyset_handle.primitive(daead.DeterministicAead)
       ciphertext = p.encrypt_deterministically(request.plaintext,
                                                request.associated_data)
       return testing_api_pb2.DeterministicAeadEncryptResponse(
@@ -467,10 +500,10 @@ class DeterministicAeadServicer(testing_api_pb2_grpc.DeterministicAeadServicer):
       context: grpc.ServicerContext
   ) -> testing_api_pb2.DeterministicAeadDecryptResponse:
     """Decrypts a message."""
+    keyset_handle = cleartext_keyset_handle.read(
+        tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+    p = keyset_handle.primitive(daead.DeterministicAead)
     try:
-      keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.keyset))
-      p = keyset_handle.primitive(daead.DeterministicAead)
       plaintext = p.decrypt_deterministically(request.ciphertext,
                                               request.associated_data)
       return testing_api_pb2.DeterministicAeadDecryptResponse(
@@ -482,13 +515,24 @@ class DeterministicAeadServicer(testing_api_pb2_grpc.DeterministicAeadServicer):
 class MacServicer(testing_api_pb2_grpc.MacServicer):
   """A service for testing MACs."""
 
+  def Create(self, request: testing_api_pb2.CreationRequest,
+             context: grpc.ServicerContext) -> testing_api_pb2.CreationResponse:
+    """Creates a MAC without using it."""
+    try:
+      keyset_handle = cleartext_keyset_handle.read(
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+      keyset_handle.primitive(mac.Mac)
+      return testing_api_pb2.CreationResponse()
+    except tink.TinkError as e:
+      return testing_api_pb2.CreationResponse(err=str(e))
+
   def ComputeMac(
       self, request: testing_api_pb2.ComputeMacRequest,
       context: grpc.ServicerContext) -> testing_api_pb2.ComputeMacResponse:
     """Computes a MAC."""
     try:
       keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.keyset))
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
       p = keyset_handle.primitive(mac.Mac)
       mac_value = p.compute_mac(request.data)
       return testing_api_pb2.ComputeMacResponse(mac_value=mac_value)
@@ -501,7 +545,7 @@ class MacServicer(testing_api_pb2_grpc.MacServicer):
     """Verifies a MAC value."""
     try:
       keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.keyset))
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
       p = keyset_handle.primitive(mac.Mac)
       p.verify_mac(request.mac_value, request.data)
       return testing_api_pb2.VerifyMacResponse()
@@ -512,13 +556,38 @@ class MacServicer(testing_api_pb2_grpc.MacServicer):
 class HybridServicer(testing_api_pb2_grpc.HybridServicer):
   """A service for testing hybrid encryption and decryption."""
 
+  def CreateHybridEncrypt(
+      self, request: testing_api_pb2.CreationRequest,
+      context: grpc.ServicerContext) -> testing_api_pb2.CreationResponse:
+    """Creates a HybridEncrypt without using it."""
+    try:
+      keyset_handle = cleartext_keyset_handle.read(
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+      keyset_handle.primitive(hybrid.HybridEncrypt)
+      return testing_api_pb2.CreationResponse()
+    except tink.TinkError as e:
+      return testing_api_pb2.CreationResponse(err=str(e))
+
+  def CreateHybridDecrypt(
+      self, request: testing_api_pb2.CreationRequest,
+      context: grpc.ServicerContext) -> testing_api_pb2.CreationResponse:
+    """Creates a HybridDecrypt without using it."""
+    try:
+      keyset_handle = cleartext_keyset_handle.read(
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+      keyset_handle.primitive(hybrid.HybridDecrypt)
+      return testing_api_pb2.CreationResponse()
+    except tink.TinkError as e:
+      return testing_api_pb2.CreationResponse(err=str(e))
+
   def Encrypt(
       self, request: testing_api_pb2.HybridEncryptRequest,
       context: grpc.ServicerContext) -> testing_api_pb2.HybridEncryptResponse:
     """Encrypts a message."""
     try:
       public_keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.public_keyset))
+          tink.BinaryKeysetReader(
+              request.public_annotated_keyset.serialized_keyset))
       p = public_keyset_handle.primitive(hybrid.HybridEncrypt)
       ciphertext = p.encrypt(request.plaintext, request.context_info)
       return testing_api_pb2.HybridEncryptResponse(ciphertext=ciphertext)
@@ -531,7 +600,8 @@ class HybridServicer(testing_api_pb2_grpc.HybridServicer):
     """Decrypts a message."""
     try:
       private_keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.private_keyset))
+          tink.BinaryKeysetReader(
+              request.private_annotated_keyset.serialized_keyset))
       p = private_keyset_handle.primitive(hybrid.HybridDecrypt)
       plaintext = p.decrypt(request.ciphertext, request.context_info)
       return testing_api_pb2.HybridDecryptResponse(plaintext=plaintext)
@@ -542,13 +612,38 @@ class HybridServicer(testing_api_pb2_grpc.HybridServicer):
 class SignatureServicer(testing_api_pb2_grpc.SignatureServicer):
   """A service for testing signatures."""
 
+  def CreatePublicKeySign(
+      self, request: testing_api_pb2.CreationRequest,
+      context: grpc.ServicerContext) -> testing_api_pb2.CreationResponse:
+    """Creates a PublicKeySign without using it."""
+    try:
+      keyset_handle = cleartext_keyset_handle.read(
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+      keyset_handle.primitive(signature.PublicKeySign)
+      return testing_api_pb2.CreationResponse()
+    except tink.TinkError as e:
+      return testing_api_pb2.CreationResponse(err=str(e))
+
+  def CreatePublicKeyVerify(
+      self, request: testing_api_pb2.CreationRequest,
+      context: grpc.ServicerContext) -> testing_api_pb2.CreationResponse:
+    """Creates a PublicKeyVerify without using it."""
+    try:
+      keyset_handle = cleartext_keyset_handle.read(
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+      keyset_handle.primitive(signature.PublicKeyVerify)
+      return testing_api_pb2.CreationResponse()
+    except tink.TinkError as e:
+      return testing_api_pb2.CreationResponse(err=str(e))
+
   def Sign(
       self, request: testing_api_pb2.SignatureSignRequest,
       context: grpc.ServicerContext) -> testing_api_pb2.SignatureSignResponse:
     """Signs a message."""
     try:
       private_keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.private_keyset))
+          tink.BinaryKeysetReader(
+              request.private_annotated_keyset.serialized_keyset))
       p = private_keyset_handle.primitive(signature.PublicKeySign)
       signature_value = p.sign(request.data)
       return testing_api_pb2.SignatureSignResponse(signature=signature_value)
@@ -561,7 +656,8 @@ class SignatureServicer(testing_api_pb2_grpc.SignatureServicer):
     """Verifies a signature."""
     try:
       public_keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.public_keyset))
+          tink.BinaryKeysetReader(
+              request.public_annotated_keyset.serialized_keyset))
       p = public_keyset_handle.primitive(signature.PublicKeyVerify)
       p.verify(request.signature, request.data)
       return testing_api_pb2.SignatureVerifyResponse()
@@ -572,13 +668,24 @@ class SignatureServicer(testing_api_pb2_grpc.SignatureServicer):
 class PrfSetServicer(testing_api_pb2_grpc.PrfSetServicer):
   """A service for testing PrfSet."""
 
+  def Create(self, request: testing_api_pb2.CreationRequest,
+             context: grpc.ServicerContext) -> testing_api_pb2.CreationResponse:
+    """Creates a PrfSet without using it."""
+    try:
+      keyset_handle = cleartext_keyset_handle.read(
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
+      keyset_handle.primitive(prf.PrfSet)
+      return testing_api_pb2.CreationResponse()
+    except tink.TinkError as e:
+      return testing_api_pb2.CreationResponse(err=str(e))
+
   def KeyIds(
       self, request: testing_api_pb2.PrfSetKeyIdsRequest,
       context: grpc.ServicerContext) -> testing_api_pb2.PrfSetKeyIdsResponse:
     """Returns all key IDs and the primary key ID."""
     try:
       keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.keyset))
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
       p = keyset_handle.primitive(prf.PrfSet)
       prfs = p.all()
       response = testing_api_pb2.PrfSetKeyIdsResponse()
@@ -594,7 +701,7 @@ class PrfSetServicer(testing_api_pb2_grpc.PrfSetServicer):
     """Computes the output of one PRF."""
     try:
       keyset_handle = cleartext_keyset_handle.read(
-          tink.BinaryKeysetReader(request.keyset))
+          tink.BinaryKeysetReader(request.annotated_keyset.serialized_keyset))
       f = keyset_handle.primitive(prf.PrfSet).all()[request.key_id]
       return testing_api_pb2.PrfSetComputeResponse(
           output=f.compute(request.input_data, request.output_length))
