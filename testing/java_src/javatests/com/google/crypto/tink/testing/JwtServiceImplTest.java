@@ -19,12 +19,16 @@ package com.google.crypto.tink.testing;
 import static com.google.common.truth.Truth.assertThat;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.junit.Assert.assertThrows;
 
 import com.google.crypto.tink.KeyTemplates;
 import com.google.crypto.tink.internal.KeyTemplateProtoConverter;
 import com.google.crypto.tink.jwt.JwtHmacKeyManager;
 import com.google.crypto.tink.jwt.JwtMacConfig;
 import com.google.crypto.tink.jwt.JwtSignatureConfig;
+import com.google.crypto.tink.testing.proto.AnnotatedKeyset;
+import com.google.crypto.tink.testing.proto.CreationRequest;
+import com.google.crypto.tink.testing.proto.CreationResponse;
 import com.google.crypto.tink.testing.proto.JwtClaimValue;
 import com.google.crypto.tink.testing.proto.JwtFromJwkSetRequest;
 import com.google.crypto.tink.testing.proto.JwtFromJwkSetResponse;
@@ -69,17 +73,14 @@ public final class JwtServiceImplTest {
     JwtSignatureConfig.register();
 
     String serverName = InProcessServerBuilder.generateName();
-    server = InProcessServerBuilder
-        .forName(serverName)
-        .directExecutor()
-        .addService(new KeysetServiceImpl())
-        .addService(new JwtServiceImpl())
-        .build()
-        .start();
-    channel = InProcessChannelBuilder
-        .forName(serverName)
-        .directExecutor()
-        .build();
+    server =
+        InProcessServerBuilder.forName(serverName)
+            .directExecutor()
+            .addService(new KeysetServiceImpl())
+            .addService(new JwtServiceImpl())
+            .build()
+            .start();
+    channel = InProcessChannelBuilder.forName(serverName).directExecutor().build();
     keysetStub = KeysetGrpc.newBlockingStub(channel);
     jwtStub = JwtGrpc.newBlockingStub(channel);
   }
@@ -131,6 +132,35 @@ public final class JwtServiceImplTest {
   }
 
   @Test
+  public void jwtMacCreateKeyset_success() throws Exception {
+    byte[] template = KeyTemplateProtoConverter.toByteArray(KeyTemplates.get("JWT_HS256"));
+    KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
+    assertThat(keysetResponse.getErr()).isEmpty();
+    CreationResponse response =
+        jwtStub.createJwtMac(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(keysetResponse.getKeyset())
+                        .build())
+                .build());
+    assertThat(response.getErr()).isEmpty();
+  }
+
+  @Test
+  public void jwtMacCreateKeyset_fails() throws Exception {
+    CreationResponse response =
+        jwtStub.createJwtMac(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(ByteString.copyFrom(new byte[] {(byte) 0x80}))
+                        .build())
+                .build());
+    assertThat(response.getErr()).isNotEmpty();
+  }
+
+  @Test
   public void jwtComputeVerifyMac_success() throws Exception {
     byte[] template = KeyTemplateProtoConverter.toByteArray(KeyTemplates.get("JWT_HS256"));
     KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
@@ -142,7 +172,13 @@ public final class JwtServiceImplTest {
     JwtToken token = generateToken("audience", expSecs, expNanos);
 
     JwtSignRequest signRequest =
-        JwtSignRequest.newBuilder().setKeyset(ByteString.copyFrom(keyset)).setRawJwt(token).build();
+        JwtSignRequest.newBuilder()
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(keyset))
+                    .build())
+            .setRawJwt(token)
+            .build();
     JwtSignResponse signResponse = jwtStub.computeMacAndEncode(signRequest);
     assertThat(signResponse.getErr()).isEmpty();
 
@@ -155,7 +191,10 @@ public final class JwtServiceImplTest {
             .build();
     JwtVerifyRequest verifyRequest =
         JwtVerifyRequest.newBuilder()
-            .setKeyset(ByteString.copyFrom(keyset))
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(keyset))
+                    .build())
             .setSignedCompactJwt(signResponse.getSignedCompactJwt())
             .setValidator(validator)
             .build();
@@ -176,14 +215,23 @@ public final class JwtServiceImplTest {
     JwtToken token = JwtToken.getDefaultInstance();
 
     JwtSignRequest signRequest =
-        JwtSignRequest.newBuilder().setKeyset(ByteString.copyFrom(keyset)).setRawJwt(token).build();
+        JwtSignRequest.newBuilder()
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(keyset))
+                    .build())
+            .setRawJwt(token)
+            .build();
     JwtSignResponse signResponse = jwtStub.computeMacAndEncode(signRequest);
     assertThat(signResponse.getErr()).isEmpty();
 
     JwtValidator validator = JwtValidator.newBuilder().setAllowMissingExpiration(true).build();
     JwtVerifyRequest verifyRequest =
         JwtVerifyRequest.newBuilder()
-            .setKeyset(ByteString.copyFrom(keyset))
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(keyset))
+                    .build())
             .setSignedCompactJwt(signResponse.getSignedCompactJwt())
             .setValidator(validator)
             .build();
@@ -191,6 +239,67 @@ public final class JwtServiceImplTest {
     JwtVerifyResponse verifyResponse = jwtStub.verifyMacAndDecode(verifyRequest);
     assertThat(verifyResponse.getErr()).isEmpty();
     assertThat(verifyResponse.getVerifiedJwt()).isEqualTo(token);
+  }
+
+  @Test
+  public void jwtPublicKeySignCreateKeyset_success() throws Exception {
+    byte[] template = KeyTemplateProtoConverter.toByteArray(KeyTemplates.get("JWT_ES256"));
+    KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
+    assertThat(keysetResponse.getErr()).isEmpty();
+    CreationResponse response =
+        jwtStub.createJwtPublicKeySign(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(keysetResponse.getKeyset())
+                        .build())
+                .build());
+    assertThat(response.getErr()).isEmpty();
+  }
+
+  @Test
+  public void jwtPublicKeySignCreateKeyset_fails() throws Exception {
+    CreationResponse response =
+        jwtStub.createJwtPublicKeySign(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(ByteString.copyFrom(new byte[] {(byte) 0x80})))
+                .build());
+    assertThat(response.getErr()).isNotEmpty();
+  }
+
+  @Test
+  public void jwtPublicKeyVerifyCreateKeyset_success() throws Exception {
+    byte[] template = KeyTemplateProtoConverter.toByteArray(KeyTemplates.get("JWT_ES256"));
+    KeysetGenerateResponse keysetResponse = generateKeyset(keysetStub, template);
+    assertThat(keysetResponse.getErr()).isEmpty();
+    byte[] privateKeyset = keysetResponse.getKeyset().toByteArray();
+
+    KeysetPublicResponse pubResponse = publicKeyset(keysetStub, privateKeyset);
+    assertThat(pubResponse.getErr()).isEmpty();
+    CreationResponse response =
+        jwtStub.createJwtPublicKeyVerify(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(pubResponse.getPublicKeyset())
+                        .build())
+                .build());
+    assertThat(response.getErr()).isEmpty();
+  }
+
+  @Test
+  public void jwtPublicKeyVerifyCreateKeyset_fails() throws Exception {
+    CreationResponse response =
+        jwtStub.createJwtPublicKeyVerify(
+            CreationRequest.newBuilder()
+                .setAnnotatedKeyset(
+                    AnnotatedKeyset.newBuilder()
+                        .setSerializedKeyset(ByteString.copyFrom(new byte[] {(byte) 0x80}))
+                        .build())
+                .build());
+    assertThat(response.getErr()).isNotEmpty();
   }
 
   @Test
@@ -210,7 +319,10 @@ public final class JwtServiceImplTest {
 
     JwtSignRequest signRequest =
         JwtSignRequest.newBuilder()
-            .setKeyset(ByteString.copyFrom(privateKeyset))
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(privateKeyset))
+                    .build())
             .setRawJwt(token)
             .build();
     JwtSignResponse signResponse = jwtStub.publicKeySignAndEncode(signRequest);
@@ -225,7 +337,10 @@ public final class JwtServiceImplTest {
             .build();
     JwtVerifyRequest verifyRequest =
         JwtVerifyRequest.newBuilder()
-            .setKeyset(ByteString.copyFrom(publicKeyset))
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(publicKeyset))
+                    .build())
             .setSignedCompactJwt(signResponse.getSignedCompactJwt())
             .setValidator(validator)
             .build();
@@ -243,11 +358,14 @@ public final class JwtServiceImplTest {
     JwtToken token = generateToken("audience", 1234, 0);
     JwtSignRequest signRequest =
         JwtSignRequest.newBuilder()
-            .setKeyset(ByteString.copyFrom(badKeyset))
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(badKeyset))
+                    .build())
             .setRawJwt(token)
             .build();
-    JwtSignResponse signResponse = jwtStub.computeMacAndEncode(signRequest);
-    assertThat(signResponse.getErr()).isNotEmpty();
+    assertThrows(
+        io.grpc.StatusRuntimeException.class, () -> jwtStub.computeMacAndEncode(signRequest));
   }
 
   @Test
@@ -260,7 +378,13 @@ public final class JwtServiceImplTest {
     JwtToken token = generateToken("audience", 1234 - 10, 0);
 
     JwtSignRequest signRequest =
-        JwtSignRequest.newBuilder().setKeyset(ByteString.copyFrom(keyset)).setRawJwt(token).build();
+        JwtSignRequest.newBuilder()
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(keyset))
+                    .build())
+            .setRawJwt(token)
+            .build();
     JwtSignResponse signResponse = jwtStub.computeMacAndEncode(signRequest);
     assertThat(signResponse.getErr()).isEmpty();
 
@@ -273,7 +397,10 @@ public final class JwtServiceImplTest {
             .build();
     JwtVerifyRequest verifyRequest =
         JwtVerifyRequest.newBuilder()
-            .setKeyset(ByteString.copyFrom(keyset))
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(keyset))
+                    .build())
             .setSignedCompactJwt(signResponse.getSignedCompactJwt())
             .setValidator(validator)
             .build();
@@ -293,7 +420,10 @@ public final class JwtServiceImplTest {
 
     JwtSignRequest signRequest =
         JwtSignRequest.newBuilder()
-            .setKeyset(ByteString.copyFrom(keyset))
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(keyset))
+                    .build())
             .setRawJwt(token)
             .build();
     JwtSignResponse signResponse = jwtStub.computeMacAndEncode(signRequest);
@@ -308,7 +438,10 @@ public final class JwtServiceImplTest {
             .build();
     JwtVerifyRequest verifyRequest =
         JwtVerifyRequest.newBuilder()
-            .setKeyset(ByteString.copyFrom(keyset))
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(keyset))
+                    .build())
             .setSignedCompactJwt(signResponse.getSignedCompactJwt())
             .setValidator(validator)
             .build();
@@ -329,7 +462,10 @@ public final class JwtServiceImplTest {
 
     JwtSignRequest signRequest =
         JwtSignRequest.newBuilder()
-            .setKeyset(ByteString.copyFrom(keyset))
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(keyset))
+                    .build())
             .setRawJwt(token)
             .build();
     JwtSignResponse signResponse = jwtStub.computeMacAndEncode(signRequest);
@@ -348,7 +484,10 @@ public final class JwtServiceImplTest {
             .build();
     JwtVerifyRequest verifyRequest =
         JwtVerifyRequest.newBuilder()
-            .setKeyset(ByteString.copyFrom(wrongKeyset))
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(wrongKeyset))
+                    .build())
             .setSignedCompactJwt(signResponse.getSignedCompactJwt())
             .setValidator(validator)
             .build();
@@ -372,7 +511,10 @@ public final class JwtServiceImplTest {
 
     JwtSignRequest signRequest =
         JwtSignRequest.newBuilder()
-            .setKeyset(ByteString.copyFrom(privateKeyset))
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder()
+                    .setSerializedKeyset(ByteString.copyFrom(privateKeyset))
+                    .build())
             .setRawJwt(token)
             .build();
     JwtSignResponse signResponse = jwtStub.publicKeySignAndEncode(signRequest);
@@ -400,7 +542,8 @@ public final class JwtServiceImplTest {
             .build();
     JwtVerifyRequest verifyRequest =
         JwtVerifyRequest.newBuilder()
-            .setKeyset(fromResponse.getKeyset())
+            .setAnnotatedKeyset(
+                AnnotatedKeyset.newBuilder().setSerializedKeyset(fromResponse.getKeyset()).build())
             .setSignedCompactJwt(signResponse.getSignedCompactJwt())
             .setValidator(validator)
             .build();

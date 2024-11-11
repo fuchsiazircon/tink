@@ -17,10 +17,12 @@
 package com.google.crypto.tink.signature;
 
 import static com.google.common.truth.Truth.assertThat;
+import static com.google.crypto.tink.testing.KeyTypeManagerTestUtil.testKeyTemplateCompatible;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 
 import com.google.crypto.tink.KeyTemplate;
+import com.google.crypto.tink.KeysetHandle;
 import com.google.crypto.tink.PublicKeySign;
 import com.google.crypto.tink.PublicKeyVerify;
 import com.google.crypto.tink.internal.KeyTypeManager;
@@ -32,11 +34,11 @@ import com.google.crypto.tink.proto.RsaSsaPkcs1PrivateKey;
 import com.google.crypto.tink.proto.RsaSsaPkcs1PublicKey;
 import com.google.crypto.tink.signature.internal.SigUtil;
 import com.google.crypto.tink.subtle.EngineFactory;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.Random;
 import com.google.crypto.tink.subtle.RsaSsaPkcs1VerifyJce;
 import com.google.crypto.tink.testing.TestUtil;
 import com.google.protobuf.ByteString;
-import com.google.protobuf.ExtensionRegistryLite;
 import java.math.BigInteger;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
@@ -45,6 +47,7 @@ import java.security.spec.RSAKeyGenParameterSpec;
 import java.security.spec.RSAPublicKeySpec;
 import java.util.Set;
 import java.util.TreeSet;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -52,6 +55,12 @@ import org.junit.runners.JUnit4;
 /** Unit tests for RsaSsaPkcs1SignKeyManager. */
 @RunWith(JUnit4.class)
 public class RsaSsaPkcs1SignKeyManagerTest {
+
+  @BeforeClass
+  public static void beforeClass() throws Exception {
+    RsaSsaPkcs1SignKeyManager.registerPair(/* newKeyAllowed= */ true);
+  }
+
   private final RsaSsaPkcs1SignKeyManager manager = new RsaSsaPkcs1SignKeyManager();
   private final KeyTypeManager.KeyFactory<RsaSsaPkcs1KeyFormat, RsaSsaPkcs1PrivateKey> factory =
       manager.keyFactory();
@@ -151,15 +160,26 @@ public class RsaSsaPkcs1SignKeyManagerTest {
   }
 
   @Test
-  public void createKey_smallKey() throws Exception {
+  public void createKey_smallKey_works() throws Exception {
     if (TestUtil.isTsan()) {
       // factory.createKey is too slow in Tsan.
       return;
     }
-    RsaSsaPkcs1KeyFormat format = createKeyFormat(HashType.SHA256, 3072, RSAKeyGenParameterSpec.F4);
-    RsaSsaPkcs1PrivateKey key = factory.createKey(format);
-    checkConsistency(key, format);
-    checkKey(key);
+    RsaSsaPkcs1Parameters parameters =
+        RsaSsaPkcs1Parameters.builder()
+            .setModulusSizeBits(2048)
+            .setPublicExponent(RsaSsaPkcs1Parameters.F4)
+            .setHashType(RsaSsaPkcs1Parameters.HashType.SHA256)
+            .setVariant(RsaSsaPkcs1Parameters.Variant.NO_PREFIX)
+            .build();
+    KeysetHandle handle = KeysetHandle.generateNew(parameters);
+    com.google.crypto.tink.Key key = handle.getAt(0).getKey();
+    assertThat(key).isInstanceOf(com.google.crypto.tink.signature.RsaSsaPkcs1PrivateKey.class);
+    com.google.crypto.tink.signature.RsaSsaPkcs1PrivateKey privateKey =
+        (com.google.crypto.tink.signature.RsaSsaPkcs1PrivateKey) key;
+
+    assertThat(privateKey.getPublicKey().getParameters()).isEqualTo(parameters);
+    assertThat(privateKey.getPublicKey().getModulus().bitLength()).isEqualTo(2048);
   }
 
   @Test
@@ -189,8 +209,8 @@ public class RsaSsaPkcs1SignKeyManagerTest {
     int numTests = 5;
     for (int i = 0; i < numTests; i++) {
       RsaSsaPkcs1PrivateKey key = factory.createKey(format);
-      keys.add(TestUtil.hexEncode(key.getQ().toByteArray()));
-      keys.add(TestUtil.hexEncode(key.getP().toByteArray()));
+      keys.add(Hex.encode(key.getQ().toByteArray()));
+      keys.add(Hex.encode(key.getP().toByteArray()));
     }
     assertThat(keys).hasSize(2 * numTests);
   }
@@ -234,101 +254,75 @@ public class RsaSsaPkcs1SignKeyManagerTest {
   @Test
   public void testRsa3072SsaPkcs1Sha256F4Template() throws Exception {
     KeyTemplate template = RsaSsaPkcs1SignKeyManager.rsa3072SsaPkcs1Sha256F4Template();
-    assertThat(template.getTypeUrl()).isEqualTo(new RsaSsaPkcs1SignKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.TINK);
-    RsaSsaPkcs1KeyFormat format =
-        RsaSsaPkcs1KeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.hasParams()).isTrue();
-    assertThat(format.getParams().getHashType()).isEqualTo(HashType.SHA256);
-    assertThat(format.getModulusSizeInBits()).isEqualTo(3072);
-    assertThat(new BigInteger(1, format.getPublicExponent().toByteArray()))
-        .isEqualTo(BigInteger.valueOf(65537));
+    assertThat(template.toParameters())
+        .isEqualTo(
+            RsaSsaPkcs1Parameters.builder()
+                .setModulusSizeBits(3072)
+                .setPublicExponent(RsaSsaPkcs1Parameters.F4)
+                .setHashType(RsaSsaPkcs1Parameters.HashType.SHA256)
+                .setVariant(RsaSsaPkcs1Parameters.Variant.TINK)
+                .build());
   }
 
   @Test
   public void testRawRsa3072SsaPkcs1Sha256F4Template() throws Exception {
     KeyTemplate template = RsaSsaPkcs1SignKeyManager.rawRsa3072SsaPkcs1Sha256F4Template();
-    assertThat(template.getTypeUrl()).isEqualTo(new RsaSsaPkcs1SignKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    RsaSsaPkcs1KeyFormat format =
-        RsaSsaPkcs1KeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.hasParams()).isTrue();
-    assertThat(format.getParams().getHashType()).isEqualTo(HashType.SHA256);
-    assertThat(format.getModulusSizeInBits()).isEqualTo(3072);
-    assertThat(new BigInteger(1, format.getPublicExponent().toByteArray()))
-        .isEqualTo(BigInteger.valueOf(65537));
+    assertThat(template.toParameters())
+        .isEqualTo(
+            RsaSsaPkcs1Parameters.builder()
+                .setModulusSizeBits(3072)
+                .setPublicExponent(RsaSsaPkcs1Parameters.F4)
+                .setHashType(RsaSsaPkcs1Parameters.HashType.SHA256)
+                .setVariant(RsaSsaPkcs1Parameters.Variant.NO_PREFIX)
+                .build());
   }
 
   @Test
   public void testRsa4096SsaPkcs1Sha512F4Template() throws Exception {
     KeyTemplate template = RsaSsaPkcs1SignKeyManager.rsa4096SsaPkcs1Sha512F4Template();
-    assertThat(template.getTypeUrl()).isEqualTo(new RsaSsaPkcs1SignKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.TINK);
-    RsaSsaPkcs1KeyFormat format =
-        RsaSsaPkcs1KeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.hasParams()).isTrue();
-    assertThat(format.getParams().getHashType()).isEqualTo(HashType.SHA512);
-    assertThat(format.getModulusSizeInBits()).isEqualTo(4096);
-    assertThat(new BigInteger(1, format.getPublicExponent().toByteArray()))
-        .isEqualTo(BigInteger.valueOf(65537));
+    assertThat(template.toParameters())
+        .isEqualTo(
+            RsaSsaPkcs1Parameters.builder()
+                .setModulusSizeBits(4096)
+                .setPublicExponent(RsaSsaPkcs1Parameters.F4)
+                .setHashType(RsaSsaPkcs1Parameters.HashType.SHA512)
+                .setVariant(RsaSsaPkcs1Parameters.Variant.TINK)
+                .build());
   }
 
   @Test
   public void testRawRsa4096SsaPkcs1Sha512F4Template() throws Exception {
     KeyTemplate template = RsaSsaPkcs1SignKeyManager.rawRsa4096SsaPkcs1Sha512F4Template();
-    assertThat(template.getTypeUrl()).isEqualTo(new RsaSsaPkcs1SignKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    RsaSsaPkcs1KeyFormat format =
-        RsaSsaPkcs1KeyFormat.parseFrom(
-            template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.hasParams()).isTrue();
-    assertThat(format.getParams().getHashType()).isEqualTo(HashType.SHA512);
-    assertThat(format.getModulusSizeInBits()).isEqualTo(4096);
-    assertThat(new BigInteger(1, format.getPublicExponent().toByteArray()))
-        .isEqualTo(BigInteger.valueOf(65537));
+    assertThat(template.toParameters())
+        .isEqualTo(
+            RsaSsaPkcs1Parameters.builder()
+                .setModulusSizeBits(4096)
+                .setPublicExponent(RsaSsaPkcs1Parameters.F4)
+                .setHashType(RsaSsaPkcs1Parameters.HashType.SHA512)
+                .setVariant(RsaSsaPkcs1Parameters.Variant.NO_PREFIX)
+                .build());
   }
 
   @Test
   public void testRsa3072SsaPkcs1Sha256F4TemplateWithManager() throws Exception {
-    RsaSsaPkcs1KeyFormat format =
-        RsaSsaPkcs1KeyFormat.parseFrom(
-            RsaSsaPkcs1SignKeyManager.rsa3072SsaPkcs1Sha256F4Template().getValue(),
-            ExtensionRegistryLite.getEmptyRegistry());
-    new RsaSsaPkcs1SignKeyManager().keyFactory().validateKeyFormat(format);
+    testKeyTemplateCompatible(manager, RsaSsaPkcs1SignKeyManager.rsa3072SsaPkcs1Sha256F4Template());
   }
 
   @Test
   public void testRawRsa3072SsaPkcs1Sha256F4TemplateWithManager() throws Exception {
-    RsaSsaPkcs1KeyFormat format =
-        RsaSsaPkcs1KeyFormat.parseFrom(
-            RsaSsaPkcs1SignKeyManager.rawRsa3072SsaPkcs1Sha256F4Template().getValue(),
-            ExtensionRegistryLite.getEmptyRegistry());
-    new RsaSsaPkcs1SignKeyManager().keyFactory().validateKeyFormat(format);
+    testKeyTemplateCompatible(
+        manager, RsaSsaPkcs1SignKeyManager.rawRsa3072SsaPkcs1Sha256F4Template());
   }
 
   @Test
   public void testRsa4096SsaPkcs1Sha512F4TemplateWithManager() throws Exception {
-    RsaSsaPkcs1KeyFormat format =
-        RsaSsaPkcs1KeyFormat.parseFrom(
-            RsaSsaPkcs1SignKeyManager.rsa4096SsaPkcs1Sha512F4Template().getValue(),
-            ExtensionRegistryLite.getEmptyRegistry());
-    new RsaSsaPkcs1SignKeyManager().keyFactory().validateKeyFormat(format);
+    testKeyTemplateCompatible(manager, RsaSsaPkcs1SignKeyManager.rsa4096SsaPkcs1Sha512F4Template());
   }
 
   @Test
   public void testRawRsa4096SsaPkcs1Sha512F4TemplateWithManager() throws Exception {
-    RsaSsaPkcs1KeyFormat format =
-        RsaSsaPkcs1KeyFormat.parseFrom(
-            RsaSsaPkcs1SignKeyManager.rawRsa4096SsaPkcs1Sha512F4Template().getValue(),
-            ExtensionRegistryLite.getEmptyRegistry());
-    new RsaSsaPkcs1SignKeyManager().keyFactory().validateKeyFormat(format);
+    testKeyTemplateCompatible(
+        manager, RsaSsaPkcs1SignKeyManager.rawRsa4096SsaPkcs1Sha512F4Template());
   }
 
   @Test

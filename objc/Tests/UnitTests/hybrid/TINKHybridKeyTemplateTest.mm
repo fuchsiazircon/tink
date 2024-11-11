@@ -16,13 +16,17 @@
  **************************************************************************
  */
 
-#import "objc/TINKHybridKeyTemplate.h"
+#import "TINKHybridKeyTemplate.h"
 
 #import <XCTest/XCTest.h>
 
-#import "objc/TINKAeadKeyTemplate.h"
-#import "objc/TINKKeyTemplate.h"
-#import "objc/core/TINKKeyTemplate_Internal.h"
+#include <memory>
+#include <string>
+#include <utility>
+
+#import "TINKAeadKeyTemplate.h"
+#import "TINKKeyTemplate.h"
+#import "core/TINKKeyTemplate_Internal.h"
 #include "proto/common.pb.h"
 #include "proto/tink.pb.h"
 
@@ -45,7 +49,7 @@ static std::string const kTypeURL =
   XCTAssertNotNil(error);
   XCTAssertNil(keyTemplate);
   XCTAssertEqual((absl::StatusCode)error.code, absl::StatusCode::kInvalidArgument);
-  NSDictionary *userInfo = [error userInfo];
+  NSDictionary<NSErrorUserInfoKey, id> *userInfo = [error userInfo];
   NSString *errorString = [userInfo objectForKey:NSLocalizedFailureReasonErrorKey];
   XCTAssertTrue([errorString containsString:@"Invalid TINKHybridKeyTemplate"]);
 }

@@ -17,13 +17,10 @@
 package services
 
 import (
-	"bytes"
 	"context"
 
-	"github.com/google/tink/go/keyset"
 	"github.com/google/tink/go/prf"
-	"github.com/google/tink/go/testkeyset"
-	pb "github.com/google/tink/testing/go/proto/testing_api_go_grpc"
+	pb "github.com/google/tink/testing/go/protos/testing_api_go_grpc"
 )
 
 // PrfSetService implements the PrfSet testing service.
@@ -31,9 +28,20 @@ type PrfSetService struct {
 	pb.PrfSetServer
 }
 
+func (s *PrfSetService) Create(ctx context.Context, req *pb.CreationRequest) (*pb.CreationResponse, error) {
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	_, err = prf.NewPRFSet(handle)
+	if err != nil {
+		return &pb.CreationResponse{Err: err.Error()}, nil
+	}
+	return &pb.CreationResponse{}, nil
+}
+
 func (s *PrfSetService) KeyIds(ctx context.Context, req *pb.PrfSetKeyIdsRequest) (*pb.PrfSetKeyIdsResponse, error) {
-	reader := keyset.NewBinaryReader(bytes.NewReader(req.Keyset))
-	handle, err := testkeyset.Read(reader)
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
 	if err != nil {
 		return &pb.PrfSetKeyIdsResponse{
 			Result: &pb.PrfSetKeyIdsResponse_Err{err.Error()}}, nil
@@ -53,8 +61,7 @@ func (s *PrfSetService) KeyIds(ctx context.Context, req *pb.PrfSetKeyIdsRequest)
 }
 
 func (s *PrfSetService) Compute(ctx context.Context, req *pb.PrfSetComputeRequest) (*pb.PrfSetComputeResponse, error) {
-	reader := keyset.NewBinaryReader(bytes.NewReader(req.Keyset))
-	handle, err := testkeyset.Read(reader)
+	handle, err := toKeysetHandle(req.GetAnnotatedKeyset())
 	if err != nil {
 		return &pb.PrfSetComputeResponse{
 			Result: &pb.PrfSetComputeResponse_Err{err.Error()}}, nil

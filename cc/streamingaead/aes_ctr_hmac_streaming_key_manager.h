@@ -16,6 +16,7 @@
 #ifndef TINK_STREAMINGAEAD_AES_CTR_HMAC_STREAMING_KEY_MANAGER_H_
 #define TINK_STREAMINGAEAD_AES_CTR_HMAC_STREAMING_KEY_MANAGER_H_
 
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -97,7 +98,7 @@ class AesCtrHmacStreamingKeyManager
       const google::crypto::tink::AesCtrHmacStreamingKeyFormat& key_format,
       InputStream* input_stream) const override;
 
-  ~AesCtrHmacStreamingKeyManager() override {}
+  ~AesCtrHmacStreamingKeyManager() override = default;
 
  private:
   const std::string key_type_ = absl::StrCat(

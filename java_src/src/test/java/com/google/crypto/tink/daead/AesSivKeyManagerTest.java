@@ -25,14 +25,14 @@ import com.google.crypto.tink.internal.KeyTypeManager;
 import com.google.crypto.tink.proto.AesSivKey;
 import com.google.crypto.tink.proto.AesSivKeyFormat;
 import com.google.crypto.tink.proto.KeyData.KeyMaterialType;
+import com.google.crypto.tink.subtle.Hex;
 import com.google.crypto.tink.subtle.Random;
-import com.google.crypto.tink.testing.TestUtil;
 import com.google.protobuf.ByteString;
-import com.google.protobuf.ExtensionRegistryLite;
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
 import java.util.TreeSet;
-import javax.crypto.Cipher;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -43,6 +43,11 @@ public class AesSivKeyManagerTest {
   private final AesSivKeyManager manager = new AesSivKeyManager();
   private final KeyTypeManager.KeyFactory<AesSivKeyFormat, AesSivKey> factory =
       manager.keyFactory();
+
+  @Before
+  public void register() throws Exception {
+    DeterministicAeadConfig.register();
+  }
 
   @Test
   public void basics() throws Exception {
@@ -128,7 +133,7 @@ public class AesSivKeyManagerTest {
         new AesSivKeyManager().keyFactory();
     final int numKeys = 1000;
     for (int i = 0; i < numKeys; ++i) {
-      keys.add(TestUtil.hexEncode(factory.createKey(format).toByteArray()));
+      keys.add(Hex.encode(factory.createKey(format).toByteArray()));
     }
     assertThat(keys).hasSize(numKeys);
   }
@@ -146,6 +151,37 @@ public class AesSivKeyManagerTest {
     assertThat(key.getKeyValue()).hasSize(keySize);
     for (int i = 0; i < keySize; ++i) {
       assertThat(key.getKeyValue().byteAt(i)).isEqualTo(keyMaterial[i]);
+    }
+  }
+
+  @Test
+  public void testDeriveKey_handlesDataFragmentationCorrectly() throws Exception {
+    int keySize = 64;
+    byte randomness = 4;
+    InputStream fragmentedInputStream =
+        new InputStream() {
+          @Override
+          public int read() {
+            return 0;
+          }
+
+          @Override
+          public int read(byte[] b, int off, int len) {
+            b[off] = randomness;
+            return 1;
+          }
+        };
+
+    AesSivKey key =
+        new AesSivKeyManager()
+            .keyFactory()
+            .deriveKey(
+                AesSivKeyFormat.newBuilder().setVersion(0).setKeySize(keySize).build(),
+                fragmentedInputStream);
+
+    assertThat(key.getKeyValue()).hasSize(keySize);
+    for (int i = 0; i < keySize; ++i) {
+      assertThat(key.getKeyValue().byteAt(i)).isEqualTo(randomness);
     }
   }
 
@@ -179,13 +215,6 @@ public class AesSivKeyManagerTest {
 
   @Test
   public void testCiphertextSize() throws Exception {
-    if (Cipher.getMaxAllowedKeyLength("AES") < 256) {
-      System.out.println(
-          "Unlimited Strength Jurisdiction Policy Files are required"
-              + " but not installed. Skipping testCiphertextSize");
-      return;
-    }
-
     DeterministicAead daead =
         new AesSivKeyManager().getPrimitive(createAesSivKey(64), DeterministicAead.class);
     byte[] plaintext = "plaintext".getBytes("UTF-8");
@@ -207,23 +236,23 @@ public class AesSivKeyManagerTest {
   @Test
   public void testAes256SivTemplate() throws Exception {
     KeyTemplate template = AesSivKeyManager.aes256SivTemplate();
-    assertThat(template.getTypeUrl()).isEqualTo(new AesSivKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.TINK);
-    AesSivKeyFormat format =
-        AesSivKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(format.getKeySize());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesSivParameters.builder()
+                .setKeySizeBytes(64)
+                .setVariant(AesSivParameters.Variant.TINK)
+                .build());
   }
 
   @Test
   public void testRawAes256SivTemplate() throws Exception {
     KeyTemplate template = AesSivKeyManager.rawAes256SivTemplate();
-    assertThat(template.getTypeUrl()).isEqualTo(new AesSivKeyManager().getKeyType());
-    assertThat(template.getOutputPrefixType()).isEqualTo(KeyTemplate.OutputPrefixType.RAW);
-    AesSivKeyFormat format =
-        AesSivKeyFormat.parseFrom(template.getValue(), ExtensionRegistryLite.getEmptyRegistry());
-
-    assertThat(format.getKeySize()).isEqualTo(format.getKeySize());
+    assertThat(template.toParameters())
+        .isEqualTo(
+            AesSivParameters.builder()
+                .setKeySizeBytes(64)
+                .setVariant(AesSivParameters.Variant.NO_PREFIX)
+                .build());
   }
 
   @Test
