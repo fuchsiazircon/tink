@@ -20,6 +20,24 @@
     {
       "unresolved": false,
       "key": {
+        "uuid": "6913f4bb_8e877ef8",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 5
+      },
+      "lineNbr": 17,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2024-11-11T22:15:55Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "3b980897_5a30537b",
+      "revId": "6fe878f55a032716e776f0efd2d99dbd0cc9361b",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
         "uuid": "91279ddc_ae9df92e",
         "filename": "/PATCHSET_LEVEL",
         "patchSetId": 5
@@ -48,6 +66,24 @@
       "writtenOn": "2024-11-11T21:58:39Z",
       "side": 1,
       "message": "FYI the license check is unhappy with third_party/tink/testing/java_src/third_party :-/",
+      "revId": "6fe878f55a032716e776f0efd2d99dbd0cc9361b",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "830524cd_97e4407a",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 5
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2024-11-11T22:15:55Z",
+      "side": 1,
+      "message": "fxr/1154752 should fix it now.",
+      "parentUuid": "e5cf9019_75374024",
       "revId": "6fe878f55a032716e776f0efd2d99dbd0cc9361b",
       "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
     }
