@@ -20,6 +20,8 @@ import static com.google.crypto.tink.internal.Util.toBytesFromPrintableAscii;
 
 import com.google.crypto.tink.AccessesPartialKey;
 import com.google.crypto.tink.SecretKeyAccess;
+import com.google.crypto.tink.hybrid.internal.HpkeUtil;
+import com.google.crypto.tink.internal.BigIntegerEncoding;
 import com.google.crypto.tink.internal.EnumTypeProtoConverter;
 import com.google.crypto.tink.internal.KeyParser;
 import com.google.crypto.tink.internal.KeySerializer;
@@ -41,6 +43,7 @@ import com.google.crypto.tink.util.SecretBytes;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.ExtensionRegistryLite;
 import com.google.protobuf.InvalidProtocolBufferException;
+import java.math.BigInteger;
 import java.security.GeneralSecurityException;
 import javax.annotation.Nullable;
 
@@ -50,7 +53,7 @@ import javax.annotation.Nullable;
  */
 @AccessesPartialKey
 @SuppressWarnings("UnnecessarilyFullyQualified") // Fully specifying proto types is more readable
-final class HpkeProtoSerialization {
+public final class HpkeProtoSerialization {
   private static final int VERSION = 0;
   private static final String PRIVATE_TYPE_URL =
       "type.googleapis.com/google.crypto.tink.HpkePrivateKey";
@@ -101,6 +104,11 @@ final class HpkeProtoSerialization {
           EnumTypeProtoConverter.<OutputPrefixType, HpkeParameters.Variant>builder()
               .add(OutputPrefixType.RAW, HpkeParameters.Variant.NO_PREFIX)
               .add(OutputPrefixType.TINK, HpkeParameters.Variant.TINK)
+              .add(OutputPrefixType.LEGACY, HpkeParameters.Variant.CRUNCHY)
+              // WARNING: The following mapping MUST be added last to ensure that
+              // {@code HpkeParameters.Variant.CRUNCHY} keys are correctly serialized to
+              // {@code OutputPrefixType.CRUNCHY} proto keys. Specifically, the most recent entry
+              // overrides that toProtoEnum mapping.
               .add(OutputPrefixType.CRUNCHY, HpkeParameters.Variant.CRUNCHY)
               .build();
 
@@ -243,6 +251,15 @@ final class HpkeProtoSerialization {
         serialization.getKeyTemplate().getOutputPrefixType(), format.getParams());
   }
 
+  private static Bytes encodePublicKeyBytes(HpkeParameters.KemId kemId, byte[] publicKeyBytes)
+      throws GeneralSecurityException {
+    BigInteger n = BigIntegerEncoding.fromUnsignedBigEndianBytes(publicKeyBytes);
+    byte[] encodedPublicKeyBytes =
+        BigIntegerEncoding.toBigEndianBytesOfFixedLength(
+            n, HpkeUtil.getEncodedPublicKeyLength(kemId));
+    return Bytes.copyFrom(encodedPublicKeyBytes);
+  }
+
   @SuppressWarnings("UnusedException")
   private static HpkePublicKey parsePublicKey(
       ProtoKeySerialization serialization, @Nullable SecretKeyAccess access)
@@ -264,11 +281,21 @@ final class HpkeProtoSerialization {
           fromProtoParameters(serialization.getOutputPrefixType(), protoKey.getParams());
       return HpkePublicKey.create(
           params,
-          Bytes.copyFrom(protoKey.getPublicKey().toByteArray()),
+          encodePublicKeyBytes(params.getKemId(), protoKey.getPublicKey().toByteArray()),
           serialization.getIdRequirementOrNull());
     } catch (InvalidProtocolBufferException e) {
       throw new GeneralSecurityException("Parsing HpkePublicKey failed");
     }
+  }
+
+  private static SecretBytes encodePrivateKeyBytes(
+      HpkeParameters.KemId kemId, byte[] privateKeyBytes, @Nullable SecretKeyAccess access)
+      throws GeneralSecurityException {
+    BigInteger n = BigIntegerEncoding.fromUnsignedBigEndianBytes(privateKeyBytes);
+    byte[] encodedPrivateKeyBytes =
+        BigIntegerEncoding.toBigEndianBytesOfFixedLength(
+            n, HpkeUtil.getEncodedPrivateKeyLength(kemId));
+    return SecretBytes.copyFrom(encodedPrivateKeyBytes, SecretKeyAccess.requireAccess(access));
   }
 
   @SuppressWarnings("UnusedException") // Prevents leaking key material
@@ -293,12 +320,11 @@ final class HpkeProtoSerialization {
       HpkePublicKey publicKey =
           HpkePublicKey.create(
               params,
-              Bytes.copyFrom(protoPublicKey.getPublicKey().toByteArray()),
+              encodePublicKeyBytes(params.getKemId(), protoPublicKey.getPublicKey().toByteArray()),
               serialization.getIdRequirementOrNull());
       return HpkePrivateKey.create(
           publicKey,
-          SecretBytes.copyFrom(
-              protoKey.getPrivateKey().toByteArray(), SecretKeyAccess.requireAccess(access)));
+          encodePrivateKeyBytes(params.getKemId(), protoKey.getPrivateKey().toByteArray(), access));
     } catch (InvalidProtocolBufferException e) {
       throw new GeneralSecurityException("Parsing HpkePrivateKey failed");
     }

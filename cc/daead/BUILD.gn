@@ -20,3 +20,31 @@ source_set("deterministic_aead_key_templates") {
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+
+# CC Library : deterministic_aead_parameters
+source_set("deterministic_aead_parameters") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "deterministic_aead_parameters.h" ]
+  public_deps = [ "//third_party/tink/cc:parameters" ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : aes_siv_parameters
+source_set("aes_siv_parameters") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "aes_siv_parameters.cc",
+    "aes_siv_parameters.h",
+  ]
+  public_deps = [
+    ":deterministic_aead_parameters",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/tink/cc:parameters",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}

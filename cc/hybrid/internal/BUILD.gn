@@ -16,6 +16,7 @@ source_set("hpke_context") {
   public_deps = [
     ":hpke_context_boringssl",
     ":hpke_util",
+    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/status:status",
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/util:secret_data",
@@ -36,6 +37,8 @@ source_set("hpke_context_boringssl") {
   public_deps = [
     ":hpke_util",
     ":hpke_util_boringssl",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/boringssl:crypto",
     "//third_party/tink/cc/internal:ssl_unique_ptr",
@@ -58,8 +61,9 @@ source_set("hpke_decrypt") {
   public_deps = [
     ":hpke_context",
     ":hpke_util",
+    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/status:status",
-    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/strings:string_view",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc/proto:hpke_proto",
     "//third_party/tink/cc/util:secret_data",
@@ -80,9 +84,12 @@ source_set("hpke_encrypt") {
   public_deps = [
     ":hpke_context",
     ":hpke_util",
+    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:string_view",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc/proto:hpke_proto",
+    "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
@@ -116,15 +123,22 @@ source_set("hpke_private_key_manager") {
   public_deps = [
     ":hpke_decrypt",
     ":hpke_key_manager_util",
+    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/boringssl:crypto",
     "//third_party/tink/cc:core/key_type_manager",
     "//third_party/tink/cc:core/private_key_type_manager",
+    "//third_party/tink/cc:core/template_util",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc/internal:ec_util",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
     "//third_party/tink/cc/proto:hpke_proto",
     "//third_party/tink/cc/proto:tink_proto",
+    "//third_party/tink/cc/subtle:common_enums",
     "//third_party/tink/cc/util:constants",
+    "//third_party/tink/cc/util:secret_data",
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/cc/util:validation",
@@ -146,6 +160,7 @@ source_set("hpke_public_key_manager") {
     "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:core/key_type_manager",
+    "//third_party/tink/cc:core/template_util",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc/proto:hpke_proto",
@@ -168,10 +183,12 @@ source_set("hpke_util") {
     "hpke_util.h",
   ]
   public_deps = [
+    "//third_party/abseil-cpp/absl/status:status",
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc/internal:ec_util",
     "//third_party/tink/cc/proto:hpke_proto",
     "//third_party/tink/cc/subtle:common_enums",
+    "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
