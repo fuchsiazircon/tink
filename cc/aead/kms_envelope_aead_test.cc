@@ -32,15 +32,18 @@
 #include "tink/aead.h"
 #include "tink/aead/aead_config.h"
 #include "tink/aead/aead_key_templates.h"
+#include "tink/config/global_registry.h"
+#include "tink/internal/ssl_util.h"
 #include "tink/keyset_handle.h"
 #include "tink/mac/mac_key_templates.h"
 #include "tink/registry.h"
+#include "tink/util/fake_kms_client.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 #include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
 #include "proto/aes_gcm.pb.h"
-#include "tink/internal/ssl_util.h"
+#include "proto/tink.pb.h"
 
 namespace crypto {
 namespace tink {
@@ -63,19 +66,19 @@ constexpr absl::string_view kRemoteAeadName = "kms-backed-aead";
 
 class KmsEnvelopeAeadTest : public Test {
  protected:
-  void TearDown() override { Registry::Reset(); }
+  void SetUp() override { ASSERT_THAT(AeadConfig::Register(), IsOk()); }
 };
 
 TEST_F(KmsEnvelopeAeadTest, EncryptDecryptSucceed) {
-  ASSERT_THAT(AeadConfig::Register(), IsOk());
-
   // Use an AES-128-GCM primitive as the remote one.
   util::StatusOr<std::unique_ptr<KeysetHandle>> keyset_handle =
-      KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm());
+      KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm(),
+                                KeyGenConfigGlobalRegistry());
   ASSERT_THAT(keyset_handle, IsOk());
   KeyTemplate dek_template = AeadKeyTemplates::Aes128Eax();
   util::StatusOr<std::unique_ptr<Aead>> remote_aead =
-      (*keyset_handle)->GetPrimitive<Aead>();
+      (*keyset_handle)
+          ->GetPrimitive<crypto::tink::Aead>(ConfigGlobalRegistry());
 
   util::StatusOr<std::unique_ptr<Aead>> envelope_aead =
       KmsEnvelopeAead::New(dek_template, *std::move(remote_aead));
@@ -99,6 +102,7 @@ TEST_F(KmsEnvelopeAeadTest, NewFailsIfReamoteAeadIsNull) {
 }
 
 TEST_F(KmsEnvelopeAeadTest, NewFailsIfDekKeyManagerIsNotRegistered) {
+  Registry::Reset();
   KeyTemplate dek_template = AeadKeyTemplates::Aes128Eax();
   auto remote_aead = absl::make_unique<DummyAead>(kRemoteAeadName);
   EXPECT_THAT(
@@ -107,7 +111,6 @@ TEST_F(KmsEnvelopeAeadTest, NewFailsIfDekKeyManagerIsNotRegistered) {
 }
 
 TEST_F(KmsEnvelopeAeadTest, NewFailsIfUsingDekTemplateOfUnsupportedKeyType) {
-  ASSERT_THAT(AeadConfig::Register(), IsOk());
   KeyTemplate dek_template = MacKeyTemplates::HmacSha256();
   auto remote_aead = absl::make_unique<DummyAead>(kRemoteAeadName);
   EXPECT_THAT(
@@ -117,8 +120,6 @@ TEST_F(KmsEnvelopeAeadTest, NewFailsIfUsingDekTemplateOfUnsupportedKeyType) {
 }
 
 TEST_F(KmsEnvelopeAeadTest, DecryptFailsWithInvalidCiphertextOrAad) {
-  ASSERT_THAT(AeadConfig::Register(), IsOk());
-
   KeyTemplate dek_template = AeadKeyTemplates::Aes128Gcm();
   auto remote_aead = absl::make_unique<DummyAead>(kRemoteAeadName);
   util::StatusOr<std::unique_ptr<Aead>> aead =
@@ -163,8 +164,6 @@ TEST_F(KmsEnvelopeAeadTest, DecryptFailsWithInvalidCiphertextOrAad) {
 }
 
 TEST_F(KmsEnvelopeAeadTest, DekMaintainsCorrectKeyFormat) {
-  ASSERT_THAT(AeadConfig::Register(), IsOk());
-
   KeyTemplate dek_template = AeadKeyTemplates::Aes128Gcm();
   auto kms_remote_aead = absl::make_unique<DummyAead>(kRemoteAeadName);
   util::StatusOr<std::unique_ptr<Aead>> aead =
@@ -196,8 +195,6 @@ TEST_F(KmsEnvelopeAeadTest, DekMaintainsCorrectKeyFormat) {
 }
 
 TEST_F(KmsEnvelopeAeadTest, MultipleEncryptionsProduceDifferentDeks) {
-  ASSERT_THAT(AeadConfig::Register(), IsOk());
-
   KeyTemplate dek_template = AeadKeyTemplates::Aes128Gcm();
   auto kms_remote_aead = absl::make_unique<DummyAead>(kRemoteAeadName);
   util::StatusOr<std::unique_ptr<Aead>> aead =
@@ -244,10 +241,12 @@ class KmsEnvelopeAeadDekTemplatesTest
 TEST_P(KmsEnvelopeAeadDekTemplatesTest, EncryptDecrypt) {
   // Use an AES-128-GCM primitive as the remote AEAD.
   util::StatusOr<std::unique_ptr<KeysetHandle>> keyset_handle =
-      KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm());
+      KeysetHandle::GenerateNew(AeadKeyTemplates::Aes128Gcm(),
+                                KeyGenConfigGlobalRegistry());
   ASSERT_THAT(keyset_handle, IsOk());
   util::StatusOr<std::unique_ptr<Aead>> remote_aead =
-      (*keyset_handle)->GetPrimitive<Aead>();
+      (*keyset_handle)
+          ->GetPrimitive<crypto::tink::Aead>(ConfigGlobalRegistry());
 
   KeyTemplate dek_template = GetParam();
   util::StatusOr<std::unique_ptr<Aead>> envelope_aead =
@@ -282,6 +281,64 @@ std::vector<KeyTemplate> GetTestTemplates() {
 INSTANTIATE_TEST_SUITE_P(
     KmsEnvelopeAeadDekTemplatesTest, KmsEnvelopeAeadDekTemplatesTest,
     testing::ValuesIn(GetTestTemplates()));
+
+TEST_F(KmsEnvelopeAeadTest, PrimitiveFromTemplateAndFromNewAreCompatible) {
+  util::StatusOr<std::string> kek_uri_result =
+      test::FakeKmsClient::CreateFakeKeyUri();
+  ASSERT_THAT(kek_uri_result, IsOk());
+  std::string kek_uri = *kek_uri_result;
+  KeyTemplate dek_template = AeadKeyTemplates::Aes128Gcm();
+
+  // Create a KmsEnvelopeAead primitive from a KmsEnvelopeAeadKey template.
+  util::Status register_status =
+      test::FakeKmsClient::RegisterNewClient(kek_uri, /*credentials_path=*/"");
+  ASSERT_THAT(register_status, IsOk());
+  // Create a KmsEnvelopeAeadKey template.
+  KeyTemplate env_template =
+      AeadKeyTemplates::KmsEnvelopeAead(kek_uri, dek_template);
+  // Get KMS envelope AEAD primitive.
+  util::StatusOr<std::unique_ptr<KeysetHandle>> handle =
+      KeysetHandle::GenerateNew(env_template, KeyGenConfigGlobalRegistry());
+  ASSERT_THAT(handle, IsOk());
+  util::StatusOr<std::unique_ptr<Aead>> envelope_aead_from_template =
+      (*handle)->GetPrimitive<crypto::tink::Aead>(ConfigGlobalRegistry());
+  ASSERT_THAT(envelope_aead_from_template, IsOk());
+
+  // Create a KmsEnvelopeAead primitive form KmsEnvelopeAead::New.
+  util::StatusOr<std::unique_ptr<test::FakeKmsClient>> client =
+      test::FakeKmsClient::New(/*key_uri=*/"", /*credentials_path=*/"");
+  ASSERT_THAT(client, IsOk());
+  util::StatusOr<std::unique_ptr<Aead>> remote_aead =
+      (*client)->GetAead(kek_uri);
+  ASSERT_THAT(remote_aead, IsOk());
+  // Get KMS envelope AEAD primitive.
+  util::StatusOr<std::unique_ptr<Aead>> envelope_aead_from_new =
+      KmsEnvelopeAead::New(dek_template, *std::move(remote_aead));
+  ASSERT_THAT(envelope_aead_from_new, IsOk());
+
+  // Check that envelope_aead_from_template and envelope_aead_from_new are the
+  // same primitive by encrypting with envelope_aead_from_template and
+  // decrypting with envelope_aead_from_new and vice versa.
+  std::string plaintext = "plaintext";
+  std::string associated_data = "associated_data";
+  {
+    util::StatusOr<std::string> ciphertext =
+        (*envelope_aead_from_template)->Encrypt(plaintext, associated_data);
+    ASSERT_THAT(ciphertext, IsOk());
+    util::StatusOr<std::string> decrypted =
+        (*envelope_aead_from_new)->Decrypt(ciphertext.value(), associated_data);
+    EXPECT_THAT(decrypted, IsOkAndHolds(plaintext));
+  }
+  {
+    util::StatusOr<std::string> ciphertext =
+        (*envelope_aead_from_new)->Encrypt(plaintext, associated_data);
+    ASSERT_THAT(ciphertext, IsOk());
+    util::StatusOr<std::string> decrypted =
+        (*envelope_aead_from_template)
+            ->Decrypt(ciphertext.value(), associated_data);
+    EXPECT_THAT(decrypted, IsOkAndHolds(plaintext));
+  }
+}
 
 }  // namespace
 }  // namespace tink

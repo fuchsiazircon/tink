@@ -23,6 +23,8 @@
 #include "absl/flags/flag.h"
 #include "absl/flags/parse.h"
 #include "absl/log/check.h"
+#include "absl/strings/string_view.h"
+#include "tink/config/global_registry.h"
 #include "util/util.h"
 #include "tink/keyset_handle.h"
 #include "tink/public_key_sign.h"
@@ -51,7 +53,7 @@ void ValidateParams() {
   CHECK(absl::GetFlag(FLAGS_mode) == kSign ||
         absl::GetFlag(FLAGS_mode) == kVerify)
       << "Invalid mode; must be `" << kSign << "` or `" << kVerify << "`"
-      << std::endl;
+      << '\n';
   CHECK(!absl::GetFlag(FLAGS_keyset_filename).empty())
       << "Keyset file must be specified";
   CHECK(!absl::GetFlag(FLAGS_input_filename).empty())
@@ -84,7 +86,9 @@ Status DigitalSignatureCli(absl::string_view mode,
 
   if (mode == kSign) {
     StatusOr<std::unique_ptr<PublicKeySign>> public_key_sign =
-        (*keyset_handle)->GetPrimitive<PublicKeySign>();
+        (*keyset_handle)
+            ->GetPrimitive<crypto::tink::PublicKeySign>(
+                crypto::tink::ConfigGlobalRegistry());
     if (!public_key_sign.ok()) return public_key_sign.status();
 
     StatusOr<std::string> signature =
@@ -94,7 +98,9 @@ Status DigitalSignatureCli(absl::string_view mode,
     return WriteToFile(*signature, signature_filename);
   } else {  // mode == kVerify
     StatusOr<std::unique_ptr<PublicKeyVerify>> public_key_verify =
-        (*keyset_handle)->GetPrimitive<PublicKeyVerify>();
+        (*keyset_handle)
+            ->GetPrimitive<crypto::tink::PublicKeyVerify>(
+                crypto::tink::ConfigGlobalRegistry());
     if (!public_key_verify.ok()) return public_key_verify.status();
 
     // Read the signature.
@@ -122,10 +128,10 @@ int main(int argc, char** argv) {
   if (mode == kSign) {
     std::clog << " file " << input_filename
               << "; the resulting signature is written to "
-              << signature_filename << std::endl;
+              << signature_filename << '\n';
   } else {  // mode == kVerify
     std::clog << " the signature in " << signature_filename
-              << " over the content of " << input_filename << std::endl;
+              << " over the content of " << input_filename << '\n';
   }
 
   CHECK_OK(tink_cc_examples::DigitalSignatureCli(
