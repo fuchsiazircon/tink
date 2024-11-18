@@ -24,6 +24,7 @@
 #include "absl/flags/parse.h"
 #include "absl/log/check.h"
 #include "absl/strings/string_view.h"
+#include "tink/config/global_registry.h"
 #include "util/util.h"
 #ifndef TINK_EXAMPLES_EXCLUDE_HPKE
 #include "tink/hybrid/hpke_config.h"
@@ -96,7 +97,9 @@ Status HybridCli(absl::string_view mode, const std::string& keyset_filename,
   if (mode == kEncrypt) {
     // Get the hybrid encryption primitive.
     StatusOr<std::unique_ptr<HybridEncrypt>> hybrid_encrypt_primitive =
-        (*keyset_handle)->GetPrimitive<HybridEncrypt>();
+        (*keyset_handle)
+            ->GetPrimitive<crypto::tink::HybridEncrypt>(
+                crypto::tink::ConfigGlobalRegistry());
     if (!hybrid_encrypt_primitive.ok()) {
       return hybrid_encrypt_primitive.status();
     }
@@ -108,7 +111,9 @@ Status HybridCli(absl::string_view mode, const std::string& keyset_filename,
   } else {  // operation == kDecrypt.
     // Get the hybrid decryption primitive.
     StatusOr<std::unique_ptr<HybridDecrypt>> hybrid_decrypt_primitive =
-        (*keyset_handle)->GetPrimitive<HybridDecrypt>();
+        (*keyset_handle)
+            ->GetPrimitive<crypto::tink::HybridDecrypt>(
+                crypto::tink::ConfigGlobalRegistry());
     if (!hybrid_decrypt_primitive.ok()) {
       return hybrid_decrypt_primitive.status();
     }
@@ -138,9 +143,9 @@ int main(int argc, char** argv) {
 
   std::clog << "Using keyset from file " << keyset_filename << " to hybrid "
             << mode << " file " << input_filename << " with context info '"
-            << context_info << "'." << std::endl;
+            << context_info << "'." << '\n';
   std::clog << "The resulting output will be written to " << output_filename
-            << std::endl;
+            << '\n';
 
   CHECK_OK(tink_cc_examples::HybridCli(mode, keyset_filename, input_filename,
                                        output_filename, context_info));

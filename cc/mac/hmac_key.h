@@ -21,7 +21,9 @@
 #include <string>
 #include <utility>
 
+#include "absl/strings/string_view.h"
 #include "absl/types/optional.h"
+#include "tink/key.h"
 #include "tink/mac/hmac_parameters.h"
 #include "tink/mac/mac_key.h"
 #include "tink/partial_key_access_token.h"
@@ -47,8 +49,7 @@ class HmacKey : public MacKey {
                                         PartialKeyAccessToken token);
 
   // Returns the underlying HMAC key bytes.
-  util::StatusOr<RestrictedData> GetKeyBytes(
-      PartialKeyAccessToken token) const {
+  const RestrictedData& GetKeyBytes(PartialKeyAccessToken token) const {
     return key_bytes_;
   }
 

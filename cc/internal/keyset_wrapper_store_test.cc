@@ -16,6 +16,7 @@
 
 #include "tink/internal/keyset_wrapper_store.h"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -23,8 +24,14 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "absl/memory/memory.h"
 #include "absl/status/status.h"
+#include "tink/core/key_type_manager.h"
+#include "tink/core/template_util.h"
+#include "tink/input_stream.h"
+#include "tink/internal/keyset_wrapper.h"
 #include "tink/internal/registry_impl.h"
+#include "tink/mac.h"
 #include "tink/mac/mac_wrapper.h"
 #include "tink/primitive_set.h"
 #include "tink/primitive_wrapper.h"
@@ -34,6 +41,7 @@
 #include "tink/util/test_matchers.h"
 #include "tink/util/test_util.h"
 #include "proto/aes_gcm.pb.h"
+#include "proto/tink.pb.h"
 
 namespace crypto {
 namespace tink {
@@ -176,23 +184,16 @@ TEST(KeysetWrapperStoreTest, Add) {
 }
 
 TEST(KeysetWrapperStoreTest, AddNull) {
-  KeysetWrapperStore store;
-  EXPECT_THAT((store.Add<FakePrimitive, FakePrimitive>(nullptr, nullptr)),
-              StatusIs(absl::StatusCode::kInvalidArgument));
-
-  EXPECT_THAT((store.Add<FakePrimitive, FakePrimitive>(
-                  absl::make_unique<FakePrimitiveWrapper>(), nullptr)),
-              StatusIs(absl::StatusCode::kInvalidArgument));
-
   RegistryImpl registry;
   util::StatusOr<std::function<util::StatusOr<std::unique_ptr<FakePrimitive>>(
       const KeyData& key_data)>>
       primitive_getter = PrimitiveGetter(registry);
   ASSERT_THAT(primitive_getter, IsOk());
 
-  EXPECT_THAT(
-      (store.Add<FakePrimitive, FakePrimitive>(nullptr, *primitive_getter)),
-      StatusIs(absl::StatusCode::kInvalidArgument));
+  KeysetWrapperStore store;
+  EXPECT_THAT((store.Add<FakePrimitive, FakePrimitive>(/*wrapper=*/nullptr,
+                                                       *primitive_getter)),
+              StatusIs(absl::StatusCode::kInvalidArgument));
 }
 
 TEST(KeysetWrapperStoreTest, AddWrappersForDifferentPrimitivesSucceeds) {

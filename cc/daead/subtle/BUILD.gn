@@ -15,9 +15,11 @@ source_set("aead_or_daead") {
   ]
   public_deps = [
     "//third_party/abseil-cpp/absl/functional:bind_front",
+    "//third_party/abseil-cpp/absl/strings:string_view",
     "//third_party/abseil-cpp/absl/types:variant",
     "//third_party/tink/cc:aead",
     "//third_party/tink/cc:deterministic_aead",
+    "//third_party/tink/cc/util:statusor",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }

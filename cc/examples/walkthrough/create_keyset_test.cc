@@ -20,9 +20,12 @@
 #include <string>
 
 #include "gmock/gmock.h"
+#include "gtest/gtest.h"
 #include "absl/strings/string_view.h"
 #include "tink/aead.h"
 #include "tink/aead/aead_config.h"
+#include "tink/config/global_registry.h"
+#include "tink/keyset_handle.h"
 #include "tink/registry.h"
 #include "tink/util/statusor.h"
 #include "tink/util/test_matchers.h"
@@ -54,7 +57,9 @@ TEST_F(CreateAead128GcmKeysetTest, CreateAead128GcmKeysetSucceeds) {
   constexpr absl::string_view plaintext = "Some plaintext";
   constexpr absl::string_view associated_data = "Some associated_data";
   StatusOr<std::unique_ptr<crypto::tink::Aead>> aead =
-      (*keyset_handle)->GetPrimitive<crypto::tink::Aead>();
+      (*keyset_handle)
+          ->GetPrimitive<crypto::tink::Aead>(
+              crypto::tink::ConfigGlobalRegistry());
   ASSERT_THAT(aead, IsOk());
   StatusOr<std::string> ciphertext =
       (*aead)->Encrypt(plaintext, associated_data);
