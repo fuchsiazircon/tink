@@ -24,6 +24,7 @@
 #include "absl/types/optional.h"
 #include "tink/aead/aead_key.h"
 #include "tink/aead/aes_gcm_parameters.h"
+#include "tink/key.h"
 #include "tink/partial_key_access_token.h"
 #include "tink/restricted_data.h"
 #include "tink/util/statusor.h"
@@ -48,8 +49,7 @@ class AesGcmKey : public AeadKey {
                                           PartialKeyAccessToken token);
 
   // Returns the underlying AES key.
-  util::StatusOr<RestrictedData> GetKeyBytes(
-      PartialKeyAccessToken token) const {
+  const RestrictedData& GetKeyBytes(PartialKeyAccessToken token) const {
     return key_bytes_;
   }
 

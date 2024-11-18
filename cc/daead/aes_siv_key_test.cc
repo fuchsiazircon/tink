@@ -21,6 +21,7 @@
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "absl/status/status.h"
 #include "absl/types/optional.h"
 #include "tink/daead/aes_siv_parameters.h"
 #include "tink/partial_key_access.h"
@@ -33,7 +34,6 @@ namespace tink {
 namespace {
 
 using ::crypto::tink::test::IsOk;
-using ::crypto::tink::test::IsOkAndHolds;
 using ::crypto::tink::test::StatusIs;
 using ::testing::Combine;
 using ::testing::Eq;
@@ -128,7 +128,7 @@ TEST_P(AesSivKeyTest, GetKeyBytes) {
   util::StatusOr<AesSivKey> key = AesSivKey::Create(
       *params, secret, test_case.id_requirement, GetPartialKeyAccess());
   ASSERT_THAT(key, IsOk());
-  EXPECT_THAT(key->GetKeyBytes(GetPartialKeyAccess()), IsOkAndHolds(secret));
+  EXPECT_THAT(key->GetKeyBytes(GetPartialKeyAccess()), Eq(secret));
 }
 
 TEST_P(AesSivKeyTest, KeyEquals) {

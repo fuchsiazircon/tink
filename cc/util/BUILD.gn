@@ -42,6 +42,22 @@ source_set("secret_data") {
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
+# CC Library : secret_proto
+source_set("secret_proto") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "secret_proto.h" ]
+  public_deps = [
+    ":secret_data",
+    ":status",
+    ":statusor",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/protobuf:protobuf_lite",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
 # CC Library : errors
 source_set("errors") {
   configs += [ "//build/config:no_rtti" ]
@@ -49,6 +65,7 @@ source_set("errors") {
   sources = [ "errors.h" ]
   public_deps = [
     ":status",
+    "//third_party/abseil-cpp/absl/status:status",
     "//third_party/abseil-cpp/absl/strings:str_format",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
