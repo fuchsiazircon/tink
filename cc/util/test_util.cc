@@ -35,6 +35,7 @@
 #include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_join.h"
+#include "absl/strings/string_view.h"
 #include "tink/aead/aes_ctr_hmac_aead_key_manager.h"
 #include "tink/aead/aes_gcm_key_manager.h"
 #include "tink/aead/xchacha20_poly1305_key_manager.h"
@@ -51,6 +52,7 @@
 #include "tink/util/statusor.h"
 #include "proto/aes_ctr.pb.h"
 #include "proto/aes_ctr_hmac_aead.pb.h"
+#include "proto/aes_gcm.pb.h"
 #include "proto/aes_siv.pb.h"
 #include "proto/common.pb.h"
 #include "proto/ecdsa.pb.h"
@@ -77,7 +79,7 @@ std::string ReadTestFile(absl::string_view filename) {
   std::string full_filename = absl::StrCat(test::TmpDir(), "/", filename);
   std::ifstream input_stream(full_filename, std::ios::binary);
   if (!input_stream) {
-    std::clog << "Cannot open file " << full_filename << std::endl;
+    std::clog << "Cannot open file " << full_filename << '\n';
     exit(1);
   }
   std::stringstream buffer;
@@ -234,7 +236,7 @@ EciesAeadHkdfPrivateKey GetEciesAesGcmHkdfTestKey(
   AesGcmKeyFormat key_format;
   key_format.set_key_size(aes_gcm_key_size);
   auto aead_dem = params->mutable_dem_params()->mutable_aead_dem();
-  std::unique_ptr<AesGcmKeyManager> key_manager(new AesGcmKeyManager());
+  auto key_manager = std::make_unique<AesGcmKeyManager>();
   std::string dem_key_type = key_manager->get_key_type();
   aead_dem->set_type_url(dem_key_type);
   aead_dem->set_value(key_format.SerializeAsString());
@@ -265,8 +267,7 @@ EciesAeadHkdfPrivateKey GetEciesAesCtrHmacHkdfTestKey(
   auto params = ecies_key.mutable_public_key()->mutable_params();
   auto aead_dem = params->mutable_dem_params()->mutable_aead_dem();
 
-  std::unique_ptr<AesCtrHmacAeadKeyManager> key_manager(
-      new AesCtrHmacAeadKeyManager());
+  auto key_manager = std::make_unique<AesCtrHmacAeadKeyManager>();
   std::string dem_key_type = key_manager->get_key_type();
   aead_dem->set_type_url(dem_key_type);
   aead_dem->set_value(key_format.SerializeAsString());
@@ -283,8 +284,7 @@ EciesAeadHkdfPrivateKey GetEciesXChaCha20Poly1305HkdfTestKey(
 
   google::crypto::tink::XChaCha20Poly1305KeyFormat key_format;
   auto aead_dem = params->mutable_dem_params()->mutable_aead_dem();
-  std::unique_ptr<XChaCha20Poly1305KeyManager> key_manager(
-      new XChaCha20Poly1305KeyManager());
+  auto key_manager = std::make_unique<XChaCha20Poly1305KeyManager>();
   std::string dem_key_type = key_manager->get_key_type();
   aead_dem->set_type_url(dem_key_type);
   aead_dem->set_value(key_format.SerializeAsString());

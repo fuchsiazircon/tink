@@ -20,8 +20,10 @@
 #include <string>
 #include <utility>
 
+#include "absl/memory/memory.h"
 #include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/string_view.h"
 #include "tink/crypto_format.h"
 #include "tink/internal/monitoring_util.h"
 #include "tink/internal/registry_impl.h"
@@ -90,8 +92,7 @@ util::StatusOr<std::string> MacSetWrapper::ComputeMac(
   std::string local_data;
   if (primary->get_output_prefix_type() == OutputPrefixType::LEGACY) {
     local_data = std::string(data);
-    local_data.append(
-        reinterpret_cast<const char*>(&CryptoFormat::kLegacyStartByte), 1);
+    local_data.push_back(CryptoFormat::kLegacyStartByte);
     data = local_data;
   }
   auto compute_mac_result = primary->get_primitive().ComputeMac(data);
@@ -138,8 +139,6 @@ util::Status MacSetWrapper::VerifyMac(
                                            data.size());
           }
           return status;
-        } else {
-          // TODO(przydatek): LOG that a matching key didn't verify the MAC.
         }
       }
     }

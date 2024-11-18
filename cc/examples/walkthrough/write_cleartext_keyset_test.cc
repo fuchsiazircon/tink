@@ -19,13 +19,17 @@
 #include <ostream>
 #include <sstream>
 #include <string>
+#include <utility>
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "absl/memory/memory.h"
 #include "absl/strings/string_view.h"
 #include "tink/aead.h"
 #include "tink/aead/aead_config.h"
+#include "tink/config/global_registry.h"
 #include "walkthrough/load_cleartext_keyset.h"
+#include "tink/keyset_handle.h"
 #include "tink/util/test_matchers.h"
 
 namespace tink_walkthrough {
@@ -62,7 +66,9 @@ TEST(WriteCleartextKeysetTest, WriteKeysetSerializesCorrectly) {
   auto output_stream = absl::make_unique<std::ostream>(&buffer);
   ASSERT_THAT(WriteKeyset(**keyset, std::move(output_stream)), IsOk());
 
-  StatusOr<std::unique_ptr<Aead>> aead = (*keyset)->GetPrimitive<Aead>();
+  StatusOr<std::unique_ptr<Aead>> aead =
+      (*keyset)->GetPrimitive<crypto::tink::Aead>(
+          crypto::tink::ConfigGlobalRegistry());
 
   // Make sure the encrypted keyset was written correctly by loading it and
   // trying to decrypt ciphertext.
@@ -70,7 +76,9 @@ TEST(WriteCleartextKeysetTest, WriteKeysetSerializesCorrectly) {
       LoadKeyset(buffer.str());
   ASSERT_THAT(loaded_keyset, IsOk());
   StatusOr<std::unique_ptr<Aead>> loaded_keyset_aead =
-      (*loaded_keyset)->GetPrimitive<Aead>();
+      (*loaded_keyset)
+          ->GetPrimitive<crypto::tink::Aead>(
+              crypto::tink::ConfigGlobalRegistry());
   ASSERT_THAT(loaded_keyset_aead, IsOk());
 
   constexpr absl::string_view kPlaintext = "Some plaintext";

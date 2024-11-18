@@ -17,10 +17,12 @@
 #include "tink/internal/mutable_serialization_registry.h"
 
 #include <memory>
+#include <utility>
 
 #include "absl/memory/memory.h"
 #include "absl/status/status.h"
 #include "absl/synchronization/mutex.h"
+#include "absl/types/optional.h"
 #include "tink/insecure_secret_key_access.h"
 #include "tink/internal/key_parser.h"
 #include "tink/internal/key_serializer.h"
@@ -48,55 +50,55 @@ MutableSerializationRegistry& MutableSerializationRegistry::GlobalInstance() {
 
 util::Status MutableSerializationRegistry::RegisterParametersParser(
     ParametersParser* parser) {
-  absl::MutexLock lock(&registry_mutex_);
+  absl::WriterMutexLock lock(&registry_mutex_);
   SerializationRegistry::Builder builder(registry_);
   util::Status status = builder.RegisterParametersParser(parser);
   if (!status.ok()) return status;
-  registry_ = builder.Build();
+  registry_ = std::move(builder).Build();
   return util::OkStatus();
 }
 
 util::Status MutableSerializationRegistry::RegisterParametersSerializer(
     ParametersSerializer* serializer) {
-  absl::MutexLock lock(&registry_mutex_);
+  absl::WriterMutexLock lock(&registry_mutex_);
   SerializationRegistry::Builder builder(registry_);
   util::Status status = builder.RegisterParametersSerializer(serializer);
   if (!status.ok()) return status;
-  registry_ = builder.Build();
+  registry_ = std::move(builder).Build();
   return util::OkStatus();
 }
 
 util::Status MutableSerializationRegistry::RegisterKeyParser(
     KeyParser* parser) {
-  absl::MutexLock lock(&registry_mutex_);
+  absl::WriterMutexLock lock(&registry_mutex_);
   SerializationRegistry::Builder builder(registry_);
   util::Status status = builder.RegisterKeyParser(parser);
   if (!status.ok()) return status;
-  registry_ = builder.Build();
+  registry_ = std::move(builder).Build();
   return util::OkStatus();
 }
 
 util::Status MutableSerializationRegistry::RegisterKeySerializer(
     KeySerializer* serializer) {
-  absl::MutexLock lock(&registry_mutex_);
+  absl::WriterMutexLock lock(&registry_mutex_);
   SerializationRegistry::Builder builder(registry_);
   util::Status status = builder.RegisterKeySerializer(serializer);
   if (!status.ok()) return status;
-  registry_ = builder.Build();
+  registry_ = std::move(builder).Build();
   return util::OkStatus();
 }
 
 util::StatusOr<std::unique_ptr<Parameters>>
 MutableSerializationRegistry::ParseParameters(
     const Serialization& serialization) {
-  absl::MutexLock lock(&registry_mutex_);
+  absl::ReaderMutexLock lock(&registry_mutex_);
   return registry_.ParseParameters(serialization);
 }
 
 util::StatusOr<std::unique_ptr<Key>> MutableSerializationRegistry::ParseKey(
     const Serialization& serialization,
     absl::optional<SecretKeyAccessToken> token) {
-  absl::MutexLock lock(&registry_mutex_);
+  absl::ReaderMutexLock lock(&registry_mutex_);
   return registry_.ParseKey(serialization, token);
 }
 

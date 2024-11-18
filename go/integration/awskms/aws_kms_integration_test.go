@@ -11,13 +11,12 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-//
-////////////////////////////////////////////////////////////////////////////////
 
 package awskms_test
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -25,9 +24,6 @@ import (
 	"flag"
 	// context is used to cancel outstanding requests
 	"github.com/google/tink/go/aead"
-	"github.com/google/tink/go/core/registry"
-	"github.com/google/tink/go/keyset"
-	"github.com/google/tink/go/subtle/random"
 	"github.com/google/tink/go/tink"
 
 	"github.com/google/tink/go/integration/awskms"
@@ -41,8 +37,8 @@ const (
 )
 
 var (
-	credCSVFile = "tink_go/testdata/aws/credentials.csv"
-	credINIFile = "tink_go/testdata/aws/credentials.ini"
+	credCSVFile = "testdata/aws/credentials.csv"
+	credINIFile = "testdata/aws/credentials.ini"
 )
 
 func init() {
@@ -51,12 +47,24 @@ func init() {
 	os.Setenv("SSL_CERT_FILE", certPath)
 }
 
-func TestNewClientWithCredentialsGetAEADEncryptDecrypt(t *testing.T) {
+func getTestFilePath(filename string) (string, error) {
 	srcDir, ok := os.LookupEnv("TEST_SRCDIR")
 	if !ok {
-		t.Skip("TEST_SRCDIR not set")
+		return "", errors.New("TEST_SRCDIR not set")
 	}
-	client, err := awskms.NewClientWithOptions(keyURI, awskms.WithCredentialPath(filepath.Join(srcDir, credCSVFile)))
+	workspaceDir, ok := os.LookupEnv("TEST_WORKSPACE")
+	if !ok {
+		return "", errors.New("TEST_WORKSPACE not set")
+	}
+	return filepath.Join(srcDir, workspaceDir, filename), nil
+}
+
+func TestNewClientWithCredentialsGetAEADEncryptDecrypt(t *testing.T) {
+	credFilePath, err := getTestFilePath(credCSVFile)
+	if err != nil {
+		t.Skip(err)
+	}
+	client, err := awskms.NewClientWithOptions(keyURI, awskms.WithCredentialPath(credFilePath))
 	if err != nil {
 		t.Fatalf("error setting up AWS client: %v", err)
 	}
@@ -86,11 +94,11 @@ func TestNewClientWithCredentialsGetAEADEncryptDecrypt(t *testing.T) {
 }
 
 func TestEmptyAssociatedDataEncryptDecrypt(t *testing.T) {
-	srcDir, ok := os.LookupEnv("TEST_SRCDIR")
-	if !ok {
-		t.Skip("TEST_SRCDIR not set")
+	credFilePath, err := getTestFilePath(credCSVFile)
+	if err != nil {
+		t.Skip(err)
 	}
-	client, err := awskms.NewClientWithOptions(keyURI, awskms.WithCredentialPath(filepath.Join(srcDir, credCSVFile)))
+	client, err := awskms.NewClientWithOptions(keyURI, awskms.WithCredentialPath(credFilePath))
 	if err != nil {
 		t.Fatalf("error setting up AWS client: %v", err)
 	}
@@ -122,12 +130,11 @@ func TestEmptyAssociatedDataEncryptDecrypt(t *testing.T) {
 }
 
 func TestKeyCommitment(t *testing.T) {
-	srcDir, ok := os.LookupEnv("TEST_SRCDIR")
-	if !ok {
-		t.Skip("TEST_SRCDIR not set")
+	credFilePath, err := getTestFilePath(credCSVFile)
+	if err != nil {
+		t.Skip(err)
 	}
-
-	client, err := awskms.NewClientWithOptions(keyPrefix, awskms.WithCredentialPath(filepath.Join(srcDir, credCSVFile)))
+	client, err := awskms.NewClientWithOptions(keyPrefix, awskms.WithCredentialPath(credFilePath))
 	if err != nil {
 		t.Fatalf("error setting up AWS client: %v", err)
 	}
@@ -165,52 +172,39 @@ func TestKeyCommitment(t *testing.T) {
 	}
 }
 
-func setupKMS(t *testing.T, credPath string, uri string) {
-	t.Helper()
-	client, err := awskms.NewClientWithOptions(keyURI, awskms.WithCredentialPath(credPath))
-	if err != nil {
-		t.Fatalf("error setting up AWS client: %v", err)
-	}
-	// The registry will return the first KMS client that claims support for
-	// the keyURI.  The tests re-use the same keyURI, so clear any clients
-	// registered by earlier tests before registering the new client.
-	registry.ClearKMSClients()
-	registry.RegisterKMSClient(client)
-}
-
 func TestKMSEnvelopeAEADEncryptAndDecrypt(t *testing.T) {
-	srcDir, ok := os.LookupEnv("TEST_SRCDIR")
-	if !ok {
-		t.Skip("TEST_SRCDIR not set")
-	}
-
 	for _, credFile := range []string{credCSVFile, credINIFile} {
-		setupKMS(t, filepath.Join(srcDir, credFile), keyURI)
-		dek := aead.AES128CTRHMACSHA256KeyTemplate()
-		template, err := aead.CreateKMSEnvelopeAEADKeyTemplate(keyURI, dek)
+		credFilePath, err := getTestFilePath(credFile)
 		if err != nil {
-			t.Fatalf("aead.CreateKMSEnvelopeAEADKeyTemplate() err = %v, want nil", err)
+			t.Skip(err)
 		}
-		handle, err := keyset.NewHandle(template)
+		client, err := awskms.NewClientWithOptions(keyURI, awskms.WithCredentialPath(credFilePath))
 		if err != nil {
-			t.Fatalf("keyset.NewHandle() err = %v, want nil", err)
+			t.Fatalf("awskms.NewClientWithOptions() err = %q, want nil", err)
 		}
-		a, err := aead.New(handle)
+
+		kekAEAD, err := client.GetAEAD(keyURI)
 		if err != nil {
-			t.Fatalf("aead.New() err = %v, want nil", err)
+			t.Fatalf("client.GetAEAD(keyURI) err = %q, want nil", err)
 		}
-		for _, ad := range [][]byte{nil, random.GetRandomBytes(20)} {
-			pt := random.GetRandomBytes(20)
-			ct, err := a.Encrypt(pt, ad)
+
+		dekTemplate := aead.AES128CTRHMACSHA256KeyTemplate()
+		a := aead.NewKMSEnvelopeAEAD2(dekTemplate, kekAEAD)
+		if err != nil {
+			t.Fatalf("aead.NewKMSEnvelopeAEAD2(dekTemplate, kekAEAD) err = %q, want nil", err)
+		}
+		plaintext := []byte("plaintext")
+		for _, associatedData := range [][]byte{nil, []byte("associated data")} {
+			ciphertext, err := a.Encrypt(plaintext, associatedData)
 			if err != nil {
-				t.Fatalf("a.Encrypt(pt, ad) err = %v, want nil", err)
+				t.Fatalf("a.Encrypt(plaintext, associatedData) err = %q, want nil", err)
 			}
-			dt, err := a.Decrypt(ct, ad)
+			gotPlaintext, err := a.Decrypt(ciphertext, associatedData)
 			if err != nil {
-				t.Fatalf("a.Decrypt(ct, ad) err = %v, want nil", err)
+				t.Fatalf("a.Decrypt(ciphertext, associatedData) err = %q, want nil", err)
 			}
-			if !bytes.Equal(dt, pt) {
-				t.Errorf("a.Decrypt() = %q, want %q", dt, pt)
+			if !bytes.Equal(gotPlaintext, plaintext) {
+				t.Errorf("a.Decrypt() = %q, want %q", gotPlaintext, plaintext)
 			}
 		}
 	}
