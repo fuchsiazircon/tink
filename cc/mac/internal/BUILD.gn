@@ -14,11 +14,14 @@ source_set("chunked_mac_impl") {
     "chunked_mac_impl.h",
   ]
   public_deps = [
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/abseil-cpp/absl/status:status",
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/boringssl:crypto",
     "//third_party/tink/cc:chunked_mac",
     "//third_party/tink/cc/proto:aes_cmac_proto",
     "//third_party/tink/cc/proto:hmac_proto",
+    "//third_party/tink/cc/subtle:common_enums",
     "//third_party/tink/cc/subtle:stateful_cmac_boringssl",
     "//third_party/tink/cc/subtle:stateful_hmac_boringssl",
     "//third_party/tink/cc/subtle/mac:stateful_mac",
@@ -39,6 +42,7 @@ source_set("chunked_mac_wrapper") {
     "chunked_mac_wrapper.h",
   ]
   public_deps = [
+    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/status:status",
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:chunked_mac",

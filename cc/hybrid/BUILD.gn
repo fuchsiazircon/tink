@@ -16,13 +16,13 @@ source_set("hybrid_config") {
   public_deps = [
     ":ecies_aead_hkdf_private_key_manager",
     ":ecies_aead_hkdf_public_key_manager",
+    ":ecies_proto_serialization",
     ":hybrid_decrypt_wrapper",
     ":hybrid_encrypt_wrapper",
     "//third_party/abseil-cpp/absl/base:core_headers",
     "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/aead:aead_config",
-    "//third_party/tink/cc/config:config_util",
     "//third_party/tink/cc/config:tink_fips",
     "//third_party/tink/cc/proto:config_proto",
     "//third_party/tink/cc/util:status",
@@ -39,8 +39,10 @@ source_set("hpke_config") {
     "hpke_config.h",
   ]
   public_deps = [
+    ":hpke_proto_serialization",
     ":hybrid_decrypt_wrapper",
     ":hybrid_encrypt_wrapper",
+    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/tink/cc:registry",
     "//third_party/tink/cc/aead:aead_config",
     "//third_party/tink/cc/config:tink_fips",
@@ -60,6 +62,7 @@ source_set("hybrid_decrypt_wrapper") {
     "hybrid_decrypt_wrapper.h",
   ]
   public_deps = [
+    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/status:status",
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:crypto_format",
@@ -86,6 +89,7 @@ source_set("hybrid_encrypt_wrapper") {
     "hybrid_encrypt_wrapper.h",
   ]
   public_deps = [
+    "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/status:status",
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:crypto_format",
@@ -196,6 +200,7 @@ source_set("ecies_aead_hkdf_dem_helper") {
     "//third_party/tink/cc/util:errors",
     "//third_party/tink/cc/util:protobuf_helper",
     "//third_party/tink/cc/util:secret_data",
+    "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
@@ -213,6 +218,7 @@ source_set("ecies_aead_hkdf_hybrid_decrypt") {
     ":ecies_aead_hkdf_dem_helper",
     "//third_party/abseil-cpp/absl/memory:memory",
     "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:string_view",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc/internal:ec_util",
     "//third_party/tink/cc/proto:ecies_aead_hkdf_proto",
@@ -265,6 +271,7 @@ source_set("ecies_aead_hkdf_private_key_manager") {
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:core/key_type_manager",
     "//third_party/tink/cc:core/private_key_type_manager",
+    "//third_party/tink/cc:core/template_util",
     "//third_party/tink/cc:hybrid_decrypt",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc/internal:ec_util",
@@ -296,6 +303,7 @@ source_set("ecies_aead_hkdf_public_key_manager") {
     "//third_party/abseil-cpp/absl/status:status",
     "//third_party/abseil-cpp/absl/strings:strings",
     "//third_party/tink/cc:core/key_type_manager",
+    "//third_party/tink/cc:core/template_util",
     "//third_party/tink/cc:hybrid_encrypt",
     "//third_party/tink/cc:key_manager",
     "//third_party/tink/cc/proto:common_proto",
@@ -307,6 +315,291 @@ source_set("ecies_aead_hkdf_public_key_manager") {
     "//third_party/tink/cc/util:status",
     "//third_party/tink/cc/util:statusor",
     "//third_party/tink/cc/util:validation",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : hybrid_parameters
+source_set("hybrid_parameters") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "hybrid_parameters.h" ]
+  public_deps = [ "//third_party/tink/cc:parameters" ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : hybrid_public_key
+source_set("hybrid_public_key") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "hybrid_public_key.h" ]
+  public_deps = [
+    ":hybrid_parameters",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/tink/cc:key",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : hybrid_private_key
+source_set("hybrid_private_key") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [ "hybrid_private_key.h" ]
+  public_deps = [
+    ":hybrid_parameters",
+    ":hybrid_public_key",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/tink/cc:key",
+    "//third_party/tink/cc:private_key",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : hpke_parameters
+source_set("hpke_parameters") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "hpke_parameters.cc",
+    "hpke_parameters.h",
+  ]
+  public_deps = [
+    ":hybrid_parameters",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/tink/cc:parameters",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : hpke_public_key
+source_set("hpke_public_key") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "hpke_public_key.cc",
+    "hpke_public_key.h",
+  ]
+  public_deps = [
+    ":hpke_parameters",
+    ":hybrid_public_key",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:str_format",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/tink/cc:key",
+    "//third_party/tink/cc:partial_key_access_token",
+    "//third_party/tink/cc/internal:ec_util",
+    "//third_party/tink/cc/subtle:common_enums",
+    "//third_party/tink/cc/subtle:subtle_util",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : hpke_private_key
+source_set("hpke_private_key") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "hpke_private_key.cc",
+    "hpke_private_key.h",
+  ]
+  public_deps = [
+    ":hpke_parameters",
+    ":hpke_public_key",
+    ":hybrid_private_key",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:str_format",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/boringssl:crypto",
+    "//third_party/tink/cc:insecure_secret_key_access",
+    "//third_party/tink/cc:key",
+    "//third_party/tink/cc:partial_key_access_token",
+    "//third_party/tink/cc:restricted_data",
+    "//third_party/tink/cc/internal:bn_util",
+    "//third_party/tink/cc/internal:ec_util",
+    "//third_party/tink/cc/internal:err_util",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
+    "//third_party/tink/cc/subtle:common_enums",
+    "//third_party/tink/cc/util:secret_data",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : hpke_proto_serialization
+source_set("hpke_proto_serialization") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "hpke_proto_serialization.cc",
+    "hpke_proto_serialization.h",
+  ]
+  public_deps = [
+    ":hpke_parameters",
+    ":hpke_private_key",
+    ":hpke_public_key",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/tink/cc:insecure_secret_key_access",
+    "//third_party/tink/cc:partial_key_access",
+    "//third_party/tink/cc:restricted_data",
+    "//third_party/tink/cc:secret_key_access_token",
+    "//third_party/tink/cc/internal:key_parser",
+    "//third_party/tink/cc/internal:key_serializer",
+    "//third_party/tink/cc/internal:mutable_serialization_registry",
+    "//third_party/tink/cc/internal:parameters_parser",
+    "//third_party/tink/cc/internal:parameters_serializer",
+    "//third_party/tink/cc/internal:proto_key_serialization",
+    "//third_party/tink/cc/internal:proto_parameters_serialization",
+    "//third_party/tink/cc/proto:hpke_proto",
+    "//third_party/tink/cc/proto:tink_proto",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : ecies_parameters
+source_set("ecies_parameters") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "ecies_parameters.cc",
+    "ecies_parameters.h",
+  ]
+  public_deps = [
+    ":hybrid_parameters",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/tink/cc:parameters",
+    "//third_party/tink/cc/aead:aes_ctr_hmac_aead_parameters",
+    "//third_party/tink/cc/aead:aes_gcm_parameters",
+    "//third_party/tink/cc/aead:xchacha20_poly1305_parameters",
+    "//third_party/tink/cc/daead:aes_siv_parameters",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : ecies_public_key
+source_set("ecies_public_key") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "ecies_public_key.cc",
+    "ecies_public_key.h",
+  ]
+  public_deps = [
+    ":ecies_parameters",
+    ":hybrid_public_key",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:str_format",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/boringssl:crypto",
+    "//third_party/tink/cc:ec_point",
+    "//third_party/tink/cc:key",
+    "//third_party/tink/cc:partial_key_access_token",
+    "//third_party/tink/cc/internal:ec_util",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
+    "//third_party/tink/cc/subtle:common_enums",
+    "//third_party/tink/cc/subtle:subtle_util",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : ecies_private_key
+source_set("ecies_private_key") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "ecies_private_key.cc",
+    "ecies_private_key.h",
+  ]
+  public_deps = [
+    ":ecies_parameters",
+    ":ecies_public_key",
+    ":hybrid_private_key",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:str_format",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/boringssl:crypto",
+    "//third_party/tink/cc:ec_point",
+    "//third_party/tink/cc:insecure_secret_key_access",
+    "//third_party/tink/cc:key",
+    "//third_party/tink/cc:partial_key_access_token",
+    "//third_party/tink/cc:restricted_big_integer",
+    "//third_party/tink/cc:restricted_data",
+    "//third_party/tink/cc/internal:bn_util",
+    "//third_party/tink/cc/internal:ec_util",
+    "//third_party/tink/cc/internal:err_util",
+    "//third_party/tink/cc/internal:ssl_unique_ptr",
+    "//third_party/tink/cc/subtle:common_enums",
+    "//third_party/tink/cc/util:secret_data",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
+# CC Library : ecies_proto_serialization
+source_set("ecies_proto_serialization") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "ecies_proto_serialization.cc",
+    "ecies_proto_serialization.h",
+  ]
+  public_deps = [
+    ":ecies_parameters",
+    ":ecies_private_key",
+    ":ecies_public_key",
+    "//third_party/abseil-cpp/absl/base:core_headers",
+    "//third_party/abseil-cpp/absl/status:status",
+    "//third_party/abseil-cpp/absl/strings:strings",
+    "//third_party/abseil-cpp/absl/types:optional",
+    "//third_party/boringssl:crypto",
+    "//third_party/tink/cc:big_integer",
+    "//third_party/tink/cc:ec_point",
+    "//third_party/tink/cc:insecure_secret_key_access",
+    "//third_party/tink/cc:partial_key_access",
+    "//third_party/tink/cc:restricted_big_integer",
+    "//third_party/tink/cc:restricted_data",
+    "//third_party/tink/cc:secret_key_access_token",
+    "//third_party/tink/cc/internal:bn_encoding_util",
+    "//third_party/tink/cc/internal:key_parser",
+    "//third_party/tink/cc/internal:key_serializer",
+    "//third_party/tink/cc/internal:mutable_serialization_registry",
+    "//third_party/tink/cc/internal:parameters_parser",
+    "//third_party/tink/cc/internal:parameters_serializer",
+    "//third_party/tink/cc/internal:proto_key_serialization",
+    "//third_party/tink/cc/internal:proto_parameters_serialization",
+    "//third_party/tink/cc/proto:aes_ctr_hmac_aead_proto",
+    "//third_party/tink/cc/proto:aes_ctr_proto",
+    "//third_party/tink/cc/proto:aes_gcm_proto",
+    "//third_party/tink/cc/proto:aes_siv_proto",
+    "//third_party/tink/cc/proto:common_proto",
+    "//third_party/tink/cc/proto:ecies_aead_hkdf_proto",
+    "//third_party/tink/cc/proto:hmac_proto",
+    "//third_party/tink/cc/proto:tink_proto",
+    "//third_party/tink/cc/proto:xchacha20_poly1305_proto",
+    "//third_party/tink/cc/util:status",
+    "//third_party/tink/cc/util:statusor",
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }

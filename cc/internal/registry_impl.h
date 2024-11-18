@@ -18,12 +18,15 @@
 #define TINK_INTERNAL_REGISTRY_IMPL_H_
 
 #include <algorithm>
+#include <atomic>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <utility>
 
 #include "absl/base/thread_annotations.h"
 #include "absl/container/flat_hash_map.h"
+#include "absl/functional/any_invocable.h"
 #include "absl/memory/memory.h"
 #include "absl/status/status.h"
 #include "absl/strings/string_view.h"
@@ -57,6 +60,7 @@ class RegistryImpl {
   RegistryImpl() = default;
   RegistryImpl(const RegistryImpl&) = delete;
   RegistryImpl& operator=(const RegistryImpl&) = delete;
+  ~RegistryImpl() { Reset(); }
 
   // Registers the given 'manager' for the key type 'manager->get_key_type()'.
   // Takes ownership of 'manager', which must be non-nullptr. KeyManager is the
@@ -136,10 +140,8 @@ class RegistryImpl {
 
   // Returns a pointer to the registered monitoring factory if any, and nullptr
   // otherwise.
-  crypto::tink::MonitoringClientFactory* GetMonitoringClientFactory() const
-      ABSL_LOCKS_EXCLUDED(monitoring_factory_mutex_) {
-    absl::MutexLock lock(&monitoring_factory_mutex_);
-    return monitoring_factory_.get();
+  crypto::tink::MonitoringClientFactory* GetMonitoringClientFactory() const {
+    return monitoring_factory_.load(std::memory_order_acquire);
   }
 
  private:
@@ -161,9 +163,11 @@ class RegistryImpl {
   // PrimitiveWrapper.
   KeysetWrapperStore keyset_wrapper_store_ ABSL_GUARDED_BY(maps_mutex_);
 
+  // Mutex to protect writes to `monitoring_factory_`.
   mutable absl::Mutex monitoring_factory_mutex_;
-  std::unique_ptr<crypto::tink::MonitoringClientFactory> monitoring_factory_
-      ABSL_GUARDED_BY(monitoring_factory_mutex_);
+  // Owned.
+  std::atomic<crypto::tink::MonitoringClientFactory*> monitoring_factory_{
+      nullptr};
 };
 
 template <class P>
@@ -230,14 +234,16 @@ crypto::tink::util::Status RegistryImpl::RegisterPrimitiveWrapper(
   std::unique_ptr<PrimitiveWrapper<P, Q>> owned_wrapper(wrapper);
 
   absl::MutexLock lock(&maps_mutex_);
-  std::function<crypto::tink::util::StatusOr<std::unique_ptr<P>>(
-      const google::crypto::tink::KeyData& key_data)>
+  absl::AnyInvocable<crypto::tink::util::StatusOr<std::unique_ptr<P>>(
+      const google::crypto::tink::KeyData& key_data) const>
       primitive_getter = [this](const google::crypto::tink::KeyData& key_data) {
         return this->GetPrimitive<P>(key_data);
       };
-  return keyset_wrapper_store_.Add(std::move(owned_wrapper), primitive_getter);
+  return keyset_wrapper_store_.Add(std::move(owned_wrapper),
+                                   std::move(primitive_getter));
 }
 
+// TODO: b/284059638 - Remove this and upstream functions from the public API.
 template <class P>
 crypto::tink::util::StatusOr<const KeyManager<P>*>
 RegistryImpl::get_key_manager(absl::string_view type_url) const {
@@ -253,11 +259,13 @@ RegistryImpl::get_key_manager(absl::string_view type_url) const {
 template <class P>
 crypto::tink::util::StatusOr<std::unique_ptr<P>> RegistryImpl::GetPrimitive(
     const google::crypto::tink::KeyData& key_data) const {
-  auto key_manager_result = get_key_manager<P>(key_data.type_url());
-  if (key_manager_result.ok()) {
-    return key_manager_result.value()->GetPrimitive(key_data);
+  crypto::tink::util::StatusOr<
+      const crypto::tink::internal::KeyTypeInfoStore::Info*>
+      info = get_key_type_info(key_data.type_url());
+  if (!info.ok()) {
+    return info.status();
   }
-  return key_manager_result.status();
+  return (*info)->GetPrimitive<P>(key_data);
 }
 
 template <class P>
