@@ -13,7 +13,6 @@ go_library(
         "streaming_prf_factory.go",
     ],
     importpath = "github.com/google/tink/go/keyderivation/internal/streamingprf",
-    visibility = ["//visibility:public"],
     deps = [
         "//core/primitiveset",
         "//core/registry",
@@ -35,7 +34,7 @@ go_test(
         "streaming_prf_factory_test.go",
         "streaming_prf_test.go",
     ],
-    data = ["@wycheproof//testvectors:all"],
+    data = ["//testdata/testvectors:kdf"],
     embed = [":streamingprf"],
     deps = [
         "//aead",
@@ -56,5 +55,5 @@ go_test(
 alias(
     name = "go_default_library",
     actual = ":streamingprf",
-    visibility = ["//visibility:public"],
+    visibility = ["//:__subpackages__"],
 )

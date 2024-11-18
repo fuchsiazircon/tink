@@ -29,20 +29,29 @@
 #include "absl/strings/string_view.h"
 #include "absl/types/optional.h"
 #include "tink/aead.h"
+#include "tink/config/global_registry.h"
 #include "tink/insecure_secret_key_access.h"
 #include "tink/internal/key_gen_configuration_impl.h"
 #include "tink/internal/key_info.h"
 #include "tink/internal/key_status_util.h"
+#include "tink/internal/key_type_info_store.h"
 #include "tink/internal/mutable_serialization_registry.h"
 #include "tink/internal/proto_key_serialization.h"
 #include "tink/internal/util.h"
+#include "tink/key.h"
 #include "tink/key_gen_configuration.h"
+#include "tink/key_manager.h"
 #include "tink/key_status.h"
 #include "tink/keyset_reader.h"
 #include "tink/keyset_writer.h"
 #include "tink/registry.h"
+#include "tink/restricted_data.h"
 #include "tink/util/errors.h"
 #include "tink/util/keyset_util.h"
+#include "tink/util/secret_data.h"
+#include "tink/util/secret_proto.h"
+#include "tink/util/status.h"
+#include "tink/util/statusor.h"
 #include "proto/tink.pb.h"
 
 using google::crypto::tink::EncryptedKeyset;
@@ -69,14 +78,16 @@ util::StatusOr<std::unique_ptr<EncryptedKeyset>> Encrypt(
   return std::move(enc_keyset);
 }
 
-util::StatusOr<std::unique_ptr<Keyset>> Decrypt(
+util::StatusOr<util::SecretProto<Keyset>> Decrypt(
     const EncryptedKeyset& enc_keyset, const Aead& master_key_aead,
     absl::string_view associated_data) {
   auto decrypt_result =
       master_key_aead.Decrypt(enc_keyset.encrypted_keyset(), associated_data);
   if (!decrypt_result.ok()) return decrypt_result.status();
-  auto keyset = absl::make_unique<Keyset>();
-  if (!keyset->ParseFromString(decrypt_result.value())) {
+  util::SecretProto<Keyset> keyset;
+  bool parsed = keyset->ParseFromString(decrypt_result.value());
+  util::SafeZeroString(&decrypt_result.value());
+  if (!parsed) {
     return util::Status(
         absl::StatusCode::kInvalidArgument,
         "Could not parse the decrypted data as a Keyset-proto.");
@@ -99,7 +110,7 @@ util::Status ValidateNoSecret(const Keyset& keyset) {
 }
 
 util::StatusOr<internal::ProtoKeySerialization> ToProtoKeySerialization(
-    Keyset::Key key) {
+    const Keyset::Key& key) {
   absl::optional<int> id_requirement = absl::nullopt;
   if (key.output_prefix_type() != OutputPrefixType::RAW) {
     id_requirement = key.key_id();
@@ -115,7 +126,7 @@ util::StatusOr<internal::ProtoKeySerialization> ToProtoKeySerialization(
 }  // anonymous namespace
 
 util::Status KeysetHandle::ValidateAt(int index) const {
-  const Keyset::Key& proto_key = get_keyset().key(index);
+  const Keyset::Key& proto_key = keyset_->key(index);
   OutputPrefixType output_prefix_type = proto_key.output_prefix_type();
   absl::optional<int> id_requirement = absl::nullopt;
   if (output_prefix_type != OutputPrefixType::RAW) {
@@ -136,14 +147,13 @@ util::Status KeysetHandle::ValidateAt(int index) const {
 
 util::Status KeysetHandle::Validate() const {
   int num_primary = 0;
-  const Keyset& keyset = get_keyset();
 
   for (int i = 0; i < size(); ++i) {
     util::Status status = ValidateAt(i);
     if (!status.ok()) return status;
 
-    Keyset::Key proto_key = keyset.key(i);
-    if (proto_key.key_id() == keyset.primary_key_id()) {
+    Keyset::Key proto_key = keyset_->key(i);
+    if (proto_key.key_id() == keyset_->primary_key_id()) {
       ++num_primary;
       if (proto_key.status() != KeyStatusType::ENABLED) {
         return util::Status(absl::StatusCode::kFailedPrecondition,
@@ -168,9 +178,8 @@ KeysetHandle::Entry KeysetHandle::GetPrimary() const {
   util::Status validation = Validate();
   CHECK_OK(validation);
 
-  const Keyset& keyset = get_keyset();
-  for (int i = 0; i < keyset.key_size(); ++i) {
-    if (keyset.key(i).key_id() == keyset.primary_key_id()) {
+  for (int i = 0; i < keyset_->key_size(); ++i) {
+    if (keyset_->key(i).key_id() == keyset_->primary_key_id()) {
       return (*this)[i];
     }
   }
@@ -203,9 +212,8 @@ KeysetHandle::Entry KeysetHandle::CreateEntryAt(int index) const {
   util::Status validation = ValidateAt(index);
   CHECK_OK(validation);
 
-  Keyset keyset = get_keyset();
   util::StatusOr<Entry> entry =
-      CreateEntry(keyset.key(index), keyset.primary_key_id());
+      CreateEntry(keyset_->key(index), keyset_->primary_key_id());
   // Status should be OK since this keyset handle has been validated.
   CHECK_OK(entry.status());
   return *entry;
@@ -283,21 +291,21 @@ util::StatusOr<std::unique_ptr<KeysetHandle>> KeysetHandle::ReadNoSecret(
     const std::string& serialized_keyset,
     const absl::flat_hash_map<std::string, std::string>&
         monitoring_annotations) {
-  Keyset keyset;
-  if (!keyset.ParseFromString(serialized_keyset)) {
+  util::SecretProto<Keyset> keyset;
+  if (!keyset->ParseFromString(serialized_keyset)) {
     return util::Status(absl::StatusCode::kInvalidArgument,
                         "Could not parse the input string as a Keyset-proto.");
   }
-  util::Status validation = ValidateNoSecret(keyset);
+  util::Status validation = ValidateNoSecret(*keyset);
   if (!validation.ok()) {
     return validation;
   }
   util::StatusOr<std::vector<std::shared_ptr<const Entry>>> entries =
-      GetEntriesFromKeyset(keyset);
+      GetEntriesFromKeyset(*keyset);
   if (!entries.ok()) {
     return entries.status();
   }
-  if (entries->size() != keyset.key_size()) {
+  if (entries->size() != keyset->key_size()) {
     return util::Status(absl::StatusCode::kInternal,
                         "Error converting keyset proto into key entries.");
   }
@@ -317,7 +325,7 @@ util::Status KeysetHandle::WriteWithAssociatedData(
     return util::Status(absl::StatusCode::kInvalidArgument,
                         "Writer must be non-null");
   }
-  auto encrypt_result = Encrypt(get_keyset(), master_key_aead, associated_data);
+  auto encrypt_result = Encrypt(*keyset_, master_key_aead, associated_data);
   if (!encrypt_result.ok()) {
     return ToStatusF(absl::StatusCode::kInvalidArgument,
                      "Encryption of the keyset failed: %s",
@@ -332,18 +340,18 @@ util::Status KeysetHandle::WriteNoSecret(KeysetWriter* writer) const {
                         "Writer must be non-null");
   }
 
-  util::Status validation = ValidateNoSecret(get_keyset());
+  util::Status validation = ValidateNoSecret(*keyset_);
   if (!validation.ok()) return validation;
 
-  return writer->Write(get_keyset());
+  return writer->Write(*keyset_);
 }
 
 util::StatusOr<std::unique_ptr<KeysetHandle>> KeysetHandle::GenerateNew(
     const KeyTemplate& key_template, const KeyGenConfiguration& config,
     const absl::flat_hash_map<std::string, std::string>&
         monitoring_annotations) {
-  auto handle =
-      absl::WrapUnique(new KeysetHandle(Keyset(), monitoring_annotations));
+  auto handle = absl::WrapUnique(
+      new KeysetHandle(util::SecretProto<Keyset>(), monitoring_annotations));
   util::StatusOr<uint32_t> const result =
       handle->AddKey(key_template, /*as_primary=*/true, config);
   if (!result.ok()) {
@@ -353,42 +361,61 @@ util::StatusOr<std::unique_ptr<KeysetHandle>> KeysetHandle::GenerateNew(
 }
 
 util::StatusOr<std::unique_ptr<KeysetHandle>> KeysetHandle::GenerateNew(
-    const KeyTemplate& key_template,
-    const absl::flat_hash_map<std::string, std::string>&
-        monitoring_annotations) {
-  KeyGenConfiguration config;
-  util::Status status =
-      internal::KeyGenConfigurationImpl::SetGlobalRegistryMode(config);
-  if (!status.ok()) {
-    return status;
-  }
-  return GenerateNew(key_template, config, monitoring_annotations);
+    const KeyTemplate& key_template, const KeyGenConfiguration& config) {
+  return GenerateNew(key_template, config, /*monitoring_annotations=*/{});
 }
 
 util::StatusOr<std::unique_ptr<Keyset::Key>> ExtractPublicKey(
-    const Keyset::Key& key) {
+    const Keyset::Key& key, const KeyGenConfiguration& config) {
   if (key.key_data().key_material_type() != KeyData::ASYMMETRIC_PRIVATE) {
     return util::Status(
         absl::StatusCode::kInvalidArgument,
         "Key material is not of type KeyData::ASYMMETRIC_PRIVATE");
   }
-  auto key_data_result = Registry::GetPublicKeyData(key.key_data().type_url(),
-                                                    key.key_data().value());
-  if (!key_data_result.ok()) return key_data_result.status();
+
+  util::StatusOr<std::unique_ptr<KeyData>> key_data;
+  if (internal::KeyGenConfigurationImpl::IsInGlobalRegistryMode(config)) {
+    key_data = Registry::GetPublicKeyData(key.key_data().type_url(),
+                                          key.key_data().value());
+  } else {
+    util::StatusOr<const internal::KeyTypeInfoStore*> key_type_info_store =
+        internal::KeyGenConfigurationImpl::GetKeyTypeInfoStore(config);
+    if (!key_type_info_store.ok()) {
+      return key_type_info_store.status();
+    }
+    util::StatusOr<const internal::KeyTypeInfoStore::Info*> key_type_info =
+        (*key_type_info_store)->Get(key.key_data().type_url());
+    if (!key_type_info.ok()) {
+      return key_type_info.status();
+    }
+    auto factory = dynamic_cast<const PrivateKeyFactory*>(
+        &(*key_type_info)->key_factory());
+    if (factory == nullptr) {
+      return ToStatusF(
+          absl::StatusCode::kInvalidArgument,
+          "KeyManager for type '%s' does not have a PrivateKeyFactory.",
+          key.key_data().type_url());
+    }
+    key_data = factory->GetPublicKeyData(key.key_data().value());
+  }
+  if (!key_data.ok()) {
+    return key_data.status();
+  }
+
   auto public_key = absl::make_unique<Keyset::Key>(key);
-  public_key->mutable_key_data()->Swap(key_data_result.value().get());
+  public_key->mutable_key_data()->Swap(key_data->get());
   return std::move(public_key);
 }
 
 util::StatusOr<std::unique_ptr<KeysetHandle>>
-KeysetHandle::GetPublicKeysetHandle() const {
-  std::unique_ptr<Keyset> public_keyset(new Keyset());
-  for (const Keyset::Key& key : get_keyset().key()) {
-    auto public_key_result = ExtractPublicKey(key);
+KeysetHandle::GetPublicKeysetHandle(const KeyGenConfiguration& config) const {
+  util::SecretProto<Keyset> public_keyset;
+  for (const Keyset::Key& key : keyset_->key()) {
+    auto public_key_result = ExtractPublicKey(key, config);
     if (!public_key_result.ok()) return public_key_result.status();
     public_keyset->add_key()->Swap(public_key_result.value().get());
   }
-  public_keyset->set_primary_key_id(get_keyset().primary_key_id());
+  public_keyset->set_primary_key_id(keyset_->primary_key_id());
   util::StatusOr<std::vector<std::shared_ptr<const Entry>>> entries =
       GetEntriesFromKeyset(*public_keyset);
   if (!entries.ok()) {
@@ -398,9 +425,8 @@ KeysetHandle::GetPublicKeysetHandle() const {
     return util::Status(absl::StatusCode::kInternal,
                         "Error converting keyset proto into key entries.");
   }
-  std::unique_ptr<KeysetHandle> handle(
+  return absl::WrapUnique<KeysetHandle>(
       new KeysetHandle(std::move(public_keyset), *entries));
-  return std::move(handle);
 }
 
 crypto::tink::util::StatusOr<uint32_t> KeysetHandle::AddToKeyset(
@@ -414,7 +440,7 @@ crypto::tink::util::StatusOr<uint32_t> KeysetHandle::AddToKeyset(
 
   // Generate new key data.
   util::StatusOr<std::unique_ptr<KeyData>> key_data;
-  if (internal::KeyGenConfigurationImpl::GetGlobalRegistryMode(config)) {
+  if (internal::KeyGenConfigurationImpl::IsInGlobalRegistryMode(config)) {
     key_data = Registry::NewKeyData(key_template);
   } else {
     util::StatusOr<const internal::KeyTypeInfoStore*> key_type_info_store =
@@ -451,12 +477,12 @@ crypto::tink::util::StatusOr<uint32_t> KeysetHandle::AddKey(
     const google::crypto::tink::KeyTemplate& key_template, bool as_primary,
     const KeyGenConfiguration& config) {
   util::StatusOr<uint32_t> id =
-      AddToKeyset(key_template, as_primary, config, &keyset_);
+      AddToKeyset(key_template, as_primary, config, keyset_.get());
   if (!id.ok()) {
     return id.status();
   }
   util::StatusOr<const Entry> entry = CreateEntry(
-      keyset_.key(keyset_.key_size() - 1), keyset_.primary_key_id());
+      keyset_->key(keyset_->key_size() - 1), keyset_->primary_key_id());
   if (!entry.ok()) {
     return entry.status();
   }
@@ -465,7 +491,7 @@ crypto::tink::util::StatusOr<uint32_t> KeysetHandle::AddKey(
 }
 
 KeysetInfo KeysetHandle::GetKeysetInfo() const {
-  return KeysetInfoFromKeyset(get_keyset());
+  return KeysetInfoFromKeyset(*keyset_);
 }
 
 util::StatusOr<std::vector<std::shared_ptr<const KeysetHandle::Entry>>>

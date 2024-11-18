@@ -16,6 +16,7 @@
 // [START mac-example]
 // A command-line utility for showcasing using the Tink MAC primitive.
 
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -28,6 +29,7 @@
 #include "absl/flags/parse.h"
 #include "absl/log/check.h"
 #include "absl/strings/string_view.h"
+#include "tink/config/global_registry.h"
 #include "util/util.h"
 #include "tink/keyset_handle.h"
 #include "tink/mac.h"
@@ -82,7 +84,9 @@ Status MacCli(absl::string_view mode, const std::string keyset_filename,
 
   // Get the primitive.
   StatusOr<std::unique_ptr<Mac>> mac_primitive =
-      (*keyset_handle)->GetPrimitive<Mac>();
+      (*keyset_handle)
+          ->GetPrimitive<crypto::tink::Mac>(
+              crypto::tink::ConfigGlobalRegistry());
   if (!mac_primitive.ok()) return mac_primitive.status();
 
   // Read the input.
@@ -101,13 +105,13 @@ Status MacCli(absl::string_view mode, const std::string keyset_filename,
     // Read the authentication tag from tag file.
     StatusOr<std::string> tag_result = ReadFile(tag_filename);
     if (!tag_result.ok()) {
-      std::cerr << tag_result.status().message() << std::endl;
+      std::cerr << tag_result.status().message() << '\n';
       exit(1);
     }
     // Verify authentication tag.
     Status verify_result =
         (*mac_primitive)->VerifyMac(*tag_result, *data_file_content);
-    if (verify_result.ok()) std::clog << "Verification succeeded!" << std::endl;
+    if (verify_result.ok()) std::clog << "Verification succeeded!" << '\n';
     return verify_result;
   }
 }
@@ -126,10 +130,10 @@ int main(int argc, char** argv) {
 
   std::clog << "Using keyset from file '" << keyset_filename << "' to " << mode
             << " authentication tag from file '" << tag_filename
-            << "' for data file '" << data_filename << "'." << std::endl;
+            << "' for data file '" << data_filename << "'." << '\n';
   std::clog << "The tag will be "
             << ((mode == kCompute) ? "written to" : "read from") << " file '"
-            << tag_filename << "'." << std::endl;
+            << tag_filename << "'." << '\n';
 
   CHECK_OK(tink_cc_examples::MacCli(mode, keyset_filename, data_filename,
                                     tag_filename));

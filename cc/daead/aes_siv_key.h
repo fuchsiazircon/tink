@@ -24,6 +24,7 @@
 #include "absl/types/optional.h"
 #include "tink/daead/aes_siv_parameters.h"
 #include "tink/daead/deterministic_aead_key.h"
+#include "tink/key.h"
 #include "tink/partial_key_access_token.h"
 #include "tink/restricted_data.h"
 #include "tink/util/statusor.h"
@@ -48,8 +49,7 @@ class AesSivKey : public DeterministicAeadKey {
                                           PartialKeyAccessToken token);
 
   // Returns the underlying AES-SIV key.
-  util::StatusOr<RestrictedData> GetKeyBytes(
-      PartialKeyAccessToken token) const {
+  const RestrictedData& GetKeyBytes(PartialKeyAccessToken token) const {
     return key_bytes_;
   }
 
