@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "a5874ad5_7c02378e",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 63794
+      },
+      "writtenOn": "2024-12-09T20:15:52Z",
+      "side": 1,
+      "message": "Hi Fuchsia Size Reviewer, Cobalt size is increased by Tink library uprev, which exceeds the creep limit, but not the overall limit. A Size Review + 1 is required to pass the creep limit.",
+      "revId": "37ad70c92dd8dbc819ecfd9cba6fbfe64f3311c9",
+      "serverId": "ccdefb6c-23ea-33ff-848c-339fc6ca2269"
+    }
+  ]
+}
