@@ -24,6 +24,7 @@
 
 #include "absl/strings/string_view.h"
 #include "tink/aead.h"
+#include "tink/config/global_registry.h"
 #include "tink/keyset_handle.h"
 #include "tink/util/statusor.h"
 
@@ -45,7 +46,9 @@ StatusOr<std::string> AeadEncrypt(const KeysetHandle& keyset_handle,
   // To facilitate key rotation, GetPrimitive returns an Aead primitive that
   // "wraps" multiple Aead primitives in the keyset. When encrypting it uses the
   // primary key.
-  StatusOr<std::unique_ptr<Aead>> aead = keyset_handle.GetPrimitive<Aead>();
+  StatusOr<std::unique_ptr<Aead>> aead =
+      keyset_handle.GetPrimitive<crypto::tink::Aead>(
+          crypto::tink::ConfigGlobalRegistry());
   if (!aead.ok()) return aead.status();
   return (*aead)->Encrypt(palintext, associated_data);
 }
@@ -62,7 +65,9 @@ StatusOr<std::string> AeadDecrypt(const KeysetHandle& keyset_handle,
   // To facilitate key rotation, GetPrimitive returns an Aead primitive that
   // "wraps" multiple Aead primitives in the keyset. When decrypting it uses the
   // key that was used to encrypt using the key ID contained in the ciphertext.
-  StatusOr<std::unique_ptr<Aead>> aead = keyset_handle.GetPrimitive<Aead>();
+  StatusOr<std::unique_ptr<Aead>> aead =
+      keyset_handle.GetPrimitive<crypto::tink::Aead>(
+          crypto::tink::ConfigGlobalRegistry());
   if (!aead.ok()) return aead.status();
   return (*aead)->Decrypt(ciphertext, associated_data);
 }

@@ -16,6 +16,7 @@
 
 #include "tink/mac/hmac_parameters.h"
 
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <map>
@@ -24,9 +25,14 @@
 #include <set>
 
 #include "absl/log/log.h"
+<<<<<<< HEAD   (222c91 Merge commit '053b5b8c4214ec379daac2cc2bf208c51cc1cd66' into)
+=======
+#include "absl/status/status.h"
+>>>>>>> BRANCH (1f4cd3 Merge pull request #735 from tink-crypto:dependabot/pip/pyth)
 #include "absl/strings/str_cat.h"
 #include "tink/crypto_format.h"
 #include "tink/internal/util.h"
+#include "tink/parameters.h"
 #include "tink/util/status.h"
 #include "tink/util/statusor.h"
 
