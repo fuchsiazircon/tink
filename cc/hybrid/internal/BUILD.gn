@@ -213,3 +213,26 @@ source_set("hpke_util_boringssl") {
   ]
   public_configs = [ "//third_party/tink:tink_config" ]
 }
+
+# CC Library : config_v0
+source_set("config_v0") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "config_v0.cc",
+    "config_v0.h",
+  ]
+  public_deps = [
+    ":hpke_private_key_manager",
+    ":hpke_public_key_manager",
+    "//third_party/abseil-cpp/absl/memory:memory",
+    "//third_party/tink/cc:configuration",
+    "//third_party/tink/cc/hybrid:ecies_aead_hkdf_private_key_manager",
+    "//third_party/tink/cc/hybrid:ecies_aead_hkdf_public_key_manager",
+    "//third_party/tink/cc/hybrid:hybrid_decrypt_wrapper",
+    "//third_party/tink/cc/hybrid:hybrid_encrypt_wrapper",
+    "//third_party/tink/cc/internal:configuration_impl",
+    "//third_party/tink/cc/util:status",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
