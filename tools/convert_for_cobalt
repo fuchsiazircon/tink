@@ -798,6 +798,7 @@ def main(args):
   # Targets listed her are the start of the fetch. Put all the targets you plan
   # on directly depending upon here.
   targets = [
+      '//hybrid:config_v0',
       '//hybrid:hybrid_config',
       '//hybrid:hpke_config',
       '//hybrid:hybrid_decrypt_factory',
