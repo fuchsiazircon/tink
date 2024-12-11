@@ -468,6 +468,22 @@ source_set("hpke_proto_serialization") {
   public_configs = [ "//third_party/tink:tink_config" ]
 }
 
+# CC Library : config_v0
+source_set("config_v0") {
+  configs += [ "//build/config:no_rtti" ]
+  configs -= [ "//build/config:no_rtti" ]
+  sources = [
+    "config_v0.cc",
+    "config_v0.h",
+  ]
+  public_deps = [
+    "//third_party/abseil-cpp/absl/log:check",
+    "//third_party/tink/cc:configuration",
+    "//third_party/tink/cc/hybrid/internal:config_v0",
+  ]
+  public_configs = [ "//third_party/tink:tink_config" ]
+}
+
 # CC Library : ecies_parameters
 source_set("ecies_parameters") {
   configs += [ "//build/config:no_rtti" ]
